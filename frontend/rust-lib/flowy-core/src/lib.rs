@@ -45,6 +45,7 @@ use lib_infra::async_trait::async_trait;
 pub(crate) mod app_life_cycle;
 pub mod config;
 mod deps_resolve;
+mod firebase_sync;
 mod folder_view_observer;
 mod full_indexed_data_provider;
 mod indexed_data_consumer;
@@ -298,6 +299,13 @@ impl AppFlowyCore {
     {
       error!("Init user failed: {}", err)
     }
+
+    firebase_sync::spawn_sync_loop(
+      config.storage_path.clone(),
+      config.device_id.clone(),
+      Arc::downgrade(&authenticate_user),
+      Arc::downgrade(&folder_manager),
+    );
 
     #[allow(clippy::arc_with_non_send_sync)]
     let event_dispatcher = Arc::new(AFPluginDispatcher::new(

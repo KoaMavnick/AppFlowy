@@ -35,6 +35,9 @@ Future<void> _setAuthenticatorType(AuthenticatorType ty) async {
     case AuthenticatorType.appflowyCloudDevelop:
       await getIt<KeyValueStorage>().set(KVKeys.kCloudType, 4.toString());
       break;
+    case AuthenticatorType.firebase:
+      await getIt<KeyValueStorage>().set(KVKeys.kCloudType, 5.toString());
+      break;
   }
 }
 
@@ -54,29 +57,23 @@ const String kAppflowyCloudUrl = "https://beta.appflowy.cloud";
 Future<AuthenticatorType> getAuthenticatorType() async {
   final value = await getIt<KeyValueStorage>().get(KVKeys.kCloudType);
   if (value == null && !integrationMode().isUnitTest) {
-    // if the cloud type is not set, then set it to AppFlowy Cloud as default.
-    await useAppFlowyBetaCloudWithURL(
-      kAppflowyCloudUrl,
-      AuthenticatorType.appflowyCloud,
-    );
-    return AuthenticatorType.appflowyCloud;
+    await _setAuthenticatorType(AuthenticatorType.firebase);
+    return AuthenticatorType.firebase;
   }
 
   switch (value ?? "0") {
     case "0":
       return AuthenticatorType.local;
     case "2":
-      return AuthenticatorType.appflowyCloud;
+    case "5":
+      return AuthenticatorType.firebase;
     case "3":
       return AuthenticatorType.appflowyCloudSelfHost;
     case "4":
       return AuthenticatorType.appflowyCloudDevelop;
     default:
-      await useAppFlowyBetaCloudWithURL(
-        kAppflowyCloudUrl,
-        AuthenticatorType.appflowyCloud,
-      );
-      return AuthenticatorType.appflowyCloud;
+      await _setAuthenticatorType(AuthenticatorType.firebase);
+      return AuthenticatorType.firebase;
   }
 }
 
@@ -93,6 +90,9 @@ Future<AuthenticatorType> getAuthenticatorType() async {
 /// Returns `false` otherwise.
 bool get isAuthEnabled {
   final env = getIt<AppFlowyCloudSharedEnv>();
+  if (env.authenticatorType == AuthenticatorType.firebase) {
+    return true;
+  }
   if (env.authenticatorType.isAppFlowyCloudEnabled) {
     return env.appflowyCloudConfig.isValid;
   }
@@ -114,9 +114,12 @@ enum AuthenticatorType {
   appflowyCloud,
   appflowyCloudSelfHost,
   // The 'appflowyCloudDevelop' type is used for develop purposes only.
-  appflowyCloudDevelop;
+  appflowyCloudDevelop,
+  firebase;
 
   bool get isLocal => this == AuthenticatorType.local;
+
+  bool get isFirebase => this == AuthenticatorType.firebase;
 
   bool get isAppFlowyCloudEnabled =>
       this == AuthenticatorType.appflowyCloudSelfHost ||
@@ -133,6 +136,8 @@ enum AuthenticatorType {
         return 3;
       case AuthenticatorType.appflowyCloudDevelop:
         return 4;
+      case AuthenticatorType.firebase:
+        return 5;
     }
   }
 
@@ -146,6 +151,8 @@ enum AuthenticatorType {
         return AuthenticatorType.appflowyCloudSelfHost;
       case 4:
         return AuthenticatorType.appflowyCloudDevelop;
+      case 5:
+        return AuthenticatorType.firebase;
       default:
         return AuthenticatorType.local;
     }

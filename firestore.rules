@@ -1,0 +1,302 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures for
+// AppFlowy's per-user offline-first real-time sync (project: notely-9b175):
+//
+// Collection: /users/{userId}
+// Document ID: {userId} (must match request.auth.uid)
+// Fields:
+//   - uid: string (required, 1..128 chars, must equal userId, immutable) - Owner UID
+//   - email: string (optional, valid email, <= 254 chars) - User email (may be absent for anonymous auth)
+//   - displayName: string (optional, 0..100 chars) - Display name
+//   - photoURL: string (optional, valid http/https URL, <= 500 chars) - Avatar URL
+//   - deviceId: string (optional, 1..128 chars) - Last syncing device ID
+//   - createdAt: timestamp | int (optional, immutable) - Profile creation time
+//   - updatedAt: timestamp | int (required) - Last profile/sync update time
+//   - lastSyncAt: timestamp | int (optional) - Last completed sync timestamp
+//
+// Collection: /users/{userId}/workspaces/{workspaceId}
+// Document ID: {workspaceId}
+// Fields:
+//   - id: string (optional, 1..128 chars) - Workspace identifier
+//   - workspaceId: string (optional, 1..128 chars) - Workspace identifier
+//   - uid: string (optional, 1..128 chars, must equal userId, immutable) - Owner UID
+//   - name: string (optional, 1..200 chars) - Workspace display name
+//   - icon: string (optional, 0..100 chars) - Workspace icon/emoji
+//   - createdAt: timestamp | int (optional, immutable) - Creation time
+//   - updatedAt: timestamp | int (required) - Last update time
+//   - deviceId: string (optional, 1..128 chars) - Originating device ID
+//   - deleted: bool (optional) - Soft-delete tombstone flag
+//
+// Collection: /users/{userId}/collabs/{collabId}
+// Document ID: {collabId}
+// Fields:
+//   - objectId: string (required, 1..128 chars, immutable) - CRDT object ID
+//   - collabType: string (required, 1..64 chars) - Collab type (e.g. Document, Folder, Database, Row)
+//   - encodedCollab: string (required, <= 921600 bytes / 900KB) - Base64-encoded CRDT snapshot
+//   - updatedAt: timestamp | int (required) - Last update time
+//   - createdAt: timestamp | int (optional, immutable) - Creation time
+//   - deviceId: string (required, 1..128 chars) - Originating device ID
+//   - workspaceId: string (optional, 1..128 chars) - Parent workspace ID
+//   - uid: string (optional, 1..128 chars, must equal userId, immutable) - Owner UID
+//   - deleted: bool (optional) - Soft-delete tombstone flag
+//
+// Collection: /users/{userId}/collabs/{collabId}/updates/{updateId}
+// Document ID: {updateId}
+// Fields:
+//   - objectId: string (optional, 1..128 chars) - CRDT object ID
+//   - encodedUpdate: string (optional*, <= 921600 bytes / 900KB) - Base64-encoded incremental update
+//   - update: string (optional*, <= 921600 bytes / 900KB) - Alternate update payload field
+//   - data: string (optional*, <= 921600 bytes / 900KB) - Alternate update payload field
+//     (*at least one of encodedUpdate, update, or data is required)
+//   - deviceId: string (required, 1..128 chars) - Originating device ID
+//   - seq: int (optional, >= 0) - Monotonic sequence/clock number
+//   - createdAt: timestamp | int (optional**) - Creation time
+//   - updatedAt: timestamp | int (optional**) - Update time
+//     (**at least one of createdAt or updatedAt is required)
+//   - uid: string (optional, 1..128 chars, must equal userId, immutable) - Owner UID
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user owns the existing document via its uid field
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    // Verify uid field on create matches the authenticated user (if present)
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        !('uid' in resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate string length bounds
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    // Validate optional string (if present, must be string within length bounds)
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    // Validate optional boolean
+    function isValidOptionalBool(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] is bool;
+    }
+
+    // Validate timestamp or non-negative integer epoch
+    function isTimestampOrInt(val) {
+      return val is timestamp || (val is int && val >= 0);
+    }
+
+    // Validate optional timestamp or non-negative integer epoch
+    function isValidOptionalTimestampOrInt(field) {
+      return !(field in request.resource.data) ||
+        isTimestampOrInt(request.resource.data[field]);
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate URL format (must start with https:// or http://)
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // Validate that immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'email', 'displayName', 'photoURL',
+          'deviceId', 'createdAt', 'updatedAt', 'lastSyncAt'
+        ]) &&
+        hasRequiredFields(['uid', 'updatedAt']) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        isTimestampOrInt(data.updatedAt) &&
+        (!('email' in data) || isValidEmail(data.email)) &&
+        isValidOptionalString('displayName', 0, 100) &&
+        (!('photoURL' in data) || isValidUrl(data.photoURL)) &&
+        isValidOptionalString('deviceId', 1, 128) &&
+        isValidOptionalTimestampOrInt('createdAt') &&
+        isValidOptionalTimestampOrInt('lastSyncAt');
+    }
+
+    function isValidWorkspace(data, userId) {
+      return hasOnlyAllowedFields([
+          'id', 'workspaceId', 'uid', 'name', 'icon',
+          'createdAt', 'updatedAt', 'deviceId', 'deleted'
+        ]) &&
+        hasRequiredFields(['updatedAt']) &&
+        isTimestampOrInt(data.updatedAt) &&
+        (!('uid' in data) || (data.uid is string && data.uid == userId && data.uid.size() <= 128)) &&
+        isValidOptionalString('id', 1, 128) &&
+        isValidOptionalString('workspaceId', 1, 128) &&
+        isValidOptionalString('name', 1, 200) &&
+        isValidOptionalString('icon', 0, 100) &&
+        isValidOptionalTimestampOrInt('createdAt') &&
+        isValidOptionalString('deviceId', 1, 128) &&
+        isValidOptionalBool('deleted');
+    }
+
+    function isValidCollab(data, userId) {
+      return hasOnlyAllowedFields([
+          'objectId', 'collabType', 'encodedCollab', 'updatedAt',
+          'createdAt', 'deviceId', 'workspaceId', 'uid', 'deleted'
+        ]) &&
+        hasRequiredFields(['objectId', 'collabType', 'encodedCollab', 'updatedAt', 'deviceId']) &&
+        validStringLength('objectId', 1, 128) &&
+        validStringLength('collabType', 1, 64) &&
+        // Enforce <= 900KB (900 * 1024 = 921600 bytes) on base64 CRDT snapshot
+        validStringLength('encodedCollab', 0, 921600) &&
+        isTimestampOrInt(data.updatedAt) &&
+        validStringLength('deviceId', 1, 128) &&
+        isValidOptionalTimestampOrInt('createdAt') &&
+        isValidOptionalString('workspaceId', 1, 128) &&
+        (!('uid' in data) || (data.uid is string && data.uid == userId && data.uid.size() <= 128)) &&
+        isValidOptionalBool('deleted');
+    }
+
+    function isValidCollabUpdate(data, userId) {
+      return hasOnlyAllowedFields([
+          'objectId', 'encodedUpdate', 'update', 'data',
+          'deviceId', 'seq', 'createdAt', 'updatedAt', 'uid'
+        ]) &&
+        hasRequiredFields(['deviceId']) &&
+        validStringLength('deviceId', 1, 128) &&
+        // Require at least one update payload field, bounded to <= 900KB
+        ('encodedUpdate' in data || 'update' in data || 'data' in data) &&
+        isValidOptionalString('encodedUpdate', 0, 921600) &&
+        isValidOptionalString('update', 0, 921600) &&
+        isValidOptionalString('data', 0, 921600) &&
+        // Require at least one timestamp field
+        ('createdAt' in data || 'updatedAt' in data) &&
+        isValidOptionalTimestampOrInt('createdAt') &&
+        isValidOptionalTimestampOrInt('updatedAt') &&
+        isValidOptionalString('objectId', 1, 128) &&
+        (!('seq' in data) || (data.seq is int && data.seq >= 0)) &&
+        (!('uid' in data) || (data.uid is string && data.uid == userId && data.uid.size() <= 128));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profile & sync state (contains PII: strictly owner-only)
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        (!('createdAt' in resource.data) || areImmutableFieldsUnchanged(['createdAt'])) &&
+        isValidUser(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+
+      // User workspaces metadata
+      match /workspaces/{workspaceId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          uidUnchanged() &&
+          isValidWorkspace(request.resource.data, userId);
+        allow update: if isOwner(userId) &&
+          uidNotModified() &&
+          (!('createdAt' in resource.data) || areImmutableFieldsUnchanged(['createdAt'])) &&
+          isValidWorkspace(request.resource.data, userId);
+        allow delete: if isOwner(userId);
+      }
+
+      // Encoded CRDT collab snapshots (documents, folders, databases, rows)
+      match /collabs/{collabId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          uidUnchanged() &&
+          isValidCollab(request.resource.data, userId);
+        allow update: if isOwner(userId) &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged(['objectId']) &&
+          (!('createdAt' in resource.data) || areImmutableFieldsUnchanged(['createdAt'])) &&
+          isValidCollab(request.resource.data, userId);
+        allow delete: if isOwner(userId);
+
+        // Incremental CRDT updates
+        match /updates/{updateId} {
+          allow read: if isOwner(userId);
+          allow create: if isOwner(userId) &&
+            uidUnchanged() &&
+            isValidCollabUpdate(request.resource.data, userId);
+          allow update: if isOwner(userId) &&
+            uidNotModified() &&
+            (!('createdAt' in resource.data) || areImmutableFieldsUnchanged(['createdAt'])) &&
+            isValidCollabUpdate(request.resource.data, userId);
+          allow delete: if isOwner(userId);
+        }
+      }
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -4,6 +4,7 @@ import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/startup/tasks/appflowy_cloud_task.dart';
 import 'package:appflowy/startup/tasks/deeplink/deeplink_handler.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
+import 'package:appflowy/user/application/auth/firebase_auth_service.dart';
 import 'package:appflowy/user/application/password/password_http_service.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/code.pb.dart';
@@ -175,6 +176,20 @@ class SignInBloc extends Bloc<SignInEvent, SignInState> {
       email: email,
       password: password,
     );
+    if (authService is FirebaseAuthService) {
+      final nextState = await result.fold(
+        (_) async {
+          final userResult = await authService.getUser();
+          return state.copyWith(
+            isSubmitting: false,
+            successOrFail: userResult,
+          );
+        },
+        (error) async => _stateFromCode(error),
+      );
+      emit(nextState);
+      return;
+    }
     emit(
       result.fold(
         (gotrueTokenResponse) {

@@ -43,7 +43,9 @@ class _DesktopSignInScreenState extends State<DesktopSignInScreen>
 
                 // logo and title
                 FlowyLogoTitle(
-                  title: LocaleKeys.welcomeText.tr(),
+                  title: currentCloudType().isFirebase
+                      ? 'Welcome to Notely'
+                      : LocaleKeys.welcomeText.tr(),
                   logoSize: Size.square(36),
                 ),
                 VSpace(theme.spacing.xxl),
@@ -69,12 +71,14 @@ class _DesktopSignInScreenState extends State<DesktopSignInScreen>
                 const Spacer(),
 
                 // anonymous sign in and settings
-                const Row(
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    DesktopSignInSettingsButton(),
-                    HSpace(20),
-                    SignInAnonymousButtonV2(),
+                    if (!currentCloudType().isFirebase) ...[
+                      const DesktopSignInSettingsButton(),
+                      const HSpace(20),
+                    ],
+                    const SignInAnonymousButtonV2(),
                   ],
                 ),
                 VSpace(bottomPadding),

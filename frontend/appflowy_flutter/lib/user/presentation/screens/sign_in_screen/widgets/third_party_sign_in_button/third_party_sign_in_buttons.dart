@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:appflowy/env/cloud_env.dart';
 import 'package:appflowy/user/application/sign_in_bloc.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -62,6 +63,13 @@ class _DesktopThirdPartySignInState extends State<_DesktopThirdPartySignIn> {
   @override
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
+    if (currentCloudType().isFirebase) {
+      return DesktopThirdPartySignInButton(
+        key: signInWithGoogleButtonKey,
+        type: ThirdPartySignInButtonType.google,
+        onTap: () => widget.onSignIn(ThirdPartySignInButtonType.google),
+      );
+    }
     return Column(
       children: [
         DesktopThirdPartySignInButton(

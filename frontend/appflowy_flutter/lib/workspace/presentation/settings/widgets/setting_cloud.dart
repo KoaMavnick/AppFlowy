@@ -74,6 +74,8 @@ class SettingCloud extends StatelessWidget {
           authenticatorType: AuthenticatorType.appflowyCloudDevelop,
           restartAppFlowy: restartAppFlowy,
         );
+      case AuthenticatorType.firebase:
+        return SettingLocalCloud(restartAppFlowy: restartAppFlowy);
     }
   }
 }
@@ -247,5 +249,7 @@ String titleFromCloudType(AuthenticatorType cloudType) {
       return LocaleKeys.settings_menu_cloudAppFlowySelfHost.tr();
     case AuthenticatorType.appflowyCloudDevelop:
       return "AppFlowyCloud Develop";
+    case AuthenticatorType.firebase:
+      return "Firebase Sync (Notely)";
   }
 }

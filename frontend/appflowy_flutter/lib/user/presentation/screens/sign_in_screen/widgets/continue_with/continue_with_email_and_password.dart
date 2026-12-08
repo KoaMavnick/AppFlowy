@@ -1,3 +1,4 @@
+import 'package:appflowy/env/cloud_env.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/user/application/sign_in_bloc.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/continue_with/continue_with_email.dart';
@@ -60,19 +61,33 @@ class _ContinueWithEmailAndPasswordState
             key: emailKey,
             controller: controller,
             hintText: LocaleKeys.signIn_pleaseInputYourEmail.tr(),
-            onSubmitted: (value) => _signInWithEmail(
-              context,
-              value,
-            ),
+            onSubmitted: (value) {
+              if (currentCloudType().isFirebase) {
+                if (!isEmail(value)) {
+                  emailKey.currentState?.syncError(
+                    errorText: LocaleKeys.signIn_invalidEmail.tr(),
+                  );
+                  return;
+                }
+                _pushContinueWithPasswordPage(context, value);
+              } else {
+                _signInWithEmail(
+                  context,
+                  value,
+                );
+              }
+            },
           ),
           VSpace(theme.spacing.l),
-          ContinueWithEmail(
-            onTap: () => _signInWithEmail(
-              context,
-              controller.text,
+          if (!currentCloudType().isFirebase) ...[
+            ContinueWithEmail(
+              onTap: () => _signInWithEmail(
+                context,
+                controller.text,
+              ),
             ),
-          ),
-          VSpace(theme.spacing.l),
+            VSpace(theme.spacing.l),
+          ],
           ContinueWithPassword(
             onTap: () {
               final email = controller.text;
