@@ -52,15 +52,12 @@ AppFlowy is the AI workspace where you achieve more without losing control of yo
 
 ## User Installation
 
-- [Download AppFlowy Desktop (macOS, Windows, and Linux)](https://github.com/AppFlowy-IO/AppFlowy/releases)
-- Other
-  channels: [FlatHub](https://flathub.org/apps/io.appflowy.AppFlowy), [Snapcraft](https://snapcraft.io/appflowy), [Sourceforge](https://sourceforge.net/projects/appflowy/)
-- Available on
-    - [App Store](https://apps.apple.com/app/appflowy/id6457261352): iPhone
-    - [Play Store](https://play.google.com/store/apps/details?id=io.appflowy.appflowy): Android 10 or above; ARMv7 is
-      not supported
-- [Self-hosting AppFlowy](https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production)
-- [Source](https://docs.appflowy.io/docs/documentation/appflowy/from-source)
+- **Linux Desktop:**
+  - [Download `.deb` installer (Ubuntu / Debian / Parrot)](https://github.com/KoaMavnick/AppFlowy/releases/download/notely-latest/AppFlowy-notely-linux-x86_64.deb)
+  - [Download `.tar.gz` portable archive (Linux x86_64)](https://github.com/KoaMavnick/AppFlowy/releases/download/notely-latest/AppFlowy-notely-linux-x86_64.tar.gz)
+- **Android:**
+  - [Download Android APK (`Notely-android-release.apk`)](https://github.com/KoaMavnick/AppFlowy/releases/download/notely-latest/Notely-android-release.apk)
+- **All Releases:** [Notely Releases on GitHub](https://github.com/KoaMavnick/AppFlowy/releases/tag/notely-latest)
 
 ## Built With
 
