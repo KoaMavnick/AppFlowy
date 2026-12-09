@@ -91,7 +91,10 @@ class NotelyUpdater {
     KeyValueStorage kv,
   ) async {
     final exePath = Platform.resolvedExecutable;
-    final appDir = File(exePath).parent.path;
+    final parentDir = File(exePath).parent;
+    final appDir = p.basename(parentDir.path) == 'AppFlowy'
+        ? parentDir.parent.path
+        : parentDir.path;
     final tmpTar = File(p.join(Directory.systemTemp.path, 'notely-update.tar.gz'));
 
     await _downloadFile(Uri.parse(downloadUrl), tmpTar);
