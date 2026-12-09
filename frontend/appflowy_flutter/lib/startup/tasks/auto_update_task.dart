@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/shared/notely_updater.dart';
 import 'package:appflowy/shared/version_checker/version_checker.dart';
 import 'package:appflowy/startup/tasks/app_widget.dart';
 import 'package:appflowy/startup/tasks/device_info_task.dart';
@@ -25,7 +26,10 @@ class AutoUpdateTask extends LaunchTask {
   Future<void> initialize(LaunchContext context) async {
     await super.initialize(context);
 
-    // the auto updater is not supported on mobile
+    // Check KoaMavnick/AppFlowy notely-latest release for Linux & Android updates
+    unawaited(NotelyUpdater.checkAndUpdate());
+
+    // the legacy Sparkle/WinSparkle auto_updater is not supported on mobile
     if (UniversalPlatform.isMobile) {
       return;
     }
