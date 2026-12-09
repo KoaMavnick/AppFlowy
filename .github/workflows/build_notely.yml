@@ -114,18 +114,16 @@ jobs:
           cargo make appflowy-flutter-deps-tools
 
       - name: Build Rust core for Android
-        working-directory: frontend/rust-lib
+        working-directory: frontend
         run: |
-          cargo ndk -t arm64-v8a -t armeabi-v7a -o ./jniLibs build --release --features "dart" --package=dart-ffi
-          rm -rf ../appflowy_flutter/android/app/src/main/jniLibs
-          cp -r ./jniLibs ../appflowy_flutter/android/app/src/main/jniLibs
+          cargo make --profile production-android-arm64 appflowy-core-dev-android
 
       - name: Build Android APK
         working-directory: frontend
         run: |
           cargo make code_generation
           cd appflowy_flutter
-          flutter build apk --release
+          flutter build apk --release --target-platform android-arm64
           cp build/app/outputs/flutter-apk/app-release.apk ../../Notely-android-release.apk
 
       - name: Upload Android APK artifact
