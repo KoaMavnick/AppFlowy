@@ -59,7 +59,9 @@ AppFlowyConfiguration _makeAppFlowyConfiguration(
     origin_app_path: originAppPath,
     device_id: deviceId,
     platform: Platform.operatingSystem,
-    authenticator_type: env.authenticatorType.value,
+    authenticator_type: env.authenticatorType.isFirebase
+        ? AuthenticatorType.local.value
+        : env.authenticatorType.value,
     appflowy_cloud_config: env.appflowyCloudConfig,
     envs: rustEnvs,
   );
