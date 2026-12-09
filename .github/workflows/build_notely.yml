@@ -101,14 +101,16 @@ jobs:
           profile: minimal
 
       - name: Install Rust Android tools
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-make@0.37.18, duckscript_cli, cargo-ndk
+
+      - name: Setup Android Rust targets & Flutter codegen tools
         working-directory: frontend
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libssl-dev clang cmake ninja-build pkg-config
           rustup target add aarch64-linux-android armv7-linux-androideabi
-          cargo install --locked cargo-make --version 0.37.18
-          cargo install --locked duckscript_cli
-          cargo install --locked cargo-ndk
           cargo make appflowy-flutter-deps-tools
 
       - name: Build Rust core for Android
