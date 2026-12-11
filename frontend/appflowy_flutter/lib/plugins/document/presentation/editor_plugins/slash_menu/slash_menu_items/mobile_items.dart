@@ -2,6 +2,8 @@ import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/selection_menu/mobile_selection_menu_item.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/base/selectable_svg_widget.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/mind_map_canvas_block.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/visual_wiki_board_block.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:easy_localization/easy_localization.dart';
 
@@ -109,6 +111,8 @@ MobileSelectionMenuItem visualsMobileSlashMenuItem = MobileSelectionMenuItem(
   ),
   nameBuilder: slashMenuItemNameBuilder,
   children: [
+    mindMapCanvasSlashMenuItem,
+    visualWikiBoardSlashMenuItem,
     calloutSlashMenuItem,
     dividerSlashMenuItem,
     quoteSlashMenuItem,

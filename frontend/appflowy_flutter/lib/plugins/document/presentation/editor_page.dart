@@ -383,20 +383,39 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
         // customize the context menu items
         contextMenuItems: customContextMenuItems,
         // customize the header and footer.
-        header: widget.header,
+        header: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.header != null) widget.header!,
+            if (!isViewDeleted && isEditable && !widget.shrinkWrap)
+              NotelyStudioQuickBar(editorState: widget.editorState),
+          ],
+        ),
         autoScrollEdgeOffset: UniversalPlatform.isDesktopOrWeb
             ? 250
             : appFlowyEditorAutoScrollEdgeOffset,
-        footer: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTap: () async {
-            // if the last one isn't a empty node, insert a new empty node.
-            await _focusOnLastEmptyParagraph();
-          },
-          child: SizedBox(
-            width: double.infinity,
-            height: UniversalPlatform.isDesktopOrWeb ? 600 : 400,
-          ),
+        footer: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!isViewDeleted && !widget.shrinkWrap)
+              NotelyBacklinksFooter(
+                editorState: widget.editorState,
+                currentViewId: context.read<DocumentBloc>().documentId,
+              ),
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () async {
+                // if the last one isn't a empty node, insert a new empty node.
+                await _focusOnLastEmptyParagraph();
+              },
+              child: SizedBox(
+                width: double.infinity,
+                height: UniversalPlatform.isDesktopOrWeb ? 480 : 320,
+              ),
+            ),
+          ],
         ),
         dropTargetStyle: AppFlowyDropTargetStyle(
           color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.8),

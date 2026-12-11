@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -111,18 +112,22 @@ class NotelyUpdater {
 
     final context = AppGlobals.rootNavKey.currentContext;
     if (context != null && context.mounted) {
-      showCustomConfirmDialog(
-        context: context,
-        title: 'Notely Updated',
-        description:
-            'A new Notely build was downloaded and installed. Restart now to apply it.',
-        confirmLabel: 'Restart Now',
-        onConfirm: () {
-          Process.start(exePath, const [], mode: ProcessStartMode.detached).then(
-            (_) => exit(0),
-          );
-        },
-        builder: (context) => const SizedBox.shrink(),
+      unawaited(
+        showCustomConfirmDialog(
+          context: context,
+          title: 'Notely Updated',
+          description:
+              'A new Notely build was downloaded and installed. Restart now to apply it.',
+          confirmLabel: 'Restart Now',
+          onConfirm: () {
+            Process.start(
+              exePath,
+              const [],
+              mode: ProcessStartMode.detached,
+            ).then((_) => exit(0));
+          },
+          builder: (context) => const SizedBox.shrink(),
+        ),
       );
     }
   }

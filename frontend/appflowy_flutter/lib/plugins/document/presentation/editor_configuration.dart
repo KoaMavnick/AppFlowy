@@ -436,6 +436,12 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
       context,
       configuration,
     ),
+    MindMapCanvasBlockKeys.type: MindMapCanvasBlockComponentBuilder(
+      configuration: configuration,
+    ),
+    VisualWikiBoardBlockKeys.type: VisualWikiBoardBlockComponentBuilder(
+      configuration: configuration,
+    ),
   };
 
   final builders = {

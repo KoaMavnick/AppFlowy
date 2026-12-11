@@ -65,6 +65,10 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     if (!isEmpty) continueWritingSlashMenuItem,
     aiWriterSlashMenuItem,
 
+    // Notely Studio: Mind Map / Canvas & Visual Wiki (Canva)
+    mindMapCanvasSlashMenuItem,
+    visualWikiBoardSlashMenuItem,
+
     paragraphSlashMenuItem,
 
     // heading 1-3

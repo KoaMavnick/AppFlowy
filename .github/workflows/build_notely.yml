@@ -18,6 +18,10 @@ jobs:
   build-linux:
     runs-on: ubuntu-22.04
     steps:
+      - name: Maximize build space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc "/usr/local/share/boost"
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -36,22 +40,26 @@ jobs:
           override: true
           profile: minimal
 
+      - name: Install cargo-make & duckscript
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-make@0.37.18, duckscript_cli
+
       - name: Install Linux prerequisites
         working-directory: frontend
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential libsqlite3-dev libssl-dev clang cmake ninja-build pkg-config libgtk-3-dev libcurl4-openssl-dev keybinder-3.0 libnotify-dev libmpv-dev mpv
-          cargo install --locked cargo-make --version 0.37.18
-          cargo install --locked duckscript_cli
+          sudo apt-get install -y build-essential libsqlite3-dev libssl-dev clang libclang-dev cmake ninja-build pkg-config libgtk-3-dev libcurl4-openssl-dev keybinder-3.0 libnotify-dev libmpv-dev mpv
           cargo make appflowy-flutter-deps-tools
 
-      - name: Build Linux release
+      - name: Build Linux release (.tar.gz & .deb)
         working-directory: frontend
         run: |
           flutter config --enable-linux-desktop
           dart ./scripts/flutter_release_build/build_flowy.dart run . ${{ env.APP_VERSION }}
           tar -czf AppFlowy-notely-linux-x86_64.tar.gz -C appflowy_flutter/product/${{ env.APP_VERSION }}/linux/Release .
           sh scripts/linux_distribution/deb/build_deb.sh appflowy_flutter/product/${{ env.APP_VERSION }}/linux/Release ${{ env.APP_VERSION }} AppFlowy-notely-linux-x86_64.deb
+          cp -f appflowy_flutter/product/${{ env.APP_VERSION }}/linux/Release/AppFlowy-notely-linux-x86_64.deb ./AppFlowy-notely-linux-x86_64.deb
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
@@ -59,32 +67,38 @@ jobs:
           name: notely-linux-x86_64
           path: |
             frontend/AppFlowy-notely-linux-x86_64.tar.gz
-            frontend/appflowy_flutter/product/${{ env.APP_VERSION }}/linux/Release/AppFlowy-notely-linux-x86_64.deb
+            frontend/AppFlowy-notely-linux-x86_64.deb
 
   build-android:
     runs-on: ubuntu-22.04
     steps:
+      - name: Maximize build space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc "/usr/local/share/boost"
+
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Java
+      - name: Install Java 17
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Setup Android NDK
+      - name: Setup Android SDK & NDK 24.0.8215888
         run: |
           if [ -z "$ANDROID_HOME" ] && [ -d "/usr/local/lib/android/sdk" ]; then
-            echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
             ANDROID_HOME="/usr/local/lib/android/sdk"
+            echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           fi
-          if [ -n "$ANDROID_NDK_LATEST_HOME" ] && [ -d "$ANDROID_NDK_LATEST_HOME" ]; then
-            echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
-          else
-            echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.3.11579264"
-            echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> $GITHUB_ENV
-          fi
+          SDKMANAGER=$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "ndk;24.0.8215888" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
+          NDK_DIR="$ANDROID_HOME/ndk/24.0.8215888"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_NDK_ROOT=$NDK_DIR" >> $GITHUB_ENV
+          echo "NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_PATH
 
       - name: Install Flutter
         uses: subosito/flutter-action@v2
@@ -93,7 +107,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
-      - name: Install Rust & Android targets
+      - name: Install Rust
         uses: actions-rs/toolchain@v1
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
@@ -105,29 +119,40 @@ jobs:
         with:
           tool: cargo-make@0.37.18, duckscript_cli, cargo-ndk
 
-      - name: Setup Android Rust targets & Flutter codegen tools
+      - name: Setup Android Rust targets & host build tools
         working-directory: frontend
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential libssl-dev clang cmake ninja-build pkg-config
-          rustup target add aarch64-linux-android armv7-linux-androideabi
+          sudo apt-get install -y build-essential perl make libssl-dev clang libclang-dev cmake ninja-build pkg-config
+          rustup target add aarch64-linux-android
           cargo make appflowy-flutter-deps-tools
 
-      - name: Build Rust core for Android
+      - name: Build Rust core for Android (arm64-v8a)
         working-directory: frontend
         env:
           RUST_COMPILE_TARGET: aarch64-linux-android
           FLUTTER_DESKTOP_FEATURES: dart,openssl_vendored
         run: |
+          mkdir -p appflowy_flutter/android/app/src/main/jniLibs/arm64-v8a
+          mkdir -p appflowy_flutter/android/app/jniLibs/arm64-v8a
+          mkdir -p appflowy_flutter/android/app/src/main/Classes
           cargo make --profile production-android appflowy-core-dev-android
+          cp -f rust-lib/jniLibs/arm64-v8a/libdart_ffi.so appflowy_flutter/android/app/src/main/jniLibs/arm64-v8a/libdart_ffi.so
+          cp -f rust-lib/jniLibs/arm64-v8a/libdart_ffi.so appflowy_flutter/android/app/jniLibs/arm64-v8a/libdart_ffi.so
+          ls -lh appflowy_flutter/android/app/src/main/jniLibs/arm64-v8a/libdart_ffi.so
 
-      - name: Build Android APK
+      - name: Generate protobuf/event bindings & Build Android APK
         working-directory: frontend
+        env:
+          RUST_COMPILE_TARGET: aarch64-linux-android
+          FLUTTER_DESKTOP_FEATURES: dart,openssl_vendored
         run: |
-          cargo make code_generation
+          cargo make --profile production-android code_generation
           cd appflowy_flutter
+          flutter pub get
           flutter build apk --release --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/app-release.apk ../../Notely-android-release.apk
+          cp -f build/app/outputs/flutter-apk/app-release.apk ../../Notely-android-release.apk
+          ls -lh ../../Notely-android-release.apk
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
@@ -160,7 +185,14 @@ jobs:
           tag_name: notely-latest
           name: Notely (Linux & Android)
           body: |
-            Automated Notely build with Firebase Auth (Google Sign-In + Email/Password) and offline-first real-time Firestore sync.
-          files: release-assets/*
+            Automated Notely build combining AppFlowy + Notion + Obsidian + Canva:
+            - Interactive Mind Map & Freeform Canvas (`/mindmap` or top Studio bar)
+            - Drag-and-drop Visual Wiki Studio (`/wiki` or top Studio bar)
+            - Bidirectional `[[Wiki-Links]]`, Backlinks footer & Force-Directed Knowledge Graph
+            - Firebase Auth (Google Sign-In + Email/Password) & offline-first real-time Firestore sync
+            - Built-in GitHub Release Auto-Updater for Linux & Android
+          files: |
+            release-assets/*
+            release-assets/**/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
