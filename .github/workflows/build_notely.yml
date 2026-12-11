@@ -115,8 +115,11 @@ jobs:
 
       - name: Build Rust core for Android
         working-directory: frontend
+        env:
+          RUST_COMPILE_TARGET: aarch64-linux-android
+          FLUTTER_DESKTOP_FEATURES: dart,openssl_vendored
         run: |
-          cargo make --profile production-android-arm64 appflowy-core-dev-android
+          cargo make --profile production-android appflowy-core-dev-android
 
       - name: Build Android APK
         working-directory: frontend
