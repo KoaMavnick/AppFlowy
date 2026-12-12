@@ -146,12 +146,17 @@ jobs:
         env:
           RUST_COMPILE_TARGET: aarch64-linux-android
           FLUTTER_DESKTOP_FEATURES: dart,openssl_vendored
+          GRADLE_OPTS: "-Xmx4g"
         run: |
           cargo make --profile production-android code_generation
           cd appflowy_flutter
+          sed -i 's/Xmx1536M/Xmx4096M/' android/gradle.properties
+          sed -i 's/suppressUnsupportedCompileSdk=33/suppressUnsupportedCompileSdk=35/' android/gradle.properties
           flutter pub get
           flutter build apk --release --target-platform android-arm64
-          cp -f build/app/outputs/flutter-apk/app-release.apk ../../Notely-android-release.apk
+          APK_PATH=$(find build/app/outputs/flutter-apk -name "*release*.apk" -type f | head -n 1)
+          echo "Found APK: $APK_PATH"
+          cp -f "$APK_PATH" ../../Notely-android-release.apk
           ls -lh ../../Notely-android-release.apk
 
       - name: Upload Android APK artifact
@@ -191,8 +196,6 @@ jobs:
             - Bidirectional `[[Wiki-Links]]`, Backlinks footer & Force-Directed Knowledge Graph
             - Firebase Auth (Google Sign-In + Email/Password) & offline-first real-time Firestore sync
             - Built-in GitHub Release Auto-Updater for Linux & Android
-          files: |
-            release-assets/*
-            release-assets/**/*
+          files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
