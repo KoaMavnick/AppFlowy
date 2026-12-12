@@ -89,6 +89,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
   );
 
   late final List<CommandShortcutEvent> commandShortcuts = [
+    ...NotelyWritingFormats.commandShortcuts,
     ...commandShortcutEvents,
     ..._buildFindAndReplaceCommands(),
   ];

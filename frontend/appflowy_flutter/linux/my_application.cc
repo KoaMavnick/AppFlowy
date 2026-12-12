@@ -28,7 +28,8 @@ static void my_application_activate(GApplication *application)
 
   GtkWindow *window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
-  gtk_window_set_title(window, "AppFlowy");
+  gtk_window_set_title(window, "Notely");
+  gtk_window_set_icon_name(window, "notely");
 
   gtk_window_set_default_size(window, 1280, 720);
   gtk_widget_show(GTK_WIDGET(window));
@@ -84,6 +85,8 @@ static void my_application_class_init(MyApplicationClass *klass)
 static void my_application_init(MyApplication *self) {}
 
 MyApplication* my_application_new() {
+  // Make the X11 WM_CLASS / Wayland app-id match notely.desktop (StartupWMClass).
+  g_set_prgname(APPLICATION_ID);
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID,
                                      "flags", G_APPLICATION_HANDLES_COMMAND_LINE | G_APPLICATION_HANDLES_OPEN,

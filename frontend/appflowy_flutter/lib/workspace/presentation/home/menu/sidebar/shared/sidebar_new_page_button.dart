@@ -1,6 +1,7 @@
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_page_templates.dart';
 import 'package:appflowy/workspace/application/menu/sidebar_sections_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
@@ -38,19 +39,51 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       height: HomeSizes.newPageSectionHeight,
-      child: FlowyButton(
-        onTap: () async => _createNewPage(),
-        leftIcon: const FlowySvg(
-          FlowySvgs.new_app_m,
-          blendMode: null,
-        ),
-        leftIconSize: const Size.square(24.0),
-        margin: const EdgeInsets.only(left: 4.0),
-        iconPadding: 8.0,
-        text: FlowyText.regular(
-          LocaleKeys.newPageText.tr(),
-          lineHeight: 1.15,
-        ),
+      child: Row(
+        children: [
+          Expanded(
+            child: FlowyButton(
+              onTap: () async => _createNewPage(),
+              leftIcon: const FlowySvg(
+                FlowySvgs.new_app_m,
+                blendMode: null,
+              ),
+              leftIconSize: const Size.square(24.0),
+              margin: const EdgeInsets.only(left: 4.0),
+              iconPadding: 8.0,
+              text: FlowyText.regular(
+                LocaleKeys.newPageText.tr(),
+                lineHeight: 1.15,
+              ),
+            ),
+          ),
+          // Notely: ready-made page types (mind map, wiki board, screenplay, novel)
+          PopupMenuButton<NotelyPageKind>(
+            tooltip: 'New mind map, wiki, screenplay or novel',
+            icon: const Icon(Icons.expand_more_rounded, size: 20),
+            padding: EdgeInsets.zero,
+            onSelected: (kind) {
+              if (kind == NotelyPageKind.blank) {
+                _createNewPage();
+              } else {
+                NotelyPageTemplates.createPage(context, kind);
+              }
+            },
+            itemBuilder: (_) => [
+              for (final kind in NotelyPageKind.values)
+                PopupMenuItem<NotelyPageKind>(
+                  value: kind,
+                  child: Row(
+                    children: [
+                      Icon(kind.icon, size: 18),
+                      const SizedBox(width: 10),
+                      Text(kind.label),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/mind_map_canvas_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_note_linker.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_writing_formats.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/visual_wiki_board_block.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -22,6 +23,87 @@ class NotelyStudioQuickBar extends StatelessWidget {
   });
 
   final EditorState editorState;
+
+  /// Screenplay + Novel formatting menu: turns the current line into any
+  /// writing element, or inserts a full template.
+  Widget _buildWritingMenu(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: 'Screenplay & novel formats',
+      onSelected: (value) async {
+        if (value == '__screenplay_template') {
+          await NotelyWritingFormats.insertNodes(
+            editorState,
+            NotelyWritingFormats.screenplayTemplate(),
+          );
+        } else if (value == '__novel_template') {
+          await NotelyWritingFormats.insertNodes(
+            editorState,
+            NotelyWritingFormats.novelTemplate(),
+          );
+        } else {
+          await NotelyWritingFormats.convertSelectionTo(editorState, value);
+        }
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem<String>(
+          enabled: false,
+          height: 28,
+          child: Text(
+            'SCREENPLAY  (Tab cycles type, Enter flows to next)',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+          ),
+        ),
+        for (final e in NotelyWritingFormats.screenplayElements)
+          PopupMenuItem<String>(
+            value: e.type,
+            height: 36,
+            child: Row(
+              children: [
+                Icon(e.icon, size: 17),
+                const SizedBox(width: 10),
+                Text(e.label),
+              ],
+            ),
+          ),
+        const PopupMenuItem<String>(
+          value: '__screenplay_template',
+          height: 36,
+          child: Text('+ Insert screenplay template'),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(
+          enabled: false,
+          height: 28,
+          child: Text(
+            'NOVEL / FICTION',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+          ),
+        ),
+        for (final e in NotelyWritingFormats.novelElements)
+          PopupMenuItem<String>(
+            value: e.type,
+            height: 36,
+            child: Row(
+              children: [
+                Icon(e.icon, size: 17),
+                const SizedBox(width: 10),
+                Text(e.label),
+              ],
+            ),
+          ),
+        const PopupMenuItem<String>(
+          value: '__novel_template',
+          height: 36,
+          child: Text('+ Insert novel template'),
+        ),
+      ],
+      child: const _StudioChipBody(
+        icon: Icons.edit_note_rounded,
+        color: Color(0xFFF59E0B),
+        label: 'Writing formats \u25be',
+      ),
+    );
+  }
 
   Future<void> _insertStudioNode(Node newNode) async {
     final selection = editorState.selection;
@@ -82,6 +164,8 @@ class NotelyStudioQuickBar extends StatelessWidget {
                 currentViewId: currentViewId,
               ),
             ),
+            const SizedBox(width: 8),
+            _buildWritingMenu(context),
           ],
         ),
       ),
@@ -640,4 +724,45 @@ class _GraphEdgePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GraphEdgePainter oldDelegate) => true;
+}
+
+/// Pill used as the visual for popup-menu chips in the studio bar.
+class _StudioChipBody extends StatelessWidget {
+  const _StudioChipBody({
+    required this.icon,
+    required this.color,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.18 : 0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14.5, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: isDark ? Colors.white : const Color(0xFF1E293B),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

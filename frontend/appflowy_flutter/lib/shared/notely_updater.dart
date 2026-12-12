@@ -28,8 +28,12 @@ class NotelyUpdater {
     }
 
     try {
+      final isAppImage =
+          (Platform.environment['APPIMAGE'] ?? '').isNotEmpty;
       final assetName = UniversalPlatform.isLinux
-          ? 'AppFlowy-notely-linux-x86_64.tar.gz'
+          ? (isAppImage
+              ? 'Notely-x86_64.AppImage'
+              : 'Notely-linux-x86_64.tar.gz')
           : 'Notely-android-release.apk';
 
       final releaseJson = await _fetchJson(Uri.parse(_releaseApiUrl));
@@ -91,15 +95,29 @@ class NotelyUpdater {
     String remoteUpdatedAt,
     KeyValueStorage kv,
   ) async {
+    final appImagePath = Platform.environment['APPIMAGE'] ?? '';
+    if (appImagePath.isNotEmpty) {
+      final tmpImg = File('$appImagePath.new');
+      await _downloadFile(Uri.parse(downloadUrl), tmpImg);
+      await Process.run('chmod', ['+x', tmpImg.path]);
+      await tmpImg.rename(appImagePath);
+      await kv.set(_kvLastUpdatedAt, remoteUpdatedAt);
+      _promptRestart(appImagePath);
+      return;
+    }
+
     final exePath = Platform.resolvedExecutable;
     final parentDir = File(exePath).parent;
-    final appDir = p.basename(parentDir.path) == 'AppFlowy'
-        ? parentDir.parent.path
-        : parentDir.path;
-    final tmpTar = File(p.join(Directory.systemTemp.path, 'notely-update.tar.gz'));
+    final tmpTar =
+        File(p.join(Directory.systemTemp.path, 'notely-update.tar.gz'));
 
     await _downloadFile(Uri.parse(downloadUrl), tmpTar);
-    final result = await Process.run('tar', ['-xzf', tmpTar.path, '-C', appDir]);
+    // Notely-linux-x86_64.tar.gz contains a top-level `Notely/` directory;
+    // strip 1 component and extract directly into the current bundle directory.
+    final result = await Process.run(
+      'tar',
+      ['-xzf', tmpTar.path, '--strip-components=1', '-C', parentDir.path, 'Notely'],
+    );
     if (await tmpTar.exists()) {
       await tmpTar.delete();
     }
@@ -109,7 +127,10 @@ class NotelyUpdater {
     }
 
     await kv.set(_kvLastUpdatedAt, remoteUpdatedAt);
+    _promptRestart(exePath);
+  }
 
+  static void _promptRestart(String launchPath) {
     final context = AppGlobals.rootNavKey.currentContext;
     if (context != null && context.mounted) {
       unawaited(
@@ -121,7 +142,7 @@ class NotelyUpdater {
           confirmLabel: 'Restart Now',
           onConfirm: () {
             Process.start(
-              exePath,
+              launchPath,
               const [],
               mode: ProcessStartMode.detached,
             ).then((_) => exit(0));

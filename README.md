@@ -53,8 +53,9 @@ AppFlowy is the AI workspace where you achieve more without losing control of yo
 ## User Installation
 
 - **Linux Desktop:**
-  - [Download `.deb` installer (Ubuntu / Debian / Parrot)](https://github.com/KoaMavnick/AppFlowy/releases/download/notely-latest/AppFlowy-notely-linux-x86_64.deb)
-  - [Download `.tar.gz` portable archive (Linux x86_64)](https://github.com/KoaMavnick/AppFlowy/releases/download/notely-latest/AppFlowy-notely-linux-x86_64.tar.gz)
+  - [Download AppImage (`Notely-x86_64.AppImage`)](https://github.com/KoaMavnick/AppFlowy/releases/download/notely-latest/Notely-x86_64.AppImage) — `chmod +x Notely-x86_64.AppImage`, then double-click it.
+  - [Download `.deb` (`Notely-linux-x86_64.deb`)](https://github.com/KoaMavnick/AppFlowy/releases/download/notely-latest/Notely-linux-x86_64.deb) — `sudo apt install ./Notely-linux-x86_64.deb` (replaces an old AppFlowy deb).
+  - [Download `.tar.gz` (`Notely-linux-x86_64.tar.gz`)](https://github.com/KoaMavnick/AppFlowy/releases/download/notely-latest/Notely-linux-x86_64.tar.gz) — extract it and run `./install.sh` (no sudo; adds Notely to your app launcher; `./uninstall.sh` removes it).
 - **Android:**
   - [Download Android APK (`Notely-android-release.apk`)](https://github.com/KoaMavnick/AppFlowy/releases/download/notely-latest/Notely-android-release.apk)
 - **All Releases:** [Notely Releases on GitHub](https://github.com/KoaMavnick/AppFlowy/releases/tag/notely-latest)

@@ -68,6 +68,7 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     // Notely Studio: Mind Map / Canvas & Visual Wiki (Canva)
     mindMapCanvasSlashMenuItem,
     visualWikiBoardSlashMenuItem,
+    ...NotelyWritingFormats.slashMenuItems,
 
     paragraphSlashMenuItem,
 

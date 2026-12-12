@@ -11,6 +11,9 @@ class VisualWikiBoardBlockKeys {
 
   static const String type = NotelyNoteLinker.visualWikiBlockType;
   static const String data = 'data';
+
+  /// When true the board fills the whole page (a "Visual Wiki" note).
+  static const String standalone = 'standalone';
 }
 
 Node visualWikiBoardNode({String? initialData}) {
@@ -301,8 +304,11 @@ class _VisualWikiBoardWidgetState extends State<VisualWikiBoardWidget>
   @override
   Widget build(BuildContext context) {
     final currentViewId = context.read<DocumentBloc?>()?.documentId ?? '';
+    final standalone =
+        node.attributes[VisualWikiBoardBlockKeys.standalone] == true;
+    final screenH = MediaQuery.sizeOf(context).height;
     Widget child = Container(
-      height: 500,
+      height: standalone ? (screenH - 230).clamp(460.0, 1500.0) : 500,
       margin: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
@@ -317,7 +323,8 @@ class _VisualWikiBoardWidgetState extends State<VisualWikiBoardWidget>
         currentViewId: currentViewId,
         isFullscreen: false,
         onChanged: _commitData,
-        onRequestFullscreen: () => _openFullscreen(context),
+        onRequestFullscreen:
+            standalone ? null : () => _openFullscreen(context),
       ),
     );
 

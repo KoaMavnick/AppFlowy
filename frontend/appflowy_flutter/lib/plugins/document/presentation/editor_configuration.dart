@@ -48,6 +48,9 @@ final Set<String> supportSlashMenuNodeTypes = {
   // Columns
   SimpleColumnsBlockKeys.type,
   SimpleColumnBlockKeys.type,
+
+  // Notely writing formats (Screenplay & Novel)
+  ...NotelyWritingFormats.allTypes,
 };
 
 /// Build the block component builders.
@@ -442,6 +445,7 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
     VisualWikiBoardBlockKeys.type: VisualWikiBoardBlockComponentBuilder(
       configuration: configuration,
     ),
+    ...NotelyWritingFormats.buildBlockBuilders(configuration),
   };
 
   final builders = {
