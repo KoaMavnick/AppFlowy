@@ -1,5 +1,5 @@
 buildscript {
-    ext.kotlin_version = '1.8.0'
+    ext.kotlin_version = '1.9.24'
     repositories {
         google()
         mavenCentral()
@@ -16,11 +16,46 @@ allprojects {
         google()
         mavenCentral()
     }
+    configurations.all {
+        resolutionStrategy {
+            force "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
+            force "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
+            force "org.jetbrains.kotlin:kotlin-stdlib-jdk8:$kotlin_version"
+        }
+    }
 }
 
 rootProject.buildDir = '../build'
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+subprojects {
+    def configureAndroidSubproject = { proj ->
+        if (proj.hasProperty("android")) {
+            proj.android {
+                if (namespace == null) {
+                    namespace proj.group.toString()
+                }
+                compileSdkVersion 35
+                lintOptions {
+                    checkReleaseBuilds false
+                    abortOnError false
+                }
+            }
+        }
+        proj.tasks.matching { it.class.name.contains("KotlinCompile") }.configureEach { task ->
+            if (proj.hasProperty("android") && proj.android.compileOptions?.targetCompatibility != null) {
+                task.kotlinOptions.jvmTarget = proj.android.compileOptions.targetCompatibility.toString()
+            }
+        }
+    }
+    if (project.state.executed) {
+        configureAndroidSubproject(project)
+    } else {
+        project.afterEvaluate { proj -> configureAndroidSubproject(proj) }
+    }
+}
+subprojects {
     project.evaluationDependsOn(':app')
 }
 

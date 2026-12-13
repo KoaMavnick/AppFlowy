@@ -129,7 +129,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential perl make libssl-dev clang libclang-dev cmake ninja-build pkg-config
-          rustup target add aarch64-linux-android
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+          # super_native_extensions (Cargokit) explicitly invokes the `stable` toolchain during Gradle build
+          rustup toolchain install stable --profile minimal
+          rustup target add --toolchain stable aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
           cargo make appflowy-flutter-deps-tools
 
       - name: Build Rust core for Android (arm64-v8a)
@@ -145,6 +148,8 @@ jobs:
           cp -f rust-lib/jniLibs/arm64-v8a/libdart_ffi.so appflowy_flutter/android/app/src/main/jniLibs/arm64-v8a/libdart_ffi.so
           cp -f rust-lib/jniLibs/arm64-v8a/libdart_ffi.so appflowy_flutter/android/app/jniLibs/arm64-v8a/libdart_ffi.so
           ls -lh appflowy_flutter/android/app/src/main/jniLibs/arm64-v8a/libdart_ffi.so
+          # Free ~14 GB of intermediate Rust artifacts so Gradle/Cargokit never run out of disk space
+          rm -rf rust-lib/target
 
       - name: Generate protobuf/event bindings & Build Android APK
         working-directory: frontend
@@ -153,17 +158,27 @@ jobs:
           FLUTTER_DESKTOP_FEATURES: dart,openssl_vendored
           GRADLE_OPTS: "-Xmx4g -Dorg.gradle.daemon=false"
         run: |
+          set -o pipefail
           dart ./scripts/flutter_release_build/build_flowy.dart exclude-directives . ${{ env.APP_VERSION }}
           cargo make --profile production-android code_generation
           cd appflowy_flutter
-          sed -i 's/Xmx1536M/Xmx4096M/' android/gradle.properties
-          sed -i 's/suppressUnsupportedCompileSdk=33/suppressUnsupportedCompileSdk=35/' android/gradle.properties
           flutter pub get
-          flutter build apk --release --target-platform android-arm64 --verbose
+          if ! flutter build apk --release --target-platform android-arm64 2>&1 | tee /tmp/android-apk-build.log; then
+            echo "================ ANDROID BUILD FAILURE SUMMARY ================"
+            grep -n -C 8 -E "FAILURE:|What went wrong:|Execution failed|error:|Exception:|Duplicate class" /tmp/android-apk-build.log | tail -n 120 || tail -n 120 /tmp/android-apk-build.log
+            exit 1
+          fi
           APK_PATH=$(find build/app/outputs/flutter-apk -name "*release*.apk" -type f | head -n 1)
           echo "Found APK: $APK_PATH"
           cp -f "$APK_PATH" ../../Notely-android-release.apk
           ls -lh ../../Notely-android-release.apk
+
+      - name: Upload Android build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-failure-log
+          path: /tmp/android-apk-build.log
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
