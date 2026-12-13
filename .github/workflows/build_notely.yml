@@ -141,12 +141,11 @@ jobs:
           RUST_COMPILE_TARGET: aarch64-linux-android
           FLUTTER_DESKTOP_FEATURES: dart,openssl_vendored
         run: |
+          rm -rf appflowy_flutter/android/app/jniLibs
           mkdir -p appflowy_flutter/android/app/src/main/jniLibs/arm64-v8a
-          mkdir -p appflowy_flutter/android/app/jniLibs/arm64-v8a
           mkdir -p appflowy_flutter/android/app/src/main/Classes
           cargo make --profile production-android appflowy-core-dev-android
           cp -f rust-lib/jniLibs/arm64-v8a/libdart_ffi.so appflowy_flutter/android/app/src/main/jniLibs/arm64-v8a/libdart_ffi.so
-          cp -f rust-lib/jniLibs/arm64-v8a/libdart_ffi.so appflowy_flutter/android/app/jniLibs/arm64-v8a/libdart_ffi.so
           ls -lh appflowy_flutter/android/app/src/main/jniLibs/arm64-v8a/libdart_ffi.so
           # Free ~14 GB of intermediate Rust artifacts so Gradle/Cargokit never run out of disk space
           rm -rf rust-lib/target
