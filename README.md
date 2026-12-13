@@ -59,6 +59,7 @@ AppFlowy is the AI workspace where you achieve more without losing control of yo
 - **Android:**
   - [Download Android APK (`Notely-android-release.apk`)](https://github.com/KoaMavnick/AppFlowy/releases/download/notely-latest/Notely-android-release.apk)
 - **All Releases:** [Notely Releases on GitHub](https://github.com/KoaMavnick/AppFlowy/releases/tag/notely-latest)
+- **Build & Troubleshooting Guide:** [BUILDING.md](./BUILDING.md)
 
 ## Built With
 
