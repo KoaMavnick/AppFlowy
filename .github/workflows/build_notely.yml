@@ -162,11 +162,40 @@ jobs:
           cargo make --profile production-android code_generation
           cd appflowy_flutter
           flutter pub get
-          if ! flutter build apk --release --target-platform android-arm64 2>&1 | tee /tmp/android-apk-build.log; then
+
+          # Several Flutter plugins ship their own (old) buildscript with Kotlin 1.7.x and
+          # AGP 7.x. Mixing those with our root Kotlin 1.9.24 / AGP 8.1.0 makes the Kotlin
+          # compiler crash with InvocationTargetException (seen in desktop_drop and
+          # device_info_plus). Align every plugin's buildscript with the root project.
+          PUB="${PUB_CACHE:-$HOME/.pub-cache}"
+          for base in "$PUB/hosted" "$PUB/git" packages; do
+            [ -d "$base" ] || continue
+            find "$base" -path '*/android/build.gradle' -print0 | xargs -0 -r sed -i -E \
+              -e "s/(kotlin_version *= *)['\"][0-9.]+['\"]/\1'1.9.24'/" \
+              -e "s#(com\.android\.tools\.build:gradle:)[0-9.]+#\18.1.0#"
+          done
+
+          ok=0
+          for attempt in 1 2; do
+            echo "=== flutter build apk (attempt $attempt) ==="
+            if flutter build apk --release --target-platform android-arm64 2>&1 | tee /tmp/android-apk-build.log; then
+              ok=1
+              break
+            fi
+            echo "Attempt $attempt failed; stopping Gradle daemons and retrying once."
+            (cd android && ./gradlew --stop || true)
+          done
+
+          if [ "$ok" != "1" ]; then
             echo "================ ANDROID BUILD FAILURE SUMMARY ================"
-            grep -n -C 8 -E "FAILURE:|What went wrong:|Execution failed|error:|Exception:|Duplicate class" /tmp/android-apk-build.log | tail -n 120 || tail -n 120 /tmp/android-apk-build.log
+            grep -n -C 6 -E "FAILURE:|What went wrong:|Execution failed|Caused by|OutOfMemory|No space left|Metaspace|Duplicate class|error:" /tmp/android-apk-build.log | tail -n 160 || true
+            echo "================ DEEP DIAGNOSTICS (stacktrace) ================"
+            (cd android && ./gradlew :app:compileReleaseKotlin --stacktrace --no-daemon 2>&1 | tee -a /tmp/android-apk-build.log | grep -E "Caused by|Exception|Error" | sort | uniq -c | sort -rn | head -n 40) || true
+            df -h
+            free -h
             exit 1
           fi
+
           APK_PATH=$(find build/app/outputs/flutter-apk -name "*release*.apk" -type f | head -n 1)
           echo "Found APK: $APK_PATH"
           cp -f "$APK_PATH" ../../Notely-android-release.apk
