@@ -376,10 +376,11 @@ class FirebaseAuthService implements AuthService {
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Notely — Sign in with Google</title>
   <style>
-    body { font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #111827; color: #f9fafb; }
-    .card { background: #1f2937; padding: 32px; border-radius: 12px; text-align: center; max-width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,.4); }
+    body { font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 16px; box-sizing: border-box; background: #111827; color: #f9fafb; }
+    .card { background: #1f2937; padding: 32px; border-radius: 12px; text-align: center; max-width: 400px; width: 100%; box-shadow: 0 10px 25px rgba(0,0,0,.4); }
     button { background: #4f46e5; color: white; border: none; padding: 12px 20px; border-radius: 8px; font-size: 15px; cursor: pointer; margin-top: 16px; }
     button:hover { background: #4338ca; }
     #status { color: #9ca3af; margin-top: 12px; font-size: 14px; }
@@ -391,7 +392,7 @@ class FirebaseAuthService implements AuthService {
   <div class="card">
     <h2>Sign in to Notely</h2>
     <p id="status">Opening Google Sign-In...</p>
-    <button id="btn" onclick="startSignIn()">Continue with Google</button>
+    <button id="btn" onclick="startSignIn(true)">Continue with Google</button>
   </div>
   <script>
     firebase.initializeApp({
@@ -400,33 +401,83 @@ class FirebaseAuthService implements AuthService {
       projectId: "${FirebaseConfig.projectId}",
       appId: "${FirebaseConfig.appId}"
     });
-    async function startSignIn() {
+
+    const isMobile = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
+
+    async function sendUserToApp(user) {
+      const status = document.getElementById('status');
+      status.textContent = 'Completing sign-in...';
+      const idToken = await user.getIdToken();
+      const resp = await fetch('http://localhost:$port/callback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uid: user.uid,
+          idToken: idToken,
+          refreshToken: user.refreshToken,
+          email: user.email,
+          displayName: user.displayName,
+          photoUrl: user.photoURL
+        })
+      });
+      if (!resp.ok) {
+        throw new Error('Callback failed with status ' + resp.status);
+      }
+      status.textContent = 'Signed in! You can close this tab and return to Notely.';
+      document.getElementById('btn').style.display = 'none';
+    }
+
+    async function handleLoad() {
+      const status = document.getElementById('status');
+      try {
+        const redirectResult = await firebase.auth().getRedirectResult();
+        if (redirectResult && redirectResult.user) {
+          sessionStorage.removeItem('notely_redirect_started');
+          await sendUserToApp(redirectResult.user);
+          return;
+        }
+        const currentUser = firebase.auth().currentUser;
+        if (currentUser) {
+          sessionStorage.removeItem('notely_redirect_started');
+          await sendUserToApp(currentUser);
+          return;
+        }
+        if (sessionStorage.getItem('notely_redirect_started') === '1') {
+          sessionStorage.removeItem('notely_redirect_started');
+          status.textContent = 'Tap the button below to finish signing in.';
+          return;
+        }
+      } catch (err) {
+        sessionStorage.removeItem('notely_redirect_started');
+        status.textContent = 'Sign-in error: ' + (err.message || err);
+        return;
+      }
+      await startSignIn(false);
+    }
+
+    async function startSignIn(manualClick) {
       const status = document.getElementById('status');
       try {
         status.textContent = 'Waiting for Google authentication...';
         const provider = new firebase.auth.GoogleAuthProvider();
+        if (isMobile) {
+          sessionStorage.setItem('notely_redirect_started', '1');
+          await firebase.auth().signInWithRedirect(provider);
+          return;
+        }
         const result = await firebase.auth().signInWithPopup(provider);
-        const user = result.user;
-        const idToken = await user.getIdToken();
-        await fetch('http://localhost:$port/callback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            uid: user.uid,
-            idToken: idToken,
-            refreshToken: user.refreshToken,
-            email: user.email,
-            displayName: user.displayName,
-            photoUrl: user.photoURL
-          })
-        });
-        status.textContent = 'Signed in! You can close this tab and return to AppFlowy.';
-        document.getElementById('btn').style.display = 'none';
+        await sendUserToApp(result.user);
       } catch (err) {
+        if (!manualClick && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
+          sessionStorage.setItem('notely_redirect_started', '1');
+          await firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider());
+          return;
+        }
         status.textContent = 'Click the button below if popup was blocked: ' + (err.message || err);
       }
     }
-    window.addEventListener('load', startSignIn);
+
+    window.addEventListener('load', handleLoad);
   </script>
 </body>
 </html>''';
