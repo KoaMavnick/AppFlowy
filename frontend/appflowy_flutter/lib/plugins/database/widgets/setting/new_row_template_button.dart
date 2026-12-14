@@ -46,6 +46,9 @@ class _NewRowTemplateButtonState extends State<NewRowTemplateButton> {
     final dbId = await DatabaseRowTemplateService.resolveDatabaseId(
       widget.controller.viewId,
     );
+    await DatabaseRowTemplateService.processDueRecurringTemplates(
+      databaseController: widget.controller,
+    );
     final templates = await DatabaseRowTemplateService.loadTemplates(dbId);
     if (!mounted) return;
     setState(() {
@@ -391,6 +394,8 @@ class _RowTemplateEditorDialogState extends State<_RowTemplateEditorDialog> {
   );
   late DatabaseRowBodyKind _bodyKind =
       widget.initial?.bodyKind ?? DatabaseRowBodyKind.custom;
+  late TemplateRecurrence _recurrence =
+      widget.initial?.recurrence ?? TemplateRecurrence.none;
   late bool _isDefault = widget.initial?.isDefault ?? false;
   late final Map<String, String> _cellValues = {
     ...(widget.initial?.cellValues ?? const {}),
@@ -619,6 +624,27 @@ class _RowTemplateEditorDialogState extends State<_RowTemplateEditorDialog> {
                     ),
                   ),
                 ],
+                DropdownButtonFormField<TemplateRecurrence>(
+                  // ignore: deprecated_member_use
+                  value: _recurrence,
+                  decoration: const InputDecoration(
+                    labelText: 'Recurring schedule (auto-creates row)',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  items: TemplateRecurrence.values
+                      .map(
+                        (r) => DropdownMenuItem(
+                          value: r,
+                          child: Text(r.label),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => _recurrence = v);
+                  },
+                ),
+                const VSpace(6),
                 CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
@@ -652,6 +678,8 @@ class _RowTemplateEditorDialogState extends State<_RowTemplateEditorDialog> {
                             bodyText: _bodyController.text,
                             bodyKind: _bodyKind,
                             isDefault: _isDefault,
+                            recurrence: _recurrence,
+                            lastRunMs: widget.initial?.lastRunMs ?? 0,
                           ),
                         );
                       },

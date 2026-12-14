@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
-import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/database/board/mobile_board_page.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/notely_database_view_prefs.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/board/application/board_actions_bloc.dart';
 import 'package:appflowy/plugins/database/board/presentation/widgets/board_column_header.dart';
@@ -14,7 +14,6 @@ import 'package:appflowy/plugins/database/tab_bar/desktop/setting_menu.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
 import 'package:appflowy/plugins/database/widgets/card/card_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
-import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
 import 'package:appflowy/shared/conditional_listenable_builder.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
 import 'package:appflowy/util/field_type_extension.dart';
@@ -906,15 +905,10 @@ void _openCard({
     rowCache: databaseController.rowCache,
   );
 
-  FlowyOverlay.show(
-    context: context,
-    builder: (_) => BlocProvider.value(
-      value: context.read<UserWorkspaceBloc>(),
-      child: RowDetailPage(
-        databaseController: databaseController,
-        rowController: rowController,
-        userProfile: context.read<BoardBloc>().userProfile,
-      ),
-    ),
+  NotelyDatabaseViewPrefs.openRowDetail(
+    context,
+    databaseController: databaseController,
+    rowController: rowController,
+    userProfile: context.read<BoardBloc>().userProfile,
   );
 }

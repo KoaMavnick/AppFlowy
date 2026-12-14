@@ -20,6 +20,23 @@ enum DatabaseRowBodyKind {
   mindMap,
 }
 
+enum TemplateRecurrence {
+  none('None'),
+  daily('Daily'),
+  weekly('Weekly'),
+  monthly('Monthly');
+
+  const TemplateRecurrence(this.label);
+  final String label;
+
+  static TemplateRecurrence fromName(String? raw) {
+    return TemplateRecurrence.values.firstWhere(
+      (r) => r.name == raw,
+      orElse: () => TemplateRecurrence.none,
+    );
+  }
+}
+
 class DatabaseRowTemplate {
   const DatabaseRowTemplate({
     required this.id,
@@ -30,6 +47,8 @@ class DatabaseRowTemplate {
     this.bodyText = '',
     this.bodyKind = DatabaseRowBodyKind.custom,
     this.isDefault = false,
+    this.recurrence = TemplateRecurrence.none,
+    this.lastRunMs = 0,
   });
 
   factory DatabaseRowTemplate.fromJson(Map<String, dynamic> json) {
@@ -48,6 +67,8 @@ class DatabaseRowTemplate {
       bodyText: json['bodyText'] as String? ?? '',
       bodyKind: kind,
       isDefault: json['isDefault'] as bool? ?? false,
+      recurrence: TemplateRecurrence.fromName(json['recurrence'] as String?),
+      lastRunMs: (json['lastRunMs'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -59,6 +80,8 @@ class DatabaseRowTemplate {
   final String bodyText;
   final DatabaseRowBodyKind bodyKind;
   final bool isDefault;
+  final TemplateRecurrence recurrence;
+  final int lastRunMs;
 
   DatabaseRowTemplate copyWith({
     String? id,
@@ -69,6 +92,8 @@ class DatabaseRowTemplate {
     String? bodyText,
     DatabaseRowBodyKind? bodyKind,
     bool? isDefault,
+    TemplateRecurrence? recurrence,
+    int? lastRunMs,
   }) {
     return DatabaseRowTemplate(
       id: id ?? this.id,
@@ -79,6 +104,8 @@ class DatabaseRowTemplate {
       bodyText: bodyText ?? this.bodyText,
       bodyKind: bodyKind ?? this.bodyKind,
       isDefault: isDefault ?? this.isDefault,
+      recurrence: recurrence ?? this.recurrence,
+      lastRunMs: lastRunMs ?? this.lastRunMs,
     );
   }
 
@@ -91,6 +118,8 @@ class DatabaseRowTemplate {
         'bodyText': bodyText,
         'bodyKind': bodyKind.name,
         'isDefault': isDefault,
+        'recurrence': recurrence.name,
+        'lastRunMs': lastRunMs,
       };
 }
 
@@ -140,6 +169,60 @@ class DatabaseRowTemplateService {
       if (t.isDefault) return t;
     }
     return null;
+  }
+
+  static bool isRecurringTemplateDue(
+    DatabaseRowTemplate template,
+    DateTime now,
+  ) {
+    if (template.recurrence == TemplateRecurrence.none) return false;
+    if (template.lastRunMs <= 0) return true;
+    final last = DateTime.fromMillisecondsSinceEpoch(template.lastRunMs);
+    final elapsed = now.difference(last);
+    return switch (template.recurrence) {
+      TemplateRecurrence.none => false,
+      TemplateRecurrence.daily => elapsed >= const Duration(hours: 23),
+      TemplateRecurrence.weekly => elapsed >= const Duration(days: 7),
+      TemplateRecurrence.monthly => elapsed >= const Duration(days: 28),
+    };
+  }
+
+  /// Generates rows for any recurring template whose cadence has elapsed.
+  static Future<int> processDueRecurringTemplates({
+    required DatabaseController databaseController,
+    DateTime? nowOverride,
+  }) async {
+    final now = nowOverride ?? DateTime.now();
+    final dbId = await resolveDatabaseId(databaseController.viewId);
+    final templates = await loadTemplates(dbId);
+    var generated = 0;
+    final updated = <DatabaseRowTemplate>[];
+    for (final tpl in templates) {
+      if (isRecurringTemplateDue(tpl, now)) {
+        final stamp =
+            '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+        final datedTitle = tpl.defaultTitle.isNotEmpty
+            ? '${tpl.defaultTitle} ($stamp)'
+            : '${tpl.name} ($stamp)';
+        await _createAndPopulateRow(
+          viewId: databaseController.viewId,
+          primaryFieldId: databaseController.fieldController.fieldInfos
+              .where((f) => f.isPrimary)
+              .firstOrNull
+              ?.id,
+          titleOverride: datedTitle,
+          template: tpl,
+        );
+        updated.add(tpl.copyWith(lastRunMs: now.millisecondsSinceEpoch));
+        generated++;
+      } else {
+        updated.add(tpl);
+      }
+    }
+    if (generated > 0) {
+      await saveTemplates(dbId, updated);
+    }
+    return generated;
   }
 
   /// Instantiates a new row in [databaseController] using [template] (if non-null),

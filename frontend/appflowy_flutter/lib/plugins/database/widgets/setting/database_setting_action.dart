@@ -1,6 +1,7 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/notely_database_view_prefs.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/toolbar/calendar_layout_setting.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
 import 'package:appflowy/plugins/database/widgets/group/database_group.dart';
@@ -16,6 +17,7 @@ enum DatabaseSettingAction {
   showLayout,
   showGroup,
   showCalendarLayout,
+  showRowOpenMode,
 }
 
 extension DatabaseSettingActionExtension on DatabaseSettingAction {
@@ -29,6 +31,8 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
         return FlowySvgs.group_s;
       case DatabaseSettingAction.showCalendarLayout:
         return FlowySvgs.calendar_layout_s;
+      case DatabaseSettingAction.showRowOpenMode:
+        return FlowySvgs.full_view_s;
     }
   }
 
@@ -42,6 +46,8 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
         return LocaleKeys.grid_settings_group.tr();
       case DatabaseSettingAction.showCalendarLayout:
         return LocaleKeys.calendar_settings_name.tr();
+      case DatabaseSettingAction.showRowOpenMode:
+        return 'Open pages in';
     }
   }
 
@@ -66,6 +72,9 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
         ),
       DatabaseSettingAction.showCalendarLayout => CalendarLayoutSetting(
           databaseController: databaseController,
+        ),
+      DatabaseSettingAction.showRowOpenMode => _RowOpenModeSelector(
+          viewId: databaseController.viewId,
         ),
     };
 
@@ -92,6 +101,65 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
         ),
       ),
       popupBuilder: (context) => popover,
+    );
+  }
+}
+
+class _RowOpenModeSelector extends StatefulWidget {
+  const _RowOpenModeSelector({required this.viewId});
+
+  final String viewId;
+
+  @override
+  State<_RowOpenModeSelector> createState() => _RowOpenModeSelectorState();
+}
+
+class _RowOpenModeSelectorState extends State<_RowOpenModeSelector> {
+  DatabaseRowOpenMode _mode = DatabaseRowOpenMode.centerPeek;
+
+  @override
+  void initState() {
+    super.initState();
+    NotelyDatabaseViewPrefs.getRowOpenMode(widget.viewId).then((m) {
+      if (mounted) setState(() => _mode = m);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: DatabaseRowOpenMode.values.map((m) {
+          final selected = m == _mode;
+          return SizedBox(
+            height: 30,
+            child: FlowyButton(
+              hoverColor: AFThemeExtension.of(context).lightGreyHover,
+              leftIcon: Icon(
+                switch (m) {
+                  DatabaseRowOpenMode.sidePeek => Icons.view_sidebar_outlined,
+                  DatabaseRowOpenMode.centerPeek =>
+                    Icons.center_focus_strong_outlined,
+                  DatabaseRowOpenMode.fullPage => Icons.open_in_full_rounded,
+                },
+                size: 15,
+              ),
+              text: FlowyText(
+                m.label,
+                lineHeight: 1.0,
+                color: AFThemeExtension.of(context).textColor,
+              ),
+              rightIcon: selected ? const FlowySvg(FlowySvgs.check_s) : null,
+              onTap: () async {
+                await NotelyDatabaseViewPrefs.setRowOpenMode(widget.viewId, m);
+                if (mounted) setState(() => _mode = m);
+              },
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 }

@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/mobile/presentation/database/card/card.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/application/notely_database_view_prefs.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
@@ -15,7 +15,6 @@ import 'package:appflowy/plugins/database/grid/presentation/grid_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/toolbar/grid_setting_bar.dart';
 import 'package:appflowy/plugins/database/tab_bar/desktop/setting_menu.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
-import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -27,7 +26,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:universal_platform/universal_platform.dart';
 
-enum TimelineScale { week, month, quarter }
+enum TimelineScale { day, week, month, quarter }
 
 class TimelinePageTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
   final _toggleExtension = ToggleExtensionNotifier();
@@ -96,6 +95,7 @@ class TimelinePage extends StatefulWidget {
 class _TimelinePageState extends State<TimelinePage> {
   TimelineScale _scale = TimelineScale.month;
   String? _selectedDateFieldId;
+  String? _groupFieldId;
   bool _showUnscheduled = false;
   final ScrollController _horizontalController = ScrollController();
 
@@ -103,6 +103,7 @@ class _TimelinePageState extends State<TimelinePage> {
   late final DateTime _rangeEnd;
 
   double get _dayWidth => switch (_scale) {
+        TimelineScale.day => 88.0,
         TimelineScale.week => 46.0,
         TimelineScale.month => 24.0,
         TimelineScale.quarter => 11.0,
@@ -116,6 +117,9 @@ class _TimelinePageState extends State<TimelinePage> {
     _rangeStart = today.subtract(const Duration(days: 60));
     _rangeEnd = today.add(const Duration(days: 150));
 
+    NotelyDatabaseViewPrefs.getTimelineGroupFieldId(widget.view.id).then((v) {
+      if (mounted && v != null) setState(() => _groupFieldId = v);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToToday());
   }
 
@@ -185,6 +189,15 @@ class _TimelinePageState extends State<TimelinePage> {
           (f) => f?.isPrimary == true,
           orElse: () => state.fields.isNotEmpty ? state.fields.first : null,
         );
+    final groupableFields = state.fields
+        .where(
+          (f) =>
+              f.fieldType == FieldType.Status ||
+              f.fieldType == FieldType.SingleSelect ||
+              f.fieldType == FieldType.MultiSelect ||
+              f.fieldType == FieldType.Checkbox,
+        )
+        .toList();
 
     final totalDays = _rangeEnd.difference(_rangeStart).inDays + 1;
     final canvasWidth = totalDays * _dayWidth;
@@ -199,6 +212,10 @@ class _TimelinePageState extends State<TimelinePage> {
       rowInfos: state.rowInfos,
       primaryFieldId: primaryField?.id,
       dateFieldId: hasDateField ? activeDateField.id : null,
+      groupField: groupableFields.cast<FieldInfo?>().firstWhere(
+            (f) => f?.id == _groupFieldId,
+            orElse: () => null,
+          ),
       builder: (context, items) {
         final scheduled = items.where((it) => it.startDate != null).toList();
         final unscheduled = items.where((it) => it.startDate == null).toList();
@@ -213,6 +230,7 @@ class _TimelinePageState extends State<TimelinePage> {
               _buildToolbar(
                 context,
                 dateFields: dateFields,
+                groupFields: groupableFields,
                 selectedDateFieldId: hasDateField ? activeDateField.id : null,
                 unscheduledCount: unscheduled.length,
                 onCreateRow: () =>
@@ -248,6 +266,7 @@ class _TimelinePageState extends State<TimelinePage> {
                       clipBehavior: Clip.antiAlias,
                       child: _TimelineCanvas(
                         scheduled: scheduled,
+                        grouped: _groupFieldId != null,
                         rangeStart: _rangeStart,
                         totalDays: totalDays,
                         dayWidth: _dayWidth,
@@ -322,6 +341,7 @@ class _TimelinePageState extends State<TimelinePage> {
   Widget _buildToolbar(
     BuildContext context, {
     required List<FieldInfo> dateFields,
+    required List<FieldInfo> groupFields,
     required String? selectedDateFieldId,
     required int unscheduledCount,
     required VoidCallback onCreateRow,
@@ -338,6 +358,10 @@ class _TimelinePageState extends State<TimelinePage> {
           children: [
             SegmentedButton<TimelineScale>(
               segments: const [
+                ButtonSegment(
+                  value: TimelineScale.day,
+                  label: Text('Day', style: TextStyle(fontSize: 12)),
+                ),
                 ButtonSegment(
                   value: TimelineScale.week,
                   label: Text('Week', style: TextStyle(fontSize: 12)),
@@ -363,6 +387,35 @@ class _TimelinePageState extends State<TimelinePage> {
                 }
               },
             ),
+            if (groupFields.isNotEmpty)
+              DropdownButton<String>(
+                value: _groupFieldId ?? '',
+                isDense: true,
+                underline: const SizedBox.shrink(),
+                items: [
+                  const DropdownMenuItem(
+                    value: '',
+                    child: Text('Group: None', style: TextStyle(fontSize: 12)),
+                  ),
+                  ...groupFields.map(
+                    (f) => DropdownMenuItem(
+                      value: f.id,
+                      child: Text(
+                        'Group: ${f.name}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+                ],
+                onChanged: (val) {
+                  final next = (val == null || val.isEmpty) ? null : val;
+                  setState(() => _groupFieldId = next);
+                  NotelyDatabaseViewPrefs.setTimelineGroupFieldId(
+                    widget.view.id,
+                    next,
+                  );
+                },
+              ),
             if (dateFields.length > 1)
               DropdownButton<String>(
                 value: selectedDateFieldId,
@@ -434,16 +487,11 @@ class _TimelinePageState extends State<TimelinePage> {
       rowMeta: rowMeta,
       rowCache: bloc.rowCache,
     );
-    FlowyOverlay.show(
-      context: context,
-      builder: (_) => BlocProvider.value(
-        value: context.read<UserWorkspaceBloc>(),
-        child: RowDetailPage(
-          databaseController: bloc.databaseController,
-          rowController: rowController,
-          userProfile: bloc.userProfile,
-        ),
-      ),
+    NotelyDatabaseViewPrefs.openRowDetail(
+      context,
+      databaseController: bloc.databaseController,
+      rowController: rowController,
+      userProfile: bloc.userProfile,
     );
   }
 }
@@ -457,6 +505,7 @@ class _TimelineItemData {
     required this.endDate,
     required this.includeTime,
     required this.isRange,
+    this.groupLabel = 'Ungrouped',
   });
 
   final String rowId;
@@ -466,6 +515,7 @@ class _TimelineItemData {
   final DateTime? endDate;
   final bool includeTime;
   final bool isRange;
+  final String groupLabel;
 }
 
 class _TimelineBodyLoader extends StatefulWidget {
@@ -474,6 +524,7 @@ class _TimelineBodyLoader extends StatefulWidget {
     required this.rowInfos,
     required this.primaryFieldId,
     required this.dateFieldId,
+    this.groupField,
     required this.builder,
   });
 
@@ -481,6 +532,7 @@ class _TimelineBodyLoader extends StatefulWidget {
   final List<RowInfo> rowInfos;
   final String? primaryFieldId;
   final String? dateFieldId;
+  final FieldInfo? groupField;
   final Widget Function(BuildContext context, List<_TimelineItemData> items)
       builder;
 
@@ -508,7 +560,8 @@ class _TimelineBodyLoaderState extends State<_TimelineBodyLoader> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.rowInfos != widget.rowInfos ||
         oldWidget.dateFieldId != widget.dateFieldId ||
-        oldWidget.primaryFieldId != widget.primaryFieldId) {
+        oldWidget.primaryFieldId != widget.primaryFieldId ||
+        oldWidget.groupField?.id != widget.groupField?.id) {
       _loadItems();
     }
   }
@@ -582,6 +635,37 @@ class _TimelineBodyLoaderState extends State<_TimelineBodyLoader> {
         );
       }
 
+      var groupLabel = 'Ungrouped';
+      if (widget.groupField != null) {
+        final gf = widget.groupField!;
+        final gRes = await CellBackendService.getCell(
+          viewId: widget.databaseController.viewId,
+          cellContext: CellContext(fieldId: gf.id, rowId: rowInfo.rowId),
+        );
+        gRes.fold(
+          (cell) {
+            if (cell.data.isEmpty) return;
+            try {
+              if (gf.fieldType == FieldType.SingleSelect ||
+                  gf.fieldType == FieldType.MultiSelect ||
+                  gf.fieldType == FieldType.Status) {
+                final sel = SelectOptionCellDataPB.fromBuffer(cell.data);
+                if (sel.selectOptions.isNotEmpty) {
+                  groupLabel = sel.selectOptions.first.name;
+                }
+              } else if (gf.fieldType == FieldType.Checkbox) {
+                final cb = CheckboxCellDataPB.fromBuffer(cell.data);
+                groupLabel = cb.isChecked ? 'Checked' : 'Unchecked';
+              } else {
+                final text = utf8.decode(cell.data).trim();
+                if (text.isNotEmpty) groupLabel = text;
+              }
+            } catch (_) {}
+          },
+          (_) {},
+        );
+      }
+
       loaded.add(
         _TimelineItemData(
           rowId: rowInfo.rowId,
@@ -591,6 +675,7 @@ class _TimelineBodyLoaderState extends State<_TimelineBodyLoader> {
           endDate: endDate ?? startDate,
           includeTime: includeTime,
           isRange: isRange,
+          groupLabel: groupLabel,
         ),
       );
     }
@@ -605,9 +690,17 @@ class _TimelineBodyLoaderState extends State<_TimelineBodyLoader> {
   }
 }
 
+class _TimelineRowEntry {
+  const _TimelineRowEntry.header(this.headerTitle) : item = null;
+  const _TimelineRowEntry.item(this.item) : headerTitle = null;
+  final String? headerTitle;
+  final _TimelineItemData? item;
+}
+
 class _TimelineCanvas extends StatelessWidget {
   const _TimelineCanvas({
     required this.scheduled,
+    required this.grouped,
     required this.rangeStart,
     required this.totalDays,
     required this.dayWidth,
@@ -619,6 +712,7 @@ class _TimelineCanvas extends StatelessWidget {
   });
 
   final List<_TimelineItemData> scheduled;
+  final bool grouped;
   final DateTime rangeStart;
   final int totalDays;
   final double dayWidth;
@@ -633,12 +727,31 @@ class _TimelineCanvas extends StatelessWidget {
     bool isRange,
   ) onUpdateDates;
 
+  List<_TimelineRowEntry> _buildEntries() {
+    if (!grouped) {
+      return scheduled.map(_TimelineRowEntry.item).toList();
+    }
+    final byGroup = <String, List<_TimelineItemData>>{};
+    for (final it in scheduled) {
+      byGroup.putIfAbsent(it.groupLabel, () => []).add(it);
+    }
+    final entries = <_TimelineRowEntry>[];
+    for (final entry in byGroup.entries) {
+      entries.add(_TimelineRowEntry.header('${entry.key} (${entry.value.length})'));
+      for (final item in entry.value) {
+        entries.add(_TimelineRowEntry.item(item));
+      }
+    }
+    return entries;
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final todayOffset = today.difference(rangeStart).inDays * dayWidth;
     final borderColor = AFThemeExtension.of(context).borderColor;
+    final entries = _buildEntries();
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -666,9 +779,37 @@ class _TimelineCanvas extends StatelessWidget {
               ),
               Expanded(
                 child: ListView.builder(
-                  itemCount: scheduled.length,
+                  itemCount: entries.length,
                   itemBuilder: (context, index) {
-                    final item = scheduled[index];
+                    final entry = entries[index];
+                    if (entry.headerTitle != null) {
+                      return Container(
+                        height: 30,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        alignment: Alignment.centerLeft,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest
+                              .withValues(alpha: 0.45),
+                          border: Border(
+                            bottom: BorderSide(
+                              color: borderColor.withValues(alpha: 0.4),
+                            ),
+                            right: BorderSide(color: borderColor),
+                          ),
+                        ),
+                        child: Text(
+                          entry.headerTitle!,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      );
+                    }
+                    final item = entry.item!;
                     return InkWell(
                       onTap: () => onOpenRow(item.rowId),
                       child: Container(
@@ -720,9 +861,27 @@ class _TimelineCanvas extends StatelessWidget {
                       _buildDateHeader(context, borderColor),
                       Expanded(
                         child: ListView.builder(
-                          itemCount: scheduled.length,
+                          itemCount: entries.length,
                           itemBuilder: (context, index) {
-                            final item = scheduled[index];
+                            final entry = entries[index];
+                            if (entry.headerTitle != null) {
+                              return Container(
+                                height: 30,
+                                width: canvasWidth,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest
+                                      .withValues(alpha: 0.25),
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      color: borderColor.withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                            final item = entry.item!;
                             return _TimelineBarRow(
                               item: item,
                               rangeStart: rangeStart,
@@ -764,11 +923,13 @@ class _TimelineCanvas extends StatelessWidget {
     for (int d = 0; d < totalDays; d += step) {
       final date = rangeStart.add(Duration(days: d));
       final width = min(step, totalDays - d) * dayWidth;
-      final text = scale == TimelineScale.quarter
-          ? DateFormat('MMM d').format(date)
-          : date.day == 1
-              ? DateFormat('MMM d').format(date)
-              : '${date.day}';
+      final text = switch (scale) {
+        TimelineScale.quarter => DateFormat('MMM d').format(date),
+        TimelineScale.day => DateFormat('EEE d').format(date),
+        TimelineScale.week || TimelineScale.month => date.day == 1
+            ? DateFormat('MMM d').format(date)
+            : '${date.day}',
+      };
       labels.add(
         Container(
           width: width,

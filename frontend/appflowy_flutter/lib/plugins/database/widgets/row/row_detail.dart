@@ -4,6 +4,7 @@ import 'package:appflowy/core/config/kv.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/notely_database_view_prefs.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/grid/application/row/row_detail_bloc.dart';
@@ -71,6 +72,21 @@ class _RowDetailPageState extends State<RowDetailPage> {
   }
 
   Future<void> _loadSavedPeekMode() async {
+    final dbMode = await NotelyDatabaseViewPrefs.getRowOpenMode(
+      widget.databaseController.viewId,
+    );
+    if (mounted) {
+      final mode = dbMode == DatabaseRowOpenMode.sidePeek
+          ? RowPeekMode.side
+          : RowPeekMode.center;
+      if (mode != _peekMode) {
+        setState(() {
+          _peekMode = mode;
+          _lastPeekMode = mode;
+        });
+      }
+      return;
+    }
     final stored = await getIt<KeyValueStorage>().get(_kRowPeekModeStorageKey);
     if (!mounted || stored == null) return;
     final mode = stored == 'side' ? RowPeekMode.side : RowPeekMode.center;
@@ -89,6 +105,14 @@ class _RowDetailPageState extends State<RowDetailPage> {
       _peekMode = next;
       _lastPeekMode = next;
     });
+    unawaited(
+      NotelyDatabaseViewPrefs.setRowOpenMode(
+        widget.databaseController.viewId,
+        next == RowPeekMode.side
+            ? DatabaseRowOpenMode.sidePeek
+            : DatabaseRowOpenMode.centerPeek,
+      ),
+    );
     unawaited(
       getIt<KeyValueStorage>().set(
         _kRowPeekModeStorageKey,

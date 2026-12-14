@@ -6,7 +6,10 @@ import 'package:appflowy/core/config/kv.dart';
 import 'package:appflowy/core/config/kv_keys.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/notely_database_view_prefs.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
+import 'package:appflowy/plugins/database/dashboard/database_dashboard_page.dart';
+import 'package:appflowy/plugins/database/feed/feed_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
 import 'package:appflowy/plugins/document/presentation/compact_mode_event.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/database/database_view_block_component.dart';
@@ -305,13 +308,35 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
     return ValueListenableBuilder<DatabaseLayoutPB>(
       valueListenable: controller.databaseLayoutNotifier,
       builder: (context, activeLayout, _) {
-        return tab.builderForLayout(activeLayout).content(
-              context,
-              tab.view,
-              controller,
-              widget.shrinkWrap,
-              widget.initialRowId,
-            );
+        return ValueListenableBuilder<NotelyExtendedViewKind>(
+          valueListenable:
+              NotelyDatabaseViewPrefs.extendedKindNotifier(tab.viewId),
+          builder: (context, extKind, _) {
+            if (extKind == NotelyExtendedViewKind.feed) {
+              return DatabaseFeedPage(
+                key: ValueKey('feed_${tab.viewId}'),
+                view: tab.view,
+                databaseController: controller,
+                shrinkWrap: widget.shrinkWrap,
+              );
+            }
+            if (extKind == NotelyExtendedViewKind.dashboard) {
+              return DatabaseDashboardPage(
+                key: ValueKey('dashboard_${tab.viewId}'),
+                view: tab.view,
+                databaseController: controller,
+                shrinkWrap: widget.shrinkWrap,
+              );
+            }
+            return tab.builderForLayout(activeLayout).content(
+                  context,
+                  tab.view,
+                  controller,
+                  widget.shrinkWrap,
+                  widget.initialRowId,
+                );
+          },
+        );
       },
     );
   }

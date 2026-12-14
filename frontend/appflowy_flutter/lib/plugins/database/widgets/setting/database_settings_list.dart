@@ -61,12 +61,14 @@ List<DatabaseSettingAction> actionsForDatabaseLayout(DatabaseLayoutPB? layout) {
       return [
         DatabaseSettingAction.showProperties,
         DatabaseSettingAction.showLayout,
+        DatabaseSettingAction.showRowOpenMode,
         if (!UniversalPlatform.isMobile) DatabaseSettingAction.showGroup,
       ];
     case DatabaseLayoutPB.Calendar:
       return [
         DatabaseSettingAction.showProperties,
         DatabaseSettingAction.showLayout,
+        DatabaseSettingAction.showRowOpenMode,
         DatabaseSettingAction.showCalendarLayout,
       ];
     case DatabaseLayoutPB.Grid:
@@ -76,6 +78,7 @@ List<DatabaseSettingAction> actionsForDatabaseLayout(DatabaseLayoutPB? layout) {
       return [
         DatabaseSettingAction.showProperties,
         DatabaseSettingAction.showLayout,
+        DatabaseSettingAction.showRowOpenMode,
       ];
     default:
       return [];

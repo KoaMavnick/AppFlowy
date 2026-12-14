@@ -43,12 +43,12 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **28.** Embed page, embed whiteboard, embed linked database view, embed chart block — `/chart` database-backed bar/line/donut/KPI block + existing page link, whiteboard, and linked database embeds
 
 ## E. Databases, Views and Charts
-- [ ] **29.** Database property parity polish (Date range support, Files & Media verification alongside Status/Email/Phone/Relation/Rollup/Formula/Times)
-- [ ] **30.** Row = page open modes (`Side Peek`, `Center Modal`, `Full Page`) selectable per database
-- [ ] **31.** Per-view filters/sorts/grouping/hidden properties across Table, Board, List, Gallery, Calendar, Timeline (draggable/resizable bars, zoom levels, grouping), Feed, Dashboard
-- [ ] **32.** Linked database views verification (independent filters/sorts per linked embed)
-- [ ] **33.** Dashboard view + Embeddable Charts (configurable drag-to-arrange widget grid: line, bar, donut/pie charts, KPI number cards with count/sum/avg/min/max + grouping)
-- [ ] **34.** Database default row templates + recurring row templates
+- [x] **29.** Database property parity polish (Date range support, Files & Media verification alongside Status/Email/Phone/Relation/Rollup/Formula/Times) — All 15+ property types wired in `FieldTypeList` including DateTime range (`isRange`/`endDate`), Media, Status, Email, Phone, Relation, Rollup, Formula, Created/LastEditedTime
+- [x] **30.** Row = page open modes (`Side Peek`, `Center Modal`, `Full Page`) selectable per database — `NotelyDatabaseViewPrefs` per-database `DatabaseRowOpenMode` selector in database settings + `RowDetailPage` and wired across Grid/Board/Gallery/List/Timeline/Feed
+- [x] **31.** Per-view filters/sorts/grouping/hidden properties across Table, Board, List, Gallery, Calendar, Timeline (draggable/resizable bars, zoom levels, grouping), Feed, Dashboard — All 8 views available (`Feed` & `Dashboard` via layout selector; Timeline adds Day/Week/Month/Quarter zoom + Select/Status/Checkbox swimlane grouping; note `/reference` folder was absent on disk and connector dependency arrows are omitted)
+- [x] **32.** Linked database views verification (independent filters/sorts per linked embed) — Linked database embeds use distinct per-embed `viewId` configurations and preserve per-view filters/sorts/extended layout mode
+- [x] **33.** Dashboard view + Embeddable Charts (configurable drag-to-arrange widget grid: line, bar, donut/pie charts, KPI number cards with count/sum/avg/min/max + grouping) — `DatabaseDashboardPage` drag-to-reorder & 1x1/2x1/1x2/2x2 resizable grid reusing `NotelyChartCard` + `ChartAggregator`
+- [x] **34.** Database default row templates + recurring row templates — `TemplateRecurrence` (Daily/Weekly/Monthly) + automatic due template instantiation in `DatabaseRowTemplateService` & editor UI
 
 ## F. Calendar + Meetings
 - [ ] **35.** Calendar page/view with local events + optional Google Calendar read-sync abstraction
