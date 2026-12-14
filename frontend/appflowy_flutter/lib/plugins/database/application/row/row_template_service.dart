@@ -271,8 +271,8 @@ class DatabaseRowTemplateService {
     return nodes;
   }
 
-  static Document _buildDocumentForTemplate(DatabaseRowTemplate template) {
-    switch (template.bodyKind) {
+  static Document? buildDocumentForBodyKind(DatabaseRowBodyKind kind) {
+    switch (kind) {
       case DatabaseRowBodyKind.screenplay:
         return NotelyPageTemplates.documentFor(NotelyPageKind.screenplay);
       case DatabaseRowBodyKind.novel:
@@ -280,12 +280,18 @@ class DatabaseRowTemplateService {
       case DatabaseRowBodyKind.mindMap:
         return NotelyPageTemplates.documentFor(NotelyPageKind.mindMap);
       case DatabaseRowBodyKind.custom:
-        final doc = Document.blank();
-        final nodes = parseMarkdownLinesToNodes(template.bodyText);
-        if (nodes.isNotEmpty) {
-          doc.insert([0], nodes);
-        }
-        return doc;
+        return null;
     }
+  }
+
+  static Document _buildDocumentForTemplate(DatabaseRowTemplate template) {
+    final special = buildDocumentForBodyKind(template.bodyKind);
+    if (special != null) return special;
+    final doc = Document.blank();
+    final nodes = parseMarkdownLinesToNodes(template.bodyText);
+    if (nodes.isNotEmpty) {
+      doc.insert([0], nodes);
+    }
+    return doc;
   }
 }

@@ -19,6 +19,7 @@ import 'package:appflowy/workspace/application/settings/shortcuts/settings_short
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
 import 'package:appflowy/workspace/application/view_info/view_info_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/af_focus_manager.dart';
+import 'package:appflowy/workspace/presentation/templates/template_gallery_dialog.dart';
 import 'package:appflowy_editor/appflowy_editor.dart' hide QuoteBlockKeys;
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:collection/collection.dart';
@@ -400,6 +401,27 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (!isViewDeleted && isEditable && !widget.shrinkWrap)
+              StreamBuilder(
+                stream: widget.editorState.transactionStream,
+                builder: (context, _) {
+                  final children = widget.editorState.document.root.children;
+                  final isBlank = children.length <= 1 &&
+                      (children.firstOrNull?.type == ParagraphBlockKeys.type) &&
+                      (children.firstOrNull?.delta?.isEmpty ?? true);
+                  if (!isBlank) return const SizedBox.shrink();
+                  return Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: styleCustomizer.padding.left,
+                    ),
+                    child: NewPageStarterBar(
+                      currentViewId: context.read<DocumentBloc>().documentId,
+                      onApplyBundle: (bundle) =>
+                          instantiateTemplateAndOpen(context, bundle),
+                    ),
+                  );
+                },
+              ),
             if (!isViewDeleted && !widget.shrinkWrap)
               NotelyBacklinksFooter(
                 editorState: widget.editorState,

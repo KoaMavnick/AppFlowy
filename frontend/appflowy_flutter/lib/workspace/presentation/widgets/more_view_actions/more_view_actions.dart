@@ -9,6 +9,7 @@ import 'package:appflowy/workspace/application/view/view_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view_info/view_info_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_action_type.dart';
+import 'package:appflowy/workspace/presentation/templates/template_gallery_dialog.dart';
 import 'package:appflowy/workspace/presentation/widgets/more_view_actions/widgets/common_view_action.dart';
 import 'package:appflowy/workspace/presentation/widgets/more_view_actions/widgets/font_size_action.dart';
 import 'package:appflowy/workspace/presentation/widgets/more_view_actions/widgets/lock_page_action.dart';
@@ -155,6 +156,27 @@ class _MoreViewActionsState extends State<MoreViewActions> {
           !pageAccessLevelState.isReadOnly) ...[
         LockPageAction(
           view: view,
+        ),
+        Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(vertical: 2.0),
+          child: FlowyIconTextButton(
+            margin: const EdgeInsets.symmetric(horizontal: 6),
+            onTap: () {
+              PopoverContainer.of(context).close();
+              showSaveAsTemplateDialog(context, view: view);
+            },
+            leftIconBuilder: (_) => Icon(
+              Icons.bookmark_add_outlined,
+              size: 16,
+              color: Theme.of(context).iconTheme.color,
+            ),
+            iconPadding: 10.0,
+            textBuilder: (_) => const FlowyText(
+              'Save as template...',
+              figmaLineHeight: 18.0,
+            ),
+          ),
         ),
         ViewAction(
           type: ViewMoreActionType.divider,

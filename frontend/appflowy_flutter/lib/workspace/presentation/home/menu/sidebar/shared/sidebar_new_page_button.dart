@@ -4,8 +4,10 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_page_templates.dart';
 import 'package:appflowy/workspace/application/menu/sidebar_sections_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
+import 'package:appflowy/workspace/application/templates/built_in_template_bundles.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
+import 'package:appflowy/workspace/presentation/templates/template_gallery_dialog.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -57,22 +59,41 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
               ),
             ),
           ),
-          // Notely: ready-made page types (mind map, wiki board, screenplay, novel)
-          PopupMenuButton<NotelyPageKind>(
-            tooltip: 'New mind map, wiki, screenplay or novel',
+          // Notely: page formats + offline full workspace templates
+          PopupMenuButton<String>(
+            tooltip: 'New template, screenplay, novel or mind map',
             icon: const Icon(Icons.expand_more_rounded, size: 20),
             padding: EdgeInsets.zero,
-            onSelected: (kind) {
-              if (kind == NotelyPageKind.blank) {
-                _createNewPage();
-              } else {
-                NotelyPageTemplates.createPage(context, kind);
+            onSelected: (value) {
+              if (value == '__gallery__') {
+                showTemplateGalleryDialog(context);
+                return;
+              }
+              if (value.startsWith('bundle:')) {
+                final bundleId = value.substring('bundle:'.length);
+                final bundle = BuiltInTemplateBundles.byId(bundleId);
+                if (bundle != null) {
+                  instantiateTemplateAndOpen(context, bundle);
+                }
+                return;
+              }
+              if (value.startsWith('kind:')) {
+                final kindName = value.substring('kind:'.length);
+                final kind = NotelyPageKind.values.firstWhere(
+                  (k) => k.name == kindName,
+                  orElse: () => NotelyPageKind.blank,
+                );
+                if (kind == NotelyPageKind.blank) {
+                  _createNewPage();
+                } else {
+                  NotelyPageTemplates.createPage(context, kind);
+                }
               }
             },
             itemBuilder: (_) => [
               for (final kind in NotelyPageKind.values)
-                PopupMenuItem<NotelyPageKind>(
-                  value: kind,
+                PopupMenuItem<String>(
+                  value: 'kind:${kind.name}',
                   child: Row(
                     children: [
                       Icon(kind.icon, size: 18),
@@ -81,6 +102,31 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
                     ],
                   ),
                 ),
+              const PopupMenuDivider(),
+              for (final bundle in BuiltInTemplateBundles.all.where(
+                (b) => b.id != 'blank',
+              ))
+                PopupMenuItem<String>(
+                  value: 'bundle:${bundle.id}',
+                  child: Row(
+                    children: [
+                      Text(bundle.icon, style: const TextStyle(fontSize: 16)),
+                      const SizedBox(width: 10),
+                      Text(bundle.name),
+                    ],
+                  ),
+                ),
+              const PopupMenuDivider(),
+              const PopupMenuItem<String>(
+                value: '__gallery__',
+                child: Row(
+                  children: [
+                    Icon(Icons.auto_awesome_mosaic_outlined, size: 18),
+                    SizedBox(width: 10),
+                    Text('Template Gallery & Import...'),
+                  ],
+                ),
+              ),
             ],
           ),
         ],
