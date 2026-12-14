@@ -1,92 +1,67 @@
-# Notely Development Progress Checklist
+# Notely Development Progress Checklist (Android Auth + Writing Suite)
 
-Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
+Legend: `[ ]` pending · `[~]` partial · `[s]` stubbed · `[!]` blocked · `[x]` done
+
+Branch: `feat/android-auth-and-writing-suite`
 
 ## Phase 0 — Audit
-- [x] **0.1** Repo architecture audit written to `docs/ARCHITECTURE_NOTES.md` (done — mapped view registration, database engine, editor/writing blocks, theming, storage, dependencies).
+- [x] **0.** Audit auth, views/pages/plugins, database engine, editor & screenplay/manuscript page types (`docs/ARCHITECTURE_NOTES.md`) — mapped auth flows, Rust `flowy-folder`/`flowy-database2`, `appflowy_editor` blocks, existing `script_*`/`novel_*` formats, and noted `/reference/*.png` files are absent on disk.
 
-## A. Fixes and Cleanup
-- [x] **1.** Sidebar multi-select bug (done — checkbox/Ctrl+click/Shift+click multi-select, bulk delete & move with nested ancestor deduplication verified in `sidebar_selection_test.dart`)
-- [x] **2.** Remove colored pill bar (`NotelyStudioQuickBar`) from every page; keep clean collapsible backlinks footer/panel (done — removed `NotelyStudioQuickBar` + colored pill classes from `editor_page.dart` & `notely_studio_bar_and_graph.dart`; `NotelyBacklinksFooter` now collapsed by default with neutral semantic styling)
-- [x] **3.** Full Notely rebrand (UI strings, window title, about page, telemetry/update feeds, installers; Open Source Licenses page; Notely-only updater) (done — rebranded English localization/codegen maps, installers/Android `applicationId`, removed upstream AppFlowy update feeds & links, wired Open Source Licenses + Notely updater in About)
-- [x] **4.** Colour cleanup (neutral greys base, single accent, muted desaturated tags/selects converted to semantic theme tokens) (done — updated `DefaultColorScheme` light/dark & `NotelySemanticThemeBridge` to neutral greys + single accent `#1A6DC4`, desaturated Notion-like `tint1..tint9`, removed neon gradients & hardcoded studio colors)
-- [x] **5.** WCAG AA (4.5:1) contrast & readability audit across Light and Dark modes + automated test (done — calibrated `secondaryText`, `hint`, `primary`, `red`, `yellow`, `green`, and dark-mode readable action text; verified with `wcag_contrast_test.dart`)
-- [x] **6.** Responsiveness pass (narrow desktop, tablet, Android phone drawer, wrapping toolbars, horizontal table/board scrolling) (done — fixed `HomeLayout` drawer bounds & scrim overlay, removed `500px` minWidth clip on `HomeStack`, added compact responsive `SettingsDialog` header bar & scrollable narrow `TabBarHeader`)
-- [x] **7.** Emoji picker performance (startup preload on idle, virtualized grid, cached categories, fast search) (done — added background-isolate `preloadEmojiData()`, startup `PreloadEmojiTask`, synchronous cached + `RecentIcons.isLoaded` path, lightweight `RepaintBoundary` virtualized tiles; verified in `emoji_cache_test.dart`)
-- [x] **8.** Wiki page storage audit & fix (wiki pages nested strictly under wiki root, no top-level sidebar leaks) (done — enforced strict root nesting in `TemplateEngineService.resolveTemplatePageParentId` so child pages/databases never leak to top-level space; verified in `wiki_nesting_and_startup_test.dart`)
-- [x] **8b.** Default startup page setting in Settings (choose Home / Last Opened / Specific Page on launch) (done — added `StartupPagePreferenceService`, Workspace Settings UI selector, and `DesktopHomeScreen` launch resolution; verified in `wiki_nesting_and_startup_test.dart`)
+## Part 1 — Android Google Sign-In Fix
+- [x] **1.** Diagnose Android Google Sign-In bug first (`docs/ANDROID_AUTH_DIAGNOSIS.md`, no fixes yet) — identified desktop `localhost` loopback reuse on Android (`firebase_auth_service.dart:144-228`), missing `google-services.json` & Gradle plugin, missing `firebase_auth`/`google_sign_in` plugins, 5-minute hang timeout, and `com.example.app_flowy` vs `io.notely.app` namespace mismatch.
+- [ ] **2.** Fix Android Google Sign-In natively (`google_sign_in` + `firebase_auth` on Android with `serverClientId`; keep Linux/desktop loopback gated behind desktop check; fix Gradle & package/config wiring)
+- [ ] **3.** Add ~15s timeouts and distinct UI error messages (cancelled by user, network error, developer config / ApiException 10 / 12500 / invalid SHA; never infinite spinner)
+- [ ] **4.** Non-blocking offline-first startup ("Continue without account" + workspace usable offline without login gate)
+- [ ] **5.** Email/password sign-in, sign-up, email verification & password reset on Android and Linux (REST on Linux without disturbing Linux Google flow)
+- [ ] **6.** Account & Security settings page (linked methods Google + Email/Password, link/unlink guarding last method, change email, change password, delete account, re-authentication before sensitive actions)
+- [ ] **7.** Honest passwordless / OTP handling (Email-link sign-in if feasible, TOTP 2FA gated with honest "requires Identity Platform setup" note, SMS OTP out of scope)
+- [ ] **8.** Verify Android debug APK build / CI readiness, confirm Linux Google sign-in unchanged, device test checklist (`docs/ANDROID_AUTH_FIX.md`)
 
-## B. Project-Based Writing (Novel + Screenplay)
-- [x] **9.** "New Project" flow (Novel or Screenplay) appearing as expandable folder-style entry in sidebar (done — added `showNewWritingProjectDialog`, sidebar dropdown actions, and `WritingProjectCoordinator.createProjectInWorkspace` nesting project sections + scenes in sidebar)
-- [x] **10.** Novel project sections (Overview, Manuscript chapter/scene tree with drag/status/split/merge, Outline beat sheets + plot board, Characters, Locations, Worldbuilding, Research, Timeline, Notes) (done — implemented in `writing_project_block.dart` & `writing_project_sections.dart`)
-- [x] **11.** Screenplay project sections (Overview, Script editor with Tab/Enter cycling & scene navigator, Beat board, Characters, Locations, Outline, Notes, industry-standard PDF export, Fountain import/export) (done — wrapped existing `script_*` formats, added `FountainCodec`, scene navigator, beat board & US Letter Courier screenplay PDF export)
-- [x] **12.** Writing tools (project word/page goals + daily streak, focus/distraction-free mode, `@` character mentions & appearance index, per-scene revision snapshots, compile/export PDF/Markdown/DOCX/Fountain) (done — daily streak tracking, zen focus overlay, `analyzeCharacterAppearances`, snapshot diffs, OOXML `.docx` & PDF export verified in `writing_project_test.dart`)
-- [x] **13.** Unified single-unit project bundle export/import (draft + outline + characters + metadata) (done — `.notelyproj.json` export & workspace import creating full sidebar project)
-- [x] **14.** WriterDuet-style local-first features (revision marks, scene numbering, outline sidebar, local-first diff/actor attribution metadata structure without fake collab) (done — scene numbers, revision draft colors, collapsible outline navigator, `LocalRevisionChange` attribution log)
+## Part 2 — Writing Projects, Screenplay/Novel Tools, Goals, Timeline
+### W1. Project Structure
+- [ ] **9.** Writing Project container in sidebar (expandable folder-style entry grouped by type, per-project restorable Recycle Bin, project overview page with name/logline/synopsis/genre/status/cover/notes/project-wide word & page counts)
+- [ ] **10.** "+ Add document" two-pane Document Type Picker (left scrollable tile grid under categories, right details pane with description, Name, type-specific options, Cancel/Create)
+- [ ] **11.** Story / World of Story / Structure & Notes categories (Screenplay w/ "Split into episodes", Novel, Comic book, Audioplay, Stageplay; Character, Location, World; Outline, Beat sheet, Index cards board, Research notes, Timeline, Whiteboard, Generic note)
+- [ ] **12.** Scope honesty & preset labeling (Comic book, Audioplay, Stageplay cleanly implemented & labeled as screenplay-engine formatting presets with own element sets, page layouts, and export; no comic drawing tools)
+- [ ] **13.** Reordering, nested folders inside projects, duplicate, rename, move between projects, and documented `.zip` project bundle export/import (documents + images + metadata)
 
-## C. Whiteboard (renamed from "Mind Map")
-- [x] **15.** Infinite canvas upgrade + full rename (`Mind Map` -> `Whiteboard` everywhere): snap/align guides, multi-select, group/ungroup, lock, z-order, copy/paste/duplicate, undo/redo, keyboard shortcuts (done — renamed UI labels/templates/slash items to Whiteboard; added history undo/redo, copy/paste/duplicate, Shift/marquee multi-select, group/ungroup, lock, z-order & snap/align guides)
-- [x] **16.** Shapes (rectangle, rounded rect, ellipse, diamond, triangle, line, arrow, star) with move, resize handles, rotate, fill/stroke/opacity/corner radius, centered text (done — added `ShapeVectorPainter` + 8 shapes with rotation, 8-handle resizing, opacity, corner radius & centered in-place text)
-- [x] **17.** Connectors attached to shapes/cards that follow moves, with labels, arrow styles, and curved/straight/elbow routing (done — extended `InfiniteCanvasPainter` with `curved`, `straight`, and `elbow` routing following dynamic object movement)
-- [x] **18.** Freehand drawing (pen, highlighter, eraser) and sticky notes (done — added highlighter stroke mode + warm sticky notes alongside pen & eraser)
-- [x] **19.** In-place editable & freely resizable cards with working `/` slash commands + optional "open in popup / full page" (done — cards & sticky notes edit inline directly on canvas with `/` block command overlay & optional popup inspector)
-- [x] **20.** Canvas embeds: image (upload/paste/drag), audio, video, web bookmark links, page links, database views, code/HTML blocks, equations (done — extended `CanvasCardKind` & cards for image, audio, video, bookmark, page, database, code/HTML & LaTeX)
-- [x] **21.** Auto-layout (tree/radial/freeform) smooth at hundreds of objects (spatial viewport culling) (done — preserved `CanvasAutoLayout` & viewport culling across all shapes/cards/strokes)
-- [x] **22.** Embed Whiteboard inside any document page (done — `/whiteboard` inserts inline Whiteboard block and standalone Whiteboard creates a full-page board; verified in `whiteboard_canvas_test.dart`)
+### W2. World Documents
+- [ ] **14.** Character doc (name, aliases, role, age, appearance, personality, backstory, goals, flaws, arc, linked relationships w/ label, image, custom key/value fields, rich Notely notes)
+- [ ] **15.** Location doc (name, description, images, map/reference attachments, sub-locations, custom fields)
+- [ ] **16.** World doc (history, magic/tech, cultures, factions, rules starter sections inside Notely editor)
+- [ ] **17.** `@`-mention linking & backlinks across screenplay/novel/outline/notes (hover preview card, auto-generated "Appears in" list per Character/Location, rename updates links)
 
-## D. Editor Blocks and Slash Commands
-- [x] **23.** Text & layout blocks including Tabbed Block (`/tabs`), Table of Contents, Breadcrumbs, Columns, Toggles, Callouts — Tabbed block component + slash item wired alongside existing TOC, Breadcrumbs, Columns, Toggles & Callouts
-- [x] **24.** Inline & block LaTeX equations (fast KaTeX-compatible rendering without interfering with editor selection/typing) — Inline equation `/inline math` slash item + existing `flutter_math_fork` inline & block math renderers
-- [x] **25.** Code block syntax highlighting, Mermaid diagram block (live preview + source edit), HTML/source embed block (sandboxed preview + source toggle) — Offline Mermaid flowchart/sequence painter + regex/tag-stripped sandboxed HTML preview + code block syntax highlighting
-- [x] **26.** Media blocks: image, video (upload/URL/YouTube/Vimeo embed), audio (upload/record/URL + player), file attachment, web bookmark card — Audio block + Video slash item + Web Bookmark card wired on desktop & mobile slash menus
-- [x] **27.** Synced block refinement (live indicator, cross-page offline sync, unsync action) — Live sync badge, offline `SyncedBlockStore` propagation, duplicate/link/unsync actions, neutral theme accent
-- [x] **28.** Embed page, embed whiteboard, embed linked database view, embed chart block — `/chart` database-backed bar/line/donut/KPI block + existing page link, whiteboard, and linked database embeds
+### W3. Screenplay Editor
+- [ ] **18.** Paper page view (monospace, standard screenplay margins & page size, real page breaks, page count, `(MORE)` / `(CONT'D)`, continuous view toggle)
+- [ ] **19.** Screenplay element toolbar (Scene, Action, Character, Parenthetical, Dialogue, Transition, Shot, Text, Note, Outline, New Act, End Act, Lyrics, Image, Sequence, Dual dialogue; collapsible, active highlight, Tab/Enter cycling, shortcuts, two-column Dual dialogue)
+- [ ] **20.** Character, Location, and Scene Heading (`INT.`/`EXT.` + known locations + times) autocomplete
+- [ ] **21.** Left tool rail (Project, Cards drag-to-reorder scenes, threaded/resolvable Comments on ranges, Analysis, Tools, History)
+- [ ] **22.** Analysis panel (stats, runtime, offline spellcheck + AI grammar if configured else explicit note, formatting checker, word count, clickable Locations/Scenes, Dialogue/Non-dialogue/Character filters, progressive table-read reveal)
+- [ ] **23.** Tools & History panels (find/replace w/ scope, lockable scene numbers, revision marks/colors, title page, headers/footers, PDF/Fountain/plain-text export + FDX feasibility note, Fountain/text import, auto & manual snapshots, visual diff, restore)
+- [ ] **24.** MIGRATION FIRST: Backup & migrate existing screenplay/manuscript docs into new Writing Project structure with zero data loss; test with sample data
 
-## E. Databases, Views and Charts
-- [x] **29.** Database property parity polish (Date range support, Files & Media verification alongside Status/Email/Phone/Relation/Rollup/Formula/Times) — All 15+ property types wired in `FieldTypeList` including DateTime range (`isRange`/`endDate`), Media, Status, Email, Phone, Relation, Rollup, Formula, Created/LastEditedTime
-- [x] **30.** Row = page open modes (`Side Peek`, `Center Modal`, `Full Page`) selectable per database — `NotelyDatabaseViewPrefs` per-database `DatabaseRowOpenMode` selector in database settings + `RowDetailPage` and wired across Grid/Board/Gallery/List/Timeline/Feed
-- [x] **31.** Per-view filters/sorts/grouping/hidden properties across Table, Board, List, Gallery, Calendar, Timeline (draggable/resizable bars, zoom levels, grouping), Feed, Dashboard — All 8 views available (`Feed` & `Dashboard` via layout selector; Timeline adds Day/Week/Month/Quarter zoom + Select/Status/Checkbox swimlane grouping; note `/reference` folder was absent on disk and connector dependency arrows are omitted)
-- [x] **32.** Linked database views verification (independent filters/sorts per linked embed) — Linked database embeds use distinct per-embed `viewId` configurations and preserve per-view filters/sorts/extended layout mode
-- [x] **33.** Dashboard view + Embeddable Charts (configurable drag-to-arrange widget grid: line, bar, donut/pie charts, KPI number cards with count/sum/avg/min/max + grouping) — `DatabaseDashboardPage` drag-to-reorder & 1x1/2x1/1x2/2x2 resizable grid reusing `NotelyChartCard` + `ChartAggregator`
-- [x] **34.** Database default row templates + recurring row templates — `TemplateRecurrence` (Daily/Weekly/Monthly) + automatic due template instantiation in `DatabaseRowTemplateService` & editor UI
+### W4. Novel Editor
+- [ ] **25.** 3-pane Novel workspace (left chapter/scene tree w/ drag-reorder, split/merge, status, synopsis, POV & location world tags; center rich-text editor w/ distraction-free, typewriter scroll, font/spacing/width; right inspector)
+- [ ] **26.** Corkboard mode (reorderable synopsis cards) & Outline mode (table w/ status, POV, word count)
+- [ ] **27.** Compile/export (DOCX, PDF, Markdown w/ separators & title page; EPUB honesty check) + per-scene snapshots w/ diff & restore
 
-## F. Calendar + Meetings
-- [x] **35.** Calendar page/view with local events + optional Google Calendar read-sync abstraction — `CalendarMeetingsStore` + `CalendarSyncProvider`/`GoogleCalendarReadSyncProvider` OAuth read-sync + Database Calendar Day/Week/Month range switcher
-- [x] **36.** Linked "Meeting notes" pages per event (attendees, agenda, action items -> tasks), Month/Week/Day views, local reminders — `CalendarMeetingsHubWidget` (`/calendar`) creates linked Meeting Notes subpages, schedules reminder offsets, and promotes action items to Global Tasks store
+### W5. Goals, Stats & Streaks
+- [ ] **28.** Goals panel ("I will write [N] [pages | words | scenes | minutes] every [day | week | month]" + Set Goal, NET NEW writing rule defined & documented)
+- [ ] **29.** Deadline goals (target + date, dynamic daily recalculation after missed days, skip days) & Session word-count timer mode
+- [ ] **30.** Local writing history (per-day log, day/week/month bar charts, GitHub-style heatmap, current & longest streaks, totals, project aggregation)
+- [ ] **31.** Goal-reached local notifications on Desktop (`local_notifier`/`libnotify`) and Android (`NotificationManager` channel + Android 13+ permission)
 
-## G. Templates
-- [x] **37.** Offline `.notelytpl` template gallery & subtree save/import/export verification — Verified roundtrip `.notelytpl` bundle serialization, `@ref:` database/chart ID remapping, and subtree save/import/export via `TemplateEngineService`
-- [x] **38.** Built-in templates expansion: add Finance Tracker (budget vs actual, monthly rollups, donut + line charts), CRM (contacts, companies, deals pipeline, follow-ups), Habit Tracker alongside Wiki, Personal Dashboard, Project Tracker, Writing Hub, Blank — All 8 bundles registered in `BuiltInTemplateBundles.all` with live embedded chart blocks & relations
+### W6. Timeline View
+- [ ] **32.** Notion-style Timeline layout (date axis w/ day numbers, today marker & vertical line, shaded weekends, non-overlapping lanes, `+ New` row, collapsible synced left table)
+- [ ] **33.** Timeline toolbar (filter, sort, search, property visibility, primary `New` + templates dropdown)
+- [ ] **34.** Timeline controls (Hours/Day/Week/Month/Quarter/Year zoom, Prev/Next/Today, range label, Ctrl+scroll/pinch zoom, pan, scrollbar, virtualized rows & time axis for thousands of rows)
+- [ ] **35.** Timeline bars & interactions (drag move, edge resize updating dates, milestone diamonds for single date, "No date" list drag-to-schedule, row peek/modal/full page click)
+- [ ] **36.** Date property / start+end pair picker, group by select/status into collapsible lanes, muted theme bar coloring
+- [ ] **37.** Dependencies (arrows from relation property, optional push-dependants or honest partial status)
+- [ ] **38.** Writing Project Story Timeline (events linked to scenes/characters/locations, custom in-world calendar / ordinal dates)
+- [ ] **39.** Android Timeline gestures (horizontal pan, pinch zoom, tap to open, long-press-then-drag resize)
 
-## H. Customization
-- [x] **39.** Customizable sidebar (reorder sections, pin/favorite, hide/show sections, collapse, resize width, icon style, toggle Favorites/Recent/Wikis/Projects/Trash) — `SidebarCustomizationService` + `NotelyRecent/Projects/WikisSidebarSection` wired into `SidebarFolder`, `SidebarSpace`, `SidebarFooter`, and Workspace Settings
-- [x] **40.** Searchable system font enumerator + custom `.ttf`/`.otf`/`.woff2` font uploader (global or per-page, persisted locally) — `CustomFontService` (`fc-list : family` + `FontLoader` runtime registration + startup load + per-page overrides) wired into Workspace Settings
-- [x] **41.** Clean theme settings (Light/Dark/System, curated accent choices, editor width, font size) — Curated 5 Notion accent swatches, font scale slider, Light/Dark/System & editor padding settings in `settings_workspace_view.dart`
-
-## I. AI (BYOK)
-- [x] **42.** AI Provider settings (OpenAI-compatible, Anthropic-compatible, custom base URL/model) with OS secure key storage (libsecret / Android Keystore) — `OsSecureKeyStore` (Linux `secret-tool`/libsecret + Android Keystore AES-GCM MethodChannel) + `NotelyBYOKAISettingsSection` wired in both local & server AI settings
-- [x] **43.** Sparkle/Star AI trigger button & side panel in editor (summarize, rewrite, continue, ask questions with explicit selected page context preview; opt-in send only) — `NotelyAIHeaderButton` + `NotelyAIAssistantPanel` with page context preview, locked-page exclusion, and insert-to-page actions
-
-## J. Storage / Hosting
-- [x] **44.** Media/file storage provider abstraction (Local default, Firebase Storage fully wired, S3-compatible provider R2/B2/MinIO) — `MediaStorageProvider` (`LocalMediaStorageProvider`, wired `FirebaseMediaStorageProvider`, `S3CompatibleMediaStorageProvider` w/ AWS SigV4, plus `GoogleDriveMediaStorageStub` stub) + Settings UI in Manage Data
-
-## K. Security
-- [x] **45.** Optional App Lock (PIN/password + biometrics + auto-lock timeout) & per-page/per-wiki AES-256-GCM encryption at rest (excluded from search previews, AI context, exports unless unlocked) — Pure-Dart NIST-verified AES-256-GCM + PBKDF2-HMAC-SHA256 (`NotelyCrypto`, `SecurityVaultService`), `AppLockGate` inactivity timer, search/AI/export exclusion, explicit unrecoverable-password warning (Android `BiometricPrompt` deferred to PIN/password in headless-safe baseline)
-
-## L. Productivity, Widgets & Notifications
-- [x] **46.** Global Tasks / To-do aggregator view pulling todos across workspace + quick-add — `ProductivityStore` + `GlobalTasksPanel` (`/tasks`) scanning unlocked workspace todo blocks + meeting action items + quick-add
-- [x] **47.** Habit tracker (daily check-ins, streaks, GitHub-style contribution heatmap, notes) — `HabitTrackerPanel` (`/habit`) with daily toggles, streak tracking, and 26-week contribution heatmap `CustomPainter`
-- [x] **48.** Desktop mini-window / system tray quick tasks+habits & Android native home-screen widget (Kotlin AppWidgetProvider) — Desktop pinned always-on-top mini focus window (`window_manager`) + native Kotlin `NotelyWidgetProvider` synced via `io.notely.app/widget` (note: desktop uses an in-app sidebar launcher + always-on-top window rather than an OS system-tray icon)
-- [x] **49.** Local notifications on Linux desktop (`local_notifier`) and Android (`NotificationManager`/scheduled alarms surviving reboot for tasks/habits/calendar) — Desktop `local_notifier` poll scheduler + Android `NotelyReminderReceiver` (`POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM` / inexact fallback, `BOOT_COMPLETED` alarm restoration)
-
-## Final Steps
-- [~] **50.** Full regression pass (Linux & Android builds verified, tests green, `PROGRESS.md` finalized, `docs/CHANGELOG.md` written) — Verified `flutter analyze --no-pub lib/` (0 issues), all 44/44 unit tests in `test/unit_test/workspace/` green, and Linux debug desktop build (`✓ Built build/linux/x64/debug/bundle/AppFlowy`); Android APK build was not run locally because Android Studio/SDK & Gradle wrapper are absent on this host.
-
-## Known Limitations
-1. **Android Build Verification**: Android Studio / Android SDK and `gradlew` are not installed on this host, so Android Kotlin (`MainActivity.kt`, `NotelyWidgetProvider.kt`, `NotelyReminderReceiver.kt`) & manifest changes were not compiled locally and await GitHub Actions CI.
-2. **Timeline Dependency Lines & `/reference` Absence**: `/home/koamavnick/AppFlowy/reference` was absent on disk; Timeline supports Day/Week/Month/Quarter zoom, swimlane grouping, and bar drag/resize without dependency connector arrows.
-3. **Desktop Mini-Window vs OS System Tray**: Desktop quick tasks & habits use an always-on-top pinned mini window (`window_manager`) launched from the sidebar footer instead of an OS system-tray icon.
-4. **Storage & External Sync Stubs**: `GoogleDriveMediaStorageStub` throws `UnimplementedError` as an intentional extension stub; Google Calendar read sync requires user-supplied OAuth access token.
-5. **Security & Biometrics**: Pure-Dart NIST-verified AES-256-GCM + PBKDF2-HMAC-SHA256 handles App Lock and per-page encryption; Android `BiometricPrompt` hardware dialog is deferred to PIN/password.
-6. **Sandboxed HTML & Audio Playback**: Sandboxed HTML renders static sanitized markup without JS/WebView internals; Audio blocks manage file paths/URLs and timeline playback state without native codec decoding.
-7. **Test Scope**: Verification covers `flutter analyze --no-pub lib/` (0 issues), Linux desktop build, and the 44 unit tests across `test/unit_test/workspace/` (upstream integration/UI tests requiring a full desktop display server / Rust runtime were not run).
+### W7. Finishing
+- [ ] **40.** Visual consistency pass (existing Notely UI/sidebar structure, expandable project folders, neutral greys + single accent, no colored pills)
+- [ ] **41.** Android responsiveness pass (project sidebar drawer, screenplay tool rail bottom sheet, horizontally scrollable element bar above keyboard, full-screen two-step Add Document flow)
+- [ ] **42.** Final regression pass (Linux build + Android build/analyze + `cargo check`, confirm Linux Google sign-in intact, confirm migration intact, final `PROGRESS.md` & Known Limitations)
