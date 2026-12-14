@@ -1,0 +1,405 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_writing_formats.dart';
+import 'package:appflowy/plugins/writing/writing_project_models.dart';
+import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
+import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flowy_infra/file_picker/file_picker_service.dart';
+import 'package:flutter/foundation.dart';
+import 'package:nanoid/nanoid.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class WritingProjectBlockKeys {
+  const WritingProjectBlockKeys._();
+
+  static const String type = 'writing_project';
+  static const String projectId = 'project_id';
+  static const String section = 'section';
+}
+
+Node writingProjectBlockNode({
+  required String projectId,
+  String section = 'overview',
+}) {
+  return Node(
+    type: WritingProjectBlockKeys.type,
+    attributes: {
+      WritingProjectBlockKeys.projectId: projectId,
+      WritingProjectBlockKeys.section: section,
+    },
+  );
+}
+
+class WritingProjectStore {
+  WritingProjectStore._();
+
+  static final WritingProjectStore instance = WritingProjectStore._();
+
+  static const String _prefsKey = 'notely_writing_projects_v1';
+
+  final ValueNotifier<Map<String, WritingProject>> projectsNotifier =
+      ValueNotifier<Map<String, WritingProject>>({});
+
+  bool _loaded = false;
+
+  Future<Map<String, WritingProject>> loadAll() async {
+    if (_loaded && projectsNotifier.value.isNotEmpty) {
+      return projectsNotifier.value;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_prefsKey);
+    if (raw == null || raw.isEmpty) {
+      _loaded = true;
+      return projectsNotifier.value;
+    }
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      final map = <String, WritingProject>{};
+      for (final item in list.whereType<Map<String, dynamic>>()) {
+        final p = WritingProject.fromJson(item);
+        if (p.id.isNotEmpty) map[p.id] = p;
+      }
+      _loaded = true;
+      projectsNotifier.value = map;
+      return map;
+    } catch (_) {
+      _loaded = true;
+      return projectsNotifier.value;
+    }
+  }
+
+  Future<WritingProject?> getById(String projectId) async {
+    final all = await loadAll();
+    return all[projectId];
+  }
+
+  Future<void> save(WritingProject project) async {
+    final all = Map<String, WritingProject>.from(await loadAll());
+    all[project.id] = project;
+    projectsNotifier.value = all;
+    await _persist(all);
+  }
+
+  Future<void> delete(String projectId) async {
+    final all = Map<String, WritingProject>.from(await loadAll());
+    all.remove(projectId);
+    projectsNotifier.value = all;
+    await _persist(all);
+  }
+
+  Future<void> _persist(Map<String, WritingProject> all) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _prefsKey,
+      jsonEncode(all.values.map((p) => p.toJson()).toList()),
+    );
+  }
+
+  /// Updates today's word count and consecutive daily streak when scene words grow.
+  WritingProject applyWordProgress(
+    WritingProject project, {
+    required int oldTotalWords,
+    required int newTotalWords,
+    DateTime? nowOverride,
+  }) {
+    final delta = newTotalWords - oldTotalWords;
+    if (delta <= 0) return project;
+
+    final now = nowOverride ?? DateTime.now();
+    final today = _dateStr(now);
+    final yesterday = _dateStr(now.subtract(const Duration(days: 1)));
+
+    int todayWords = project.wordsWrittenToday;
+    int streak = project.currentStreak;
+    int best = project.bestStreak;
+
+    if (project.lastWrittenDate == today) {
+      todayWords += delta;
+    } else {
+      todayWords = delta;
+      if (project.lastWrittenDate == yesterday) {
+        streak = (streak <= 0 ? 1 : streak + 1);
+      } else {
+        streak = 1;
+      }
+      if (streak > best) best = streak;
+    }
+
+    return project.copyWith(
+      lastWrittenDate: today,
+      wordsWrittenToday: todayWords,
+      currentStreak: streak,
+      bestStreak: best,
+    );
+  }
+
+  static String _dateStr(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  String serializeBundleJson(WritingProject project) =>
+      const JsonEncoder.withIndent('  ').convert(project.toJson());
+
+  WritingProject parseBundleJson(String rawJson) {
+    final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+    return WritingProject.fromJson(decoded);
+  }
+
+  Future<String?> exportProjectBundleFile(WritingProject project) async {
+    final safeName =
+        project.title.replaceAll(RegExp('[^A-Za-z0-9_-]+'), '_').toLowerCase();
+    final path = await getIt<FilePickerService>().saveFile(
+      dialogTitle: 'Export Notely Writing Project',
+      fileName: '$safeName.notelyproj.json',
+    );
+    if (path == null || path.isEmpty) return null;
+    await File(path).writeAsString(serializeBundleJson(project));
+    return path;
+  }
+
+  Future<String?> saveBytesToFile({
+    required Uint8List bytes,
+    required String dialogTitle,
+    required String fileName,
+  }) async {
+    final path = await getIt<FilePickerService>().saveFile(
+      dialogTitle: dialogTitle,
+      fileName: fileName,
+    );
+    if (path == null || path.isEmpty) return null;
+    await File(path).writeAsBytes(bytes);
+    return path;
+  }
+
+  Future<String?> saveTextToFile({
+    required String content,
+    required String dialogTitle,
+    required String fileName,
+  }) async {
+    final path = await getIt<FilePickerService>().saveFile(
+      dialogTitle: dialogTitle,
+      fileName: fileName,
+    );
+    if (path == null || path.isEmpty) return null;
+    await File(path).writeAsString(content);
+    return path;
+  }
+}
+
+/// Coordinates creating expandable folder-style Novel & Screenplay projects
+/// in the sidebar alongside nested section pages and rich editor scenes.
+class WritingProjectCoordinator {
+  const WritingProjectCoordinator._();
+
+  static WritingProject buildStarterProject({
+    required WritingProjectType type,
+    required String title,
+    String genre = 'Drama',
+    String logline = '',
+    String author = 'Author',
+    int wordGoal = 50000,
+    int dailyGoal = 500,
+    String beatTemplate = 'Three-Act Structure',
+  }) {
+    final id = 'proj_${nanoid(10)}';
+    final isScript = type == WritingProjectType.screenplay;
+    final scenes = isScript
+        ? [
+            const WritingScene(
+              id: 'scene_1',
+              chapterTitle: 'Act I',
+              title: 'INT. STUDIO - NIGHT',
+              sceneNumber: '1',
+              synopsis: 'Opening hook establishing the protagonist and central tension.',
+              bodyText:
+                  'INT. STUDIO - NIGHT\n\nRain streaks across the tall windowpane.\n\nALEX (30s) stares at the blinking cursor.\n\nALEX\n(quietly)\nWe start at the end.\n\nCUT TO:',
+            ),
+          ]
+        : [
+            const WritingScene(
+              id: 'scene_1',
+              chapterTitle: 'Chapter 1: Beginnings',
+              title: 'Scene 1: Arrival',
+              synopsis: 'Introduce the protagonist and the ordinary world.',
+              bodyText:
+                  'The morning train pulled into the fog-shrouded platform twenty minutes late. Maya tightened her grip on the leather satchel and stepped into the cold air.',
+            ),
+          ];
+
+    return WritingProject(
+      id: id,
+      type: type,
+      title: title.trim().isEmpty
+          ? (isScript ? 'Untitled Screenplay' : 'Untitled Novel')
+          : title.trim(),
+      genre: genre,
+      logline: logline,
+      author: author,
+      wordGoal: isScript && wordGoal == 50000 ? 22000 : wordGoal,
+      dailyGoal: dailyGoal,
+      scenes: scenes,
+      beats: StoryStructureTemplates.build(
+        isScript && beatTemplate == 'Three-Act Structure'
+            ? 'Save the Cat'
+            : beatTemplate,
+      ),
+      characters: [
+        WritingCharacter(
+          id: 'char_1',
+          name: isScript ? 'Alex' : 'Maya',
+          role: 'Protagonist',
+          archetype: 'Reluctant Seeker',
+          bio: 'Driven by an unanswered question that propels the plot forward.',
+        ),
+      ],
+      locations: [
+        WritingLocation(
+          id: 'loc_1',
+          name: isScript ? 'Studio' : 'Old Station Platform',
+          category: isScript ? 'Interior' : 'Exterior',
+          description: 'Primary setting for the opening sequence.',
+          atmosphere: 'Quiet, atmospheric, rain-lit',
+        ),
+      ],
+      worldbuilding: isScript
+          ? const []
+          : const [
+              WritingWorldEntry(
+                id: 'wb_1',
+                category: 'Rules & Tone',
+                title: 'Story Ground Rules',
+                content: 'Document key rules, history, and continuity details here.',
+              ),
+            ],
+      timeline: [
+        WritingTimelineEvent(
+          id: 'tl_1',
+          title: isScript ? 'Opening Hook' : 'Chapter 1 Arrival',
+          timeLabel: 'Day 1 · Night',
+          linkedSceneId: 'scene_1',
+        ),
+      ],
+    );
+  }
+
+  /// Instantiates [project] as a collapsible folder-style tree in the sidebar
+  /// under [spaceId] with nested section pages and opens its root workspace.
+  static Future<ViewPB?> createProjectInWorkspace({
+    required WritingProject project,
+    required String parentViewId,
+    bool openAfterCreate = true,
+  }) async {
+    Uint8List? docBytesForNodes(List<Node> nodes) {
+      final doc = Document.fromJson({
+        'document': {
+          'type': 'page',
+          'children': nodes.map((n) => n.toJson()).toList(),
+        },
+      });
+      return DocumentDataPBFromTo.fromDocument(doc)?.writeToBuffer();
+    }
+
+    final rootRes = await ViewBackendService.createView(
+      layoutType: ViewLayoutPB.Document,
+      parentViewId: parentViewId,
+      name: project.title,
+      initialDataBytes: docBytesForNodes([
+        writingProjectBlockNode(projectId: project.id),
+      ]),
+    );
+    final rootView = rootRes.fold<ViewPB?>((v) => v, (_) => null);
+    if (rootView == null) return null;
+
+    await ViewBackendService.updateViewIcon(
+      view: rootView,
+      viewIcon: EmojiIconData.emoji(project.type.emoji),
+    );
+
+    final sections = project.type == WritingProjectType.screenplay
+        ? const [
+            ('overview', 'Overview', '📋'),
+            ('script', 'Script', '🎬'),
+            ('outline', 'Beat Board & Outline', '🗂️'),
+            ('characters', 'Characters', '🎭'),
+            ('locations', 'Locations', '📍'),
+            ('notes', 'Notes', '🗒️'),
+          ]
+        : const [
+            ('overview', 'Overview', '📋'),
+            ('manuscript', 'Manuscript', '📖'),
+            ('outline', 'Outline & Beat Sheet', '🗂️'),
+            ('characters', 'Characters', '🧑'),
+            ('locations', 'Locations', '📍'),
+            ('worldbuilding', 'Worldbuilding', '🌍'),
+            ('research', 'Research', '🔬'),
+            ('timeline', 'Timeline', '⏳'),
+            ('notes', 'Notes', '🗒️'),
+          ];
+
+    final sectionViewIds = <String, String>{};
+    final updatedScenes = <WritingScene>[];
+
+    for (final (sectionKey, label, icon) in sections) {
+      final nodes = <Node>[
+        writingProjectBlockNode(projectId: project.id, section: sectionKey),
+      ];
+      final res = await ViewBackendService.createView(
+        layoutType: ViewLayoutPB.Document,
+        parentViewId: rootView.id,
+        name: label,
+        initialDataBytes: docBytesForNodes(nodes),
+      );
+      final secView = res.fold<ViewPB?>((v) => v, (_) => null);
+      if (secView != null) {
+        sectionViewIds[sectionKey] = secView.id;
+        await ViewBackendService.updateViewIcon(
+          view: secView,
+          viewIcon: EmojiIconData.emoji(icon),
+        );
+
+        // Also populate real rich-text sub-scene document views inside
+        // Manuscript / Script so the sidebar expands all the way to individual scenes!
+        if (sectionKey == 'manuscript' || sectionKey == 'script') {
+          for (final scene in project.scenes) {
+            final sceneNodes = project.type == WritingProjectType.screenplay
+                ? NotelyWritingFormats.screenplayTemplate()
+                : NotelyWritingFormats.novelTemplate();
+            final sceneRes = await ViewBackendService.createView(
+              layoutType: ViewLayoutPB.Document,
+              parentViewId: secView.id,
+              name: scene.title,
+              initialDataBytes: docBytesForNodes(sceneNodes),
+            );
+            final sceneView = sceneRes.fold<ViewPB?>((v) => v, (_) => null);
+            if (sceneView != null) {
+              updatedScenes.add(scene.copyWith(viewId: sceneView.id));
+            } else {
+              updatedScenes.add(scene);
+            }
+          }
+        }
+      }
+    }
+
+    final savedProject = project.copyWith(
+      rootViewId: rootView.id,
+      sectionViewIds: sectionViewIds,
+      scenes: updatedScenes.isNotEmpty ? updatedScenes : project.scenes,
+    );
+    await WritingProjectStore.instance.save(savedProject);
+
+    if (openAfterCreate) {
+      getIt<TabsBloc>().openPlugin(rootView);
+    }
+    return rootView;
+  }
+}

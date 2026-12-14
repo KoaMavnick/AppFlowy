@@ -64,6 +64,8 @@ export 'notely_studio/notely_page_templates.dart';
 export 'notely_studio/notely_studio_bar_and_graph.dart';
 export 'notely_studio/notely_writing_formats.dart';
 export 'notely_studio/visual_wiki_board_block.dart';
+export 'package:appflowy/plugins/writing/writing_project_block.dart';
+export 'package:appflowy/plugins/writing/writing_project_store.dart';
 export 'outline/outline_block_component.dart';
 export 'parsers/document_markdown_parsers.dart';
 export 'parsers/markdown_parsers.dart';

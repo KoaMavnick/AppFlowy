@@ -2,6 +2,8 @@ import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_page_templates.dart';
+import 'package:appflowy/plugins/writing/new_writing_project_dialog.dart';
+import 'package:appflowy/plugins/writing/writing_project_models.dart';
 import 'package:appflowy/workspace/application/menu/sidebar_sections_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/templates/built_in_template_bundles.dart';
@@ -66,6 +68,17 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
             icon: const Icon(Icons.expand_more_rounded, size: 20),
             padding: EdgeInsets.zero,
             onSelected: (value) {
+              if (value == '__new_novel__') {
+                showNewWritingProjectDialog(context);
+                return;
+              }
+              if (value == '__new_screenplay__') {
+                showNewWritingProjectDialog(
+                  context,
+                  initialType: WritingProjectType.screenplay,
+                );
+                return;
+              }
               if (value == '__gallery__') {
                 showTemplateGalleryDialog(context);
                 return;
@@ -92,6 +105,27 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
               }
             },
             itemBuilder: (_) => [
+              const PopupMenuItem<String>(
+                value: '__new_novel__',
+                child: Row(
+                  children: [
+                    Text('📚', style: TextStyle(fontSize: 16)),
+                    SizedBox(width: 10),
+                    Text('New Novel Project...'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem<String>(
+                value: '__new_screenplay__',
+                child: Row(
+                  children: [
+                    Text('🎬', style: TextStyle(fontSize: 16)),
+                    SizedBox(width: 10),
+                    Text('New Screenplay Project...'),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(),
               for (final kind in NotelyPageKind.values)
                 PopupMenuItem<String>(
                   value: 'kind:${kind.name}',

@@ -17,12 +17,12 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **8b.** Default startup page setting in Settings (choose Home / Last Opened / Specific Page on launch) (done — added `StartupPagePreferenceService`, Workspace Settings UI selector, and `DesktopHomeScreen` launch resolution; verified in `wiki_nesting_and_startup_test.dart`)
 
 ## B. Project-Based Writing (Novel + Screenplay)
-- [ ] **9.** "New Project" flow (Novel or Screenplay) appearing as expandable folder-style entry in sidebar
-- [ ] **10.** Novel project sections (Overview, Manuscript chapter/scene tree with drag/status/split/merge, Outline beat sheets + plot board, Characters, Locations, Worldbuilding, Research, Timeline, Notes)
-- [ ] **11.** Screenplay project sections (Overview, Script editor with Tab/Enter cycling & scene navigator, Beat board, Characters, Locations, Outline, Notes, industry-standard PDF export, Fountain import/export)
-- [ ] **12.** Writing tools (project word/page goals + daily streak, focus/distraction-free mode, `@` character mentions & appearance index, per-scene revision snapshots, compile/export PDF/Markdown/DOCX/Fountain)
-- [ ] **13.** Unified single-unit project bundle export/import (draft + outline + characters + metadata)
-- [ ] **14.** WriterDuet-style local-first features (revision marks, scene numbering, outline sidebar, local-first diff/actor attribution metadata structure without fake collab)
+- [x] **9.** "New Project" flow (Novel or Screenplay) appearing as expandable folder-style entry in sidebar (done — added `showNewWritingProjectDialog`, sidebar dropdown actions, and `WritingProjectCoordinator.createProjectInWorkspace` nesting project sections + scenes in sidebar)
+- [x] **10.** Novel project sections (Overview, Manuscript chapter/scene tree with drag/status/split/merge, Outline beat sheets + plot board, Characters, Locations, Worldbuilding, Research, Timeline, Notes) (done — implemented in `writing_project_block.dart` & `writing_project_sections.dart`)
+- [x] **11.** Screenplay project sections (Overview, Script editor with Tab/Enter cycling & scene navigator, Beat board, Characters, Locations, Outline, Notes, industry-standard PDF export, Fountain import/export) (done — wrapped existing `script_*` formats, added `FountainCodec`, scene navigator, beat board & US Letter Courier screenplay PDF export)
+- [x] **12.** Writing tools (project word/page goals + daily streak, focus/distraction-free mode, `@` character mentions & appearance index, per-scene revision snapshots, compile/export PDF/Markdown/DOCX/Fountain) (done — daily streak tracking, zen focus overlay, `analyzeCharacterAppearances`, snapshot diffs, OOXML `.docx` & PDF export verified in `writing_project_test.dart`)
+- [x] **13.** Unified single-unit project bundle export/import (draft + outline + characters + metadata) (done — `.notelyproj.json` export & workspace import creating full sidebar project)
+- [x] **14.** WriterDuet-style local-first features (revision marks, scene numbering, outline sidebar, local-first diff/actor attribution metadata structure without fake collab) (done — scene numbers, revision draft colors, collapsible outline navigator, `LocalRevisionChange` attribution log)
 
 ## C. Whiteboard (renamed from "Mind Map")
 - [ ] **15.** Infinite canvas upgrade + full rename (`Mind Map` -> `Whiteboard` everywhere): snap/align guides, multi-select, group/ungroup, lock, z-order, copy/paste/duplicate, undo/redo, keyboard shortcuts

@@ -454,6 +454,9 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
     SyncedBlockKeys.type: SyncedBlockComponentBuilder(
       configuration: configuration,
     ),
+    WritingProjectBlockKeys.type: WritingProjectBlockComponentBuilder(
+      configuration: configuration,
+    ),
     ...NotelyWritingFormats.buildBlockBuilders(configuration),
   };
 
