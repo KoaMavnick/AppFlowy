@@ -4,6 +4,7 @@ import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/presentation.dart';
+import 'package:appflowy/plugins/ai_byok/notely_ai_panel.dart';
 import 'package:appflowy/plugins/document/application/document_appearance_cubit.dart';
 import 'package:appflowy/plugins/document/document_page.dart';
 import 'package:appflowy/plugins/document/presentation/document_collaborators.dart';
@@ -214,7 +215,12 @@ class DocumentPluginWidgetBuilder extends PluginWidgetBuilder
             key: ValueKey('share_button_${view.id}'),
             view: view,
           ),
-          const HSpace(10),
+          const HSpace(6),
+          NotelyAIHeaderButton(
+            key: ValueKey('ai_header_button_${view.id}'),
+            view: view,
+          ),
+          const HSpace(6),
           ViewFavoriteButton(
             key: ValueKey('favorite_button_${view.id}'),
             view: view,

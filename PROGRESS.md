@@ -64,8 +64,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **41.** Clean theme settings (Light/Dark/System, curated accent choices, editor width, font size) — Curated 5 Notion accent swatches, font scale slider, Light/Dark/System & editor padding settings in `settings_workspace_view.dart`
 
 ## I. AI (BYOK)
-- [ ] **42.** AI Provider settings (OpenAI-compatible, Anthropic-compatible, custom base URL/model) with OS secure key storage (libsecret / Android Keystore)
-- [ ] **43.** Sparkle/Star AI trigger button & side panel in editor (summarize, rewrite, continue, ask questions with explicit selected page context preview; opt-in send only)
+- [x] **42.** AI Provider settings (OpenAI-compatible, Anthropic-compatible, custom base URL/model) with OS secure key storage (libsecret / Android Keystore) — `OsSecureKeyStore` (Linux `secret-tool`/libsecret + Android Keystore AES-GCM MethodChannel) + `NotelyBYOKAISettingsSection` wired in both local & server AI settings
+- [x] **43.** Sparkle/Star AI trigger button & side panel in editor (summarize, rewrite, continue, ask questions with explicit selected page context preview; opt-in send only) — `NotelyAIHeaderButton` + `NotelyAIAssistantPanel` with page context preview, locked-page exclusion, and insert-to-page actions
 
 ## J. Storage / Hosting
 - [ ] **44.** Media/file storage provider abstraction (Local default, Firebase Storage fully wired, S3-compatible provider R2/B2/MinIO)

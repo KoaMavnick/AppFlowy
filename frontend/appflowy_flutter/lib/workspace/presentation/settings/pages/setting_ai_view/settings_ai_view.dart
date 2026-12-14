@@ -1,4 +1,5 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/ai_byok/notely_ai_settings_section.dart';
 import 'package:appflowy/workspace/application/settings/ai/settings_ai_bloc.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/setting_ai_view/local_ai_setting.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/setting_ai_view/model_selection.dart';
@@ -31,6 +32,7 @@ class SettingsAIView extends StatelessWidget {
         title: LocaleKeys.settings_aiPage_title.tr(),
         description: LocaleKeys.settings_aiPage_keys_aiSettingsDescription.tr(),
         children: [
+          const NotelyBYOKAISettingsSection(),
           const AIModelSelection(),
           const _AISearchToggle(value: false),
           const LocalAISetting(),

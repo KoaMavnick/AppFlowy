@@ -1,6 +1,7 @@
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/application/page_style/document_page_style_bloc.dart';
+import 'package:appflowy/plugins/ai_byok/notely_ai_byok_service.dart';
 import 'package:appflowy/plugins/document/application/document_appearance_cubit.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/page_appearance_service.dart';
@@ -66,6 +67,7 @@ class _DocumentPageState extends State<DocumentPage>
 
   @override
   void dispose() {
+    NotelyActiveEditorRegistry.unregister(widget.view.id, editorState);
     WidgetsBinding.instance.removeObserver(this);
     documentBloc.close();
 
@@ -118,6 +120,9 @@ class _DocumentPageState extends State<DocumentPage>
 
               final editorState = state.editorState;
               this.editorState = editorState;
+              if (editorState != null) {
+                NotelyActiveEditorRegistry.register(widget.view.id, editorState);
+              }
               final error = state.error;
               if (error != null || editorState == null) {
                 Log.error(error);

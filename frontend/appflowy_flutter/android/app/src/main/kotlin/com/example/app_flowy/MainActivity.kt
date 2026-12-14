@@ -1,6 +1,96 @@
 package io.appflowy.appflowy
 
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
-class MainActivity: FlutterActivity() {
+class MainActivity : FlutterActivity() {
+  private val secureChannel = "io.notely.app/secure_store"
+  private val keyAlias = "notely_master_aes_key_v1"
+  private val prefsName = "notely_secure_keystore_blobs"
+
+  override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+    super.configureFlutterEngine(flutterEngine)
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, secureChannel)
+      .setMethodCallHandler { call, result ->
+        try {
+          when (call.method) {
+            "setSecret" -> {
+              val key = call.argument<String>("key") ?: ""
+              val value = call.argument<String>("value") ?: ""
+              saveEncryptedSecret(key, value)
+              result.success(null)
+            }
+            "getSecret" -> {
+              val key = call.argument<String>("key") ?: ""
+              result.success(readEncryptedSecret(key))
+            }
+            "deleteSecret" -> {
+              val key = call.argument<String>("key") ?: ""
+              getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                .edit().remove(key).apply()
+              result.success(null)
+            }
+            else -> result.notImplemented()
+          }
+        } catch (e: Exception) {
+          result.error("SECURE_STORE_ERR", e.message, null)
+        }
+      }
+  }
+
+  private fun getOrCreateKey(): SecretKey {
+    val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val existing = ks.getKey(keyAlias, null) as? SecretKey
+    if (existing != null) return existing
+    val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    gen.init(
+      KeyGenParameterSpec.Builder(
+        keyAlias,
+        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+      )
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setKeySize(256)
+        .build()
+    )
+    return gen.generateKey()
+  }
+
+  private fun saveEncryptedSecret(key: String, plain: String) {
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+    val iv = cipher.iv
+    val ct = cipher.doFinal(plain.toByteArray(StandardCharsets.UTF_8))
+    val payload = ByteArray(1 + iv.size + ct.size)
+    payload[0] = iv.size.toByte()
+    System.arraycopy(iv, 0, payload, 1, iv.size)
+    System.arraycopy(ct, 0, payload, 1 + iv.size, ct.size)
+    getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+      .edit()
+      .putString(key, Base64.encodeToString(payload, Base64.NO_WRAP))
+      .apply()
+  }
+
+  private fun readEncryptedSecret(key: String): String? {
+    val b64 = getSharedPreferences(prefsName, Context.MODE_PRIVATE).getString(key, null)
+      ?: return null
+    val raw = Base64.decode(b64, Base64.NO_WRAP)
+    val ivLen = raw[0].toInt() and 0xFF
+    val iv = raw.copyOfRange(1, 1 + ivLen)
+    val ct = raw.copyOfRange(1 + ivLen, raw.size)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+    return String(cipher.doFinal(ct), StandardCharsets.UTF_8)
+  }
 }

@@ -1,4 +1,5 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/ai_byok/notely_ai_settings_section.dart';
 import 'package:appflowy/workspace/application/settings/ai/settings_ai_bloc.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/setting_ai_view/local_ai_setting.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/settings_body.dart';
@@ -26,6 +27,7 @@ class LocalSettingsAIView extends StatelessWidget {
         title: LocaleKeys.settings_aiPage_title.tr(),
         description: "",
         children: [
+          const NotelyBYOKAISettingsSection(),
           const LocalAISetting(),
         ],
       ),
