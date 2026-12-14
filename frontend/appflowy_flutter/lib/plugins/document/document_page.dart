@@ -3,6 +3,7 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/application/page_style/document_page_style_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_appearance_cubit.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
+import 'package:appflowy/plugins/document/application/page_appearance_service.dart';
 import 'package:appflowy/plugins/document/presentation/banner.dart';
 import 'package:appflowy/plugins/document/presentation/editor_drop_handler.dart';
 import 'package:appflowy/plugins/document/presentation/editor_page.dart';
@@ -185,27 +186,36 @@ class _DocumentPageState extends State<DocumentPage>
         ),
       );
     } else {
-      child = EditorDropHandler(
-        viewId: widget.view.id,
-        editorState: editorState,
-        isLocalMode: context.read<DocumentBloc>().isLocalMode,
-        child: AppFlowyEditorPage(
-          editorState: editorState,
-          // if the view's name is empty, focus on the title
-          autoFocus: widget.view.name.isEmpty ? false : null,
-          styleCustomizer: EditorStyleCustomizer(
-            context: context,
-            width: width,
-            padding: EditorStyleCustomizer.documentPadding,
+      child = ValueListenableBuilder<PageAppearanceSettings>(
+        valueListenable:
+            PageAppearanceService.instance.notifierFor(widget.view.id),
+        builder: (context, pageAppearance, _) {
+          return EditorDropHandler(
+            viewId: widget.view.id,
             editorState: editorState,
-          ),
-          header: buildCoverAndIcon(context, state),
-          initialSelection: initialSelection,
-          placeholderText: (node) =>
-              node.type == ParagraphBlockKeys.type && !node.isInTable
-                  ? LocaleKeys.editor_slashPlaceHolder.tr()
-                  : '',
-        ),
+            isLocalMode: context.read<DocumentBloc>().isLocalMode,
+            child: AppFlowyEditorPage(
+              editorState: editorState,
+              // if the view's name is empty, focus on the title
+              autoFocus: widget.view.name.isEmpty ? false : null,
+              styleCustomizer: EditorStyleCustomizer(
+                context: context,
+                width: pageAppearance.fullWidth ? double.infinity : width,
+                padding: EditorStyleCustomizer.documentPaddingFor(
+                  fullWidth: pageAppearance.fullWidth,
+                ),
+                editorState: editorState,
+                pageAppearance: pageAppearance,
+              ),
+              header: buildCoverAndIcon(context, state),
+              initialSelection: initialSelection,
+              placeholderText: (node) =>
+                  node.type == ParagraphBlockKeys.type && !node.isInTable
+                      ? LocaleKeys.editor_slashPlaceHolder.tr()
+                      : '',
+            ),
+          );
+        },
       );
     }
 

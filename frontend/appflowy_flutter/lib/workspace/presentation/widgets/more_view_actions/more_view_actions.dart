@@ -12,6 +12,7 @@ import 'package:appflowy/workspace/presentation/home/menu/view/view_action_type.
 import 'package:appflowy/workspace/presentation/widgets/more_view_actions/widgets/common_view_action.dart';
 import 'package:appflowy/workspace/presentation/widgets/more_view_actions/widgets/font_size_action.dart';
 import 'package:appflowy/workspace/presentation/widgets/more_view_actions/widgets/lock_page_action.dart';
+import 'package:appflowy/workspace/presentation/widgets/more_view_actions/widgets/page_appearance_actions.dart';
 import 'package:appflowy/workspace/presentation/widgets/more_view_actions/widgets/view_meta_info.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
@@ -142,6 +143,7 @@ class _MoreViewActionsState extends State<MoreViewActions> {
     final actions = [
       ...widget.customActions,
       if (widget.view.isDocument) ...[
+        PageAppearanceActions(viewId: view.id),
         const FontSizeAction(),
         ViewAction(
           type: ViewMoreActionType.divider,
@@ -149,8 +151,7 @@ class _MoreViewActionsState extends State<MoreViewActions> {
           mutex: popoverMutex,
         ),
       ],
-      if (state.workspaceType == WorkspaceTypePB.ServerW &&
-          (widget.view.isDocument || widget.view.isDatabase) &&
+      if ((widget.view.isDocument || widget.view.isDatabase) &&
           !pageAccessLevelState.isReadOnly) ...[
         LockPageAction(
           view: view,

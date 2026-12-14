@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/application/page_style/document_page_style_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_appearance_cubit.dart';
+import 'package:appflowy/plugins/document/application/page_appearance_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/base/font_colors.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/plugins/inline_actions/inline_actions_menu.dart';
@@ -34,15 +35,25 @@ class EditorStyleCustomizer {
     required this.padding,
     this.width,
     this.editorState,
+    this.pageAppearance,
   });
 
   final BuildContext context;
   final EdgeInsets padding;
   final double? width;
   final EditorState? editorState;
+  final PageAppearanceSettings? pageAppearance;
 
   static const double maxDocumentWidth = 480 * 4;
   static const double minDocumentWidth = 480;
+
+  static EdgeInsets documentPaddingFor({required bool fullWidth}) =>
+      UniversalPlatform.isMobile
+          ? EdgeInsets.zero
+          : EdgeInsets.only(
+              left: fullWidth ? 24 : 40,
+              right: (fullWidth ? 24 : 40) + EditorStyleCustomizer.optionMenuWidth,
+            );
 
   static EdgeInsets get documentPadding => UniversalPlatform.isMobile
       ? EdgeInsets.zero
@@ -79,8 +90,15 @@ class EditorStyleCustomizer {
     final afThemeExtension = AFThemeExtension.of(context);
     final appearanceFont = context.read<AppearanceSettingsCubit>().state.font;
     final appearance = context.read<DocumentAppearanceCubit>().state;
-    final fontSize = appearance.fontSize;
-    String fontFamily = appearance.fontFamily;
+    final isSmallText = pageAppearance?.smallText ?? false;
+    final fontSize = isSmallText
+        ? (appearance.fontSize - 2.5).clamp(11.0, 16.0)
+        : appearance.fontSize;
+    String fontFamily = switch (pageAppearance?.fontStyle) {
+      PageFontStyle.serif => 'serif',
+      PageFontStyle.mono => builtInCodeFontFamily,
+      _ => appearance.fontFamily,
+    };
     if (fontFamily.isEmpty && appearanceFont.isNotEmpty) {
       fontFamily = appearanceFont;
     }
@@ -92,13 +110,13 @@ class EditorStyleCustomizer {
 
     return EditorStyle.desktop(
       padding: padding,
-      maxWidth: width,
+      maxWidth: (pageAppearance?.fullWidth ?? false) ? double.infinity : width,
       cursorColor: cursorColor,
       selectionColor: appearance.selectionColor ??
           DefaultAppearanceSettings.getDefaultSelectionColor(context),
       defaultTextDirection: appearance.defaultTextDirection,
       textStyleConfiguration: TextStyleConfiguration(
-        lineHeight: 1.4,
+        lineHeight: isSmallText ? 1.34 : 1.4,
         // on Windows, if applyHeightToFirstAscent is true, the first line will be too high.
         // it will cause the first line not aligned with the prefix icon.
         applyHeightToFirstAscent: UniversalPlatform.isWindows ? false : true,
@@ -327,6 +345,9 @@ class EditorStyleCustomizer {
     }
 
     try {
+      if (fontFamily == 'serif' || fontFamily == 'monospace') {
+        return TextStyle(fontFamily: fontFamily, fontWeight: fontWeight);
+      }
       return getGoogleFontSafely(fontFamily, fontWeight: fontWeight);
     } on Exception {
       if ([defaultFontFamily, builtInCodeFontFamily].contains(fontFamily)) {
