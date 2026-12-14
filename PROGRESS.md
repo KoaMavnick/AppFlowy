@@ -51,8 +51,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **34.** Database default row templates + recurring row templates — `TemplateRecurrence` (Daily/Weekly/Monthly) + automatic due template instantiation in `DatabaseRowTemplateService` & editor UI
 
 ## F. Calendar + Meetings
-- [ ] **35.** Calendar page/view with local events + optional Google Calendar read-sync abstraction
-- [ ] **36.** Linked "Meeting notes" pages per event (attendees, agenda, action items -> tasks), Month/Week/Day views, local reminders
+- [x] **35.** Calendar page/view with local events + optional Google Calendar read-sync abstraction — `CalendarMeetingsStore` + `CalendarSyncProvider`/`GoogleCalendarReadSyncProvider` OAuth read-sync + Database Calendar Day/Week/Month range switcher
+- [x] **36.** Linked "Meeting notes" pages per event (attendees, agenda, action items -> tasks), Month/Week/Day views, local reminders — `CalendarMeetingsHubWidget` (`/calendar`) creates linked Meeting Notes subpages, schedules reminder offsets, and promotes action items to Global Tasks store
 
 ## G. Templates
 - [ ] **37.** Offline `.notelytpl` template gallery & subtree save/import/export verification

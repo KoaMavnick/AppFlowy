@@ -1,4 +1,5 @@
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
+import 'package:appflowy/plugins/calendar_meetings/calendar_meetings_block.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/mind_map_canvas_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_writing_formats.dart';
@@ -15,7 +16,8 @@ enum NotelyPageKind {
   mindMap('Whiteboard', Icons.draw_outlined),
   visualWiki('Visual Wiki Board', Icons.dashboard_customize_rounded),
   screenplay('Screenplay', Icons.movie_creation_outlined),
-  novel('Novel / Fiction manuscript', Icons.menu_book_rounded);
+  novel('Novel / Fiction manuscript', Icons.menu_book_rounded),
+  calendar('Calendar & Meetings', Icons.event_note_rounded);
 
   const NotelyPageKind(this.label, this.icon);
 
@@ -34,6 +36,8 @@ enum NotelyPageKind {
         return 'Untitled Screenplay';
       case NotelyPageKind.novel:
         return 'Untitled Novel';
+      case NotelyPageKind.calendar:
+        return 'Calendar & Meetings';
     }
   }
 }
@@ -67,6 +71,8 @@ class NotelyPageTemplates {
         doc.insert([0], NotelyWritingFormats.screenplayTemplate());
       case NotelyPageKind.novel:
         doc.insert([0], NotelyWritingFormats.novelTemplate());
+      case NotelyPageKind.calendar:
+        doc.insert([0], [calendarMeetingsBlockNode()]);
     }
     return doc;
   }

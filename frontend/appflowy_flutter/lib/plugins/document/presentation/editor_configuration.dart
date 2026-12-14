@@ -475,6 +475,9 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
     ChartEmbedBlockKeys.type: ChartEmbedBlockComponentBuilder(
       configuration: configuration,
     ),
+    CalendarMeetingsBlockKeys.type: CalendarMeetingsBlockComponentBuilder(
+      configuration: configuration,
+    ),
     ...NotelyWritingFormats.buildBlockBuilders(configuration),
   };
 

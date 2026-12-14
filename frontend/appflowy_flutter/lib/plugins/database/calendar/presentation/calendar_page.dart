@@ -5,6 +5,7 @@ import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/database/card/card.dart';
 import 'package:appflowy/mobile/presentation/presentation.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/notely_database_view_prefs.dart';
 import 'package:appflowy/plugins/database/calendar/application/calendar_bloc.dart';
 import 'package:appflowy/plugins/database/calendar/application/unschedule_event_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_page.dart';
@@ -25,10 +26,11 @@ import 'package:go_router/go_router.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 import '../../application/row/row_controller.dart';
-import '../../widgets/row/row_detail.dart';
 import 'calendar_day.dart';
 import 'layout/sizes.dart';
 import 'toolbar/calendar_setting_bar.dart';
+
+enum _DatabaseCalendarRange { month, week, day }
 
 class CalendarPageTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
   final _toggleExtension = ToggleExtensionNotifier();
@@ -102,11 +104,16 @@ class _CalendarPageState extends State<CalendarPage> {
   final _eventController = EventController<CalendarDayEvent>();
   late final CalendarBloc _calendarBloc;
   GlobalKey<MonthViewState>? _calendarState;
+  GlobalKey<WeekViewState>? _weekState;
+  GlobalKey<DayViewState>? _dayState;
+  _DatabaseCalendarRange _range = _DatabaseCalendarRange.month;
 
   @override
   void initState() {
     super.initState();
     _calendarState = GlobalKey<MonthViewState>();
+    _weekState = GlobalKey<WeekViewState>();
+    _dayState = GlobalKey<DayViewState>();
     _calendarBloc = CalendarBloc(
       databaseController: widget.databaseController,
     )..add(const CalendarEvent.initial());
@@ -238,32 +245,100 @@ class _CalendarPageState extends State<CalendarPage> {
           child: ScrollConfiguration(
             behavior:
                 ScrollConfiguration.of(context).copyWith(scrollbars: false),
-            child: MonthView(
-              key: _calendarState,
-              controller: _eventController,
-              width: constraints.maxWidth,
-              cellAspectRatio: UniversalPlatform.isMobile ? 0.9 : 0.6,
-              startDay: _weekdayFromInt(firstDayOfWeek),
-              showBorder: false,
-              headerBuilder: _headerNavigatorBuilder,
-              weekDayBuilder: _headerWeekDayBuilder,
-              cellBuilder: (
-                date,
-                calenderEvents,
-                isToday,
-                isInMonth,
-                position,
-              ) =>
-                  _calendarDayBuilder(
-                context,
-                date,
-                calenderEvents,
-                isToday,
-                isInMonth,
-                position,
-              ),
-              useAvailableVerticalSpace: widget.shrinkWrap,
-            ),
+            child: switch (_range) {
+              _DatabaseCalendarRange.month => MonthView(
+                  key: _calendarState,
+                  controller: _eventController,
+                  width: constraints.maxWidth,
+                  cellAspectRatio: UniversalPlatform.isMobile ? 0.9 : 0.6,
+                  startDay: _weekdayFromInt(firstDayOfWeek),
+                  showBorder: false,
+                  headerBuilder: _headerNavigatorBuilder,
+                  weekDayBuilder: _headerWeekDayBuilder,
+                  cellBuilder: (
+                    date,
+                    calenderEvents,
+                    isToday,
+                    isInMonth,
+                    position,
+                  ) =>
+                      _calendarDayBuilder(
+                    context,
+                    date,
+                    calenderEvents,
+                    isToday,
+                    isInMonth,
+                    position,
+                  ),
+                  useAvailableVerticalSpace: widget.shrinkWrap,
+                ),
+              _DatabaseCalendarRange.week => SizedBox(
+                  height: widget.shrinkWrap ? 460 : 560,
+                  child: Column(
+                    children: [
+                      _headerNavigatorBuilder(DateTime.now()),
+                      const VSpace(6),
+                      Expanded(
+                        child: WeekView(
+                          key: _weekState,
+                          controller: _eventController,
+                          width: constraints.maxWidth,
+                          startDay: _weekdayFromInt(firstDayOfWeek),
+                          headerStyle: const HeaderStyle(
+                            decoration: BoxDecoration(),
+                          ),
+                          onEventTap: (events, _) {
+                            final evt = events.firstOrNull?.event;
+                            if (evt is CalendarDayEvent) {
+                              final meta = _calendarBloc.rowCache
+                                  .getRow(evt.eventId)
+                                  ?.rowMeta;
+                              if (meta != null) {
+                                showEventDetails(
+                                  context: context,
+                                  databaseController: _calendarBloc.databaseController,
+                                  rowMeta: meta,
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              _DatabaseCalendarRange.day => SizedBox(
+                  height: widget.shrinkWrap ? 460 : 560,
+                  child: Column(
+                    children: [
+                      _headerNavigatorBuilder(DateTime.now()),
+                      const VSpace(6),
+                      Expanded(
+                        child: DayView(
+                          key: _dayState,
+                          controller: _eventController,
+                          width: constraints.maxWidth,
+                          onEventTap: (events, _) {
+                            final evt = events.firstOrNull?.event;
+                            if (evt is CalendarDayEvent) {
+                              final meta = _calendarBloc.rowCache
+                                  .getRow(evt.eventId)
+                                  ?.rowMeta;
+                              if (meta != null) {
+                                showEventDetails(
+                                  context: context,
+                                  databaseController: _calendarBloc.databaseController,
+                                  rowMeta: meta,
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            },
           ),
         );
       },
@@ -311,6 +386,22 @@ class _CalendarPageState extends State<CalendarPage> {
             ),
           ),
           const Spacer(),
+          for (final r in _DatabaseCalendarRange.values)
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: FlowyTextButton(
+                r.name[0].toUpperCase() + r.name.substring(1),
+                fillColor: _range == r
+                    ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.14)
+                    : Colors.transparent,
+                fontSize: 10,
+                fontWeight: _range == r ? FontWeight.w600 : FontWeight.w400,
+                fontColor: AFThemeExtension.of(context).textColor,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                onPressed: () => setState(() => _range = r),
+              ),
+            ),
+          const HSpace(4),
           FlowyIconButton(
             width: CalendarSize.navigatorButtonWidth,
             height: CalendarSize.navigatorButtonHeight,
@@ -417,18 +508,11 @@ void showEventDetails({
     rowCache: databaseController.rowCache,
   );
 
-  FlowyOverlay.show(
-    context: context,
-    builder: (BuildContext overlayContext) {
-      return BlocProvider.value(
-        value: context.read<UserWorkspaceBloc>(),
-        child: RowDetailPage(
-          rowController: rowController,
-          databaseController: databaseController,
-          userProfile: context.read<CalendarBloc>().userProfile,
-        ),
-      );
-    },
+  NotelyDatabaseViewPrefs.openRowDetail(
+    context,
+    databaseController: databaseController,
+    rowController: rowController,
+    userProfile: context.read<CalendarBloc>().userProfile,
   );
 }
 

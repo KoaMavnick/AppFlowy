@@ -156,6 +156,7 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
 
     // dashboard, layout & media blocks
     tabbedBlockSlashMenuItem,
+    calendarMeetingsSlashMenuItem,
     breadcrumbsSlashMenuItem,
     actionButtonSlashMenuItem,
     syncedBlockSlashMenuItem,
@@ -230,6 +231,7 @@ List<SelectionMenuItem> _simpleTableSlashMenuItems() {
 
     // dashboard, layout & media blocks
     tabbedBlockSlashMenuItem,
+    calendarMeetingsSlashMenuItem,
     breadcrumbsSlashMenuItem,
     actionButtonSlashMenuItem,
     syncedBlockSlashMenuItem,
