@@ -71,6 +71,22 @@ CardCellStyleMap desktopBoardCardCellStyleMap(BuildContext context) {
       wrap: true,
       tagPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
     ),
+    FieldType.Status: SelectOptionCardCellStyle(
+      padding: padding,
+      tagFontSize: 11,
+      wrap: true,
+      tagPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+    ),
+    FieldType.Email: TextCardCellStyle(
+      padding: padding,
+      textStyle: textStyle,
+      titleTextStyle: textStyle,
+    ),
+    FieldType.Phone: TextCardCellStyle(
+      padding: padding,
+      textStyle: textStyle,
+      titleTextStyle: textStyle,
+    ),
     FieldType.URL: URLCardCellStyle(
       padding: padding,
       textStyle: textStyle.copyWith(

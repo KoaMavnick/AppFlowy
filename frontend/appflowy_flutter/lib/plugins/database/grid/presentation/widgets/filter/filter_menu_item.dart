@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'choicechip/checkbox.dart';
 import 'choicechip/checklist.dart';
 import 'choicechip/date.dart';
+import 'choicechip/media.dart';
 import 'choicechip/number.dart';
+import 'choicechip/relation.dart';
 import 'choicechip/select_option/select_option.dart';
 import 'choicechip/text.dart';
+import 'choicechip/time.dart';
 import 'choicechip/url.dart';
 
 class FilterMenuItem extends StatelessWidget {
@@ -22,7 +25,10 @@ class FilterMenuItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (fieldType) {
-      FieldType.RichText => TextFilterChoicechip(filterId: filterId),
+      FieldType.RichText ||
+      FieldType.Email ||
+      FieldType.Phone =>
+        TextFilterChoicechip(filterId: filterId),
       FieldType.Number => NumberFilterChoiceChip(filterId: filterId),
       FieldType.URL => URLFilterChoicechip(filterId: filterId),
       FieldType.Checkbox => CheckboxFilterChoicechip(filterId: filterId),
@@ -32,10 +38,12 @@ class FilterMenuItem extends StatelessWidget {
       FieldType.CreatedTime =>
         DateFilterChoicechip(filterId: filterId),
       FieldType.SingleSelect ||
-      FieldType.MultiSelect =>
+      FieldType.MultiSelect ||
+      FieldType.Status =>
         SelectOptionFilterChoicechip(filterId: filterId),
-      // FieldType.Time =>
-      //   TimeFilterChoiceChip(filterInfo: filterInfo),
+      FieldType.Time => TimeFilterChoiceChip(filterId: filterId),
+      FieldType.Media => MediaFilterChoicechip(filterId: filterId),
+      FieldType.Relation => RelationFilterChoicechip(filterId: filterId),
       _ => const SizedBox.shrink(),
     };
   }

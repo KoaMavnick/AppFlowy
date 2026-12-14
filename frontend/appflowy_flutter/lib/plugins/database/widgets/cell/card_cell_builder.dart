@@ -64,7 +64,10 @@ class CardCellBuilder {
           databaseController: databaseController,
           cellContext: cellContext,
         ),
-      FieldType.SingleSelect || FieldType.MultiSelect => SelectOptionCardCell(
+      FieldType.SingleSelect ||
+      FieldType.MultiSelect ||
+      FieldType.Status =>
+        SelectOptionCardCell(
           key: key,
           style: isStyleOrNull(style),
           databaseController: databaseController,
@@ -76,7 +79,7 @@ class CardCellBuilder {
           cellContext: cellContext,
           key: key,
         ),
-      FieldType.RichText => TextCardCell(
+      FieldType.RichText || FieldType.Email || FieldType.Phone => TextCardCell(
           key: key,
           style: isStyleOrNull(style),
           databaseController: databaseController,

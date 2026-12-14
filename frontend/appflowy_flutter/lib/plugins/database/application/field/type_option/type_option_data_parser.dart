@@ -64,3 +64,10 @@ class MediaTypeOptionDataParser extends TypeOptionParser<MediaTypeOptionPB> {
     return MediaTypeOptionPB.fromBuffer(buffer);
   }
 }
+
+class StatusTypeOptionDataParser extends TypeOptionParser<StatusTypeOptionPB> {
+  @override
+  StatusTypeOptionPB fromBuffer(List<int> buffer) {
+    return StatusTypeOptionPB.fromBuffer(buffer);
+  }
+}

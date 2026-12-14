@@ -215,6 +215,9 @@ class _EditableColumnHeaderState extends State<EditableColumnHeader> {
         FieldType.SingleSelect => SingleSelectTypeOptionDataParser()
             .fromBuffer(field.field.typeOptionData)
             .options,
+        FieldType.Status => StatusTypeOptionDataParser()
+            .fromBuffer(field.field.typeOptionData)
+            .options,
         _ => <SelectOptionPB>[],
       };
 

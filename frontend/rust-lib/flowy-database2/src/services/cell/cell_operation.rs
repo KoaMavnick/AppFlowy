@@ -226,7 +226,11 @@ impl<'a> CellBuilder<'a> {
         let field_type = FieldType::from(field.field_type);
         trace!("Field type: {:?}, cell_str: {}", field_type, cell_str);
         match field_type {
-          FieldType::RichText | FieldType::Translate | FieldType::Summary => {
+          FieldType::RichText
+          | FieldType::Translate
+          | FieldType::Summary
+          | FieldType::Email
+          | FieldType::Phone => {
             cells.insert(field_id, insert_text_cell(cell_str, field));
           },
           FieldType::Number | FieldType::Time => {
@@ -247,7 +251,7 @@ impl<'a> CellBuilder<'a> {
               "Shouldn't insert cell data to cell whose field type is LastEditedTime or CreatedTime"
             );
           },
-          FieldType::SingleSelect | FieldType::MultiSelect => {
+          FieldType::SingleSelect | FieldType::MultiSelect | FieldType::Status => {
             if let Ok(ids) = SelectOptionIds::from_str(&cell_str) {
               cells.insert(field_id, insert_select_option_cell(ids.into_inner(), field));
             }

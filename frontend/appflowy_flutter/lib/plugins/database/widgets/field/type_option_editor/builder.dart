@@ -9,12 +9,14 @@ import 'package:appflowy_popover/appflowy_popover.dart';
 
 import 'checkbox.dart';
 import 'checklist.dart';
+import 'contact.dart';
 import 'date.dart';
 import 'multi_select.dart';
 import 'number.dart';
 import 'relation.dart';
 import 'rich_text.dart';
 import 'single_select.dart';
+import 'status.dart';
 import 'summary.dart';
 import 'time.dart';
 import 'timestamp.dart';
@@ -28,11 +30,14 @@ abstract class TypeOptionEditorFactory {
       FieldType.RichText => const RichTextTypeOptionEditorFactory(),
       FieldType.Number => const NumberTypeOptionEditorFactory(),
       FieldType.URL => const URLTypeOptionEditorFactory(),
+      FieldType.Email => const EmailTypeOptionEditorFactory(),
+      FieldType.Phone => const PhoneTypeOptionEditorFactory(),
       FieldType.DateTime => const DateTypeOptionEditorFactory(),
       FieldType.LastEditedTime => const TimestampTypeOptionEditorFactory(),
       FieldType.CreatedTime => const TimestampTypeOptionEditorFactory(),
       FieldType.SingleSelect => const SingleSelectTypeOptionEditorFactory(),
       FieldType.MultiSelect => const MultiSelectTypeOptionEditorFactory(),
+      FieldType.Status => const StatusTypeOptionEditorFactory(),
       FieldType.Checkbox => const CheckboxTypeOptionEditorFactory(),
       FieldType.Checklist => const ChecklistTypeOptionEditorFactory(),
       FieldType.Relation => const RelationTypeOptionEditorFactory(),

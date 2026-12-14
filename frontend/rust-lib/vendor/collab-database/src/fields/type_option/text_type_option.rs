@@ -10,9 +10,26 @@ use serde_json::{Value, json};
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RichTextTypeOption;
 
+pub(crate) fn read_plain_text_json_cell<T: TypeOptionCellReader>(reader: &T, cell: &Cell) -> Value {
+  json!(reader.stringify_cell(cell))
+}
+
+pub(crate) fn write_plain_text_cell(field_type: FieldType, json_value: Value) -> Cell {
+  let mut cell = new_cell_builder(field_type);
+  match json_value {
+    Value::String(value_str) => {
+      cell.insert(CELL_DATA.into(), value_str.into());
+    },
+    _ => {
+      cell.insert(CELL_DATA.into(), json_value.to_string().into());
+    },
+  }
+  cell
+}
+
 impl TypeOptionCellReader for RichTextTypeOption {
   fn json_cell(&self, cell: &Cell) -> Value {
-    json!(self.stringify_cell(cell))
+    read_plain_text_json_cell(self, cell)
   }
 
   fn numeric_cell(&self, cell: &Cell) -> Option<f64> {
@@ -26,16 +43,7 @@ impl TypeOptionCellReader for RichTextTypeOption {
 
 impl TypeOptionCellWriter for RichTextTypeOption {
   fn convert_json_to_cell(&self, json_value: Value) -> Cell {
-    let mut cell = new_cell_builder(FieldType::RichText);
-    match json_value {
-      Value::String(value_str) => {
-        cell.insert(CELL_DATA.into(), value_str.into());
-      },
-      _ => {
-        cell.insert(CELL_DATA.into(), json_value.to_string().into());
-      },
-    }
-    cell
+    write_plain_text_cell(FieldType::RichText, json_value)
   }
 }
 

@@ -77,10 +77,12 @@ impl From<&Filter> for FilterPB {
         condition_and_content,
       } => {
         let bytes: Result<Bytes, ProtobufError> = match field_type {
-          FieldType::RichText | FieldType::URL => condition_and_content
-            .cloned::<TextFilterPB>()
-            .unwrap()
-            .try_into(),
+          FieldType::RichText | FieldType::URL | FieldType::Email | FieldType::Phone => {
+            condition_and_content
+              .cloned::<TextFilterPB>()
+              .unwrap()
+              .try_into()
+          },
           FieldType::Number => condition_and_content
             .cloned::<NumberFilterPB>()
             .unwrap()
@@ -91,10 +93,12 @@ impl From<&Filter> for FilterPB {
               .unwrap()
               .try_into()
           },
-          FieldType::SingleSelect | FieldType::MultiSelect => condition_and_content
-            .cloned::<SelectOptionFilterPB>()
-            .unwrap()
-            .try_into(),
+          FieldType::SingleSelect | FieldType::MultiSelect | FieldType::Status => {
+            condition_and_content
+              .cloned::<SelectOptionFilterPB>()
+              .unwrap()
+              .try_into()
+          },
           FieldType::Checklist => condition_and_content
             .cloned::<ChecklistFilterPB>()
             .unwrap()
@@ -146,7 +150,7 @@ impl TryFrom<FilterDataPB> for FilterInner {
   fn try_from(value: FilterDataPB) -> Result<Self, Self::Error> {
     let bytes: &[u8] = value.data.as_ref();
     let condition_and_content = match value.field_type {
-      FieldType::RichText | FieldType::URL => {
+      FieldType::RichText | FieldType::URL | FieldType::Email | FieldType::Phone => {
         BoxAny::new(TextFilterPB::try_from(bytes).map_err(|_| ErrorCode::ProtobufSerde)?)
       },
       FieldType::Checkbox => {
@@ -158,7 +162,7 @@ impl TryFrom<FilterDataPB> for FilterInner {
       FieldType::DateTime | FieldType::LastEditedTime | FieldType::CreatedTime => {
         BoxAny::new(DateFilterPB::try_from(bytes).map_err(|_| ErrorCode::ProtobufSerde)?)
       },
-      FieldType::SingleSelect | FieldType::MultiSelect => {
+      FieldType::SingleSelect | FieldType::MultiSelect | FieldType::Status => {
         BoxAny::new(SelectOptionFilterPB::try_from(bytes).map_err(|_| ErrorCode::ProtobufSerde)?)
       },
       FieldType::Checklist => {

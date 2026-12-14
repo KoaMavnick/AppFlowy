@@ -47,7 +47,8 @@ class _BoardColumnHeaderState extends State<BoardColumnHeader> {
   Widget build(BuildContext context) {
     final Widget child = switch (customData.fieldType) {
       FieldType.MultiSelect ||
-      FieldType.SingleSelect when !customData.group.isDefault =>
+      FieldType.SingleSelect ||
+      FieldType.Status when !customData.group.isDefault =>
         EditableColumnHeader(
           databaseController: widget.databaseController,
           groupData: widget.groupData,

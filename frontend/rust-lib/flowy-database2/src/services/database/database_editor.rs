@@ -1878,7 +1878,10 @@ impl DatabaseEditor {
         field.id == *id
           && matches!(
             FieldType::from(field.field_type),
-            FieldType::RichText | FieldType::SingleSelect | FieldType::MultiSelect
+            FieldType::RichText
+              | FieldType::SingleSelect
+              | FieldType::MultiSelect
+              | FieldType::Status
           )
       })
     });
@@ -1967,7 +1970,10 @@ impl DatabaseEditor {
         f.name.to_lowercase() == "category"
           && matches!(
             FieldType::from(f.field_type),
-            FieldType::RichText | FieldType::SingleSelect | FieldType::MultiSelect
+            FieldType::RichText
+              | FieldType::SingleSelect
+              | FieldType::MultiSelect
+              | FieldType::Status
           )
       })
       .map(|f| f.id.clone());

@@ -30,3 +30,14 @@ class MultiSelectOptionFilterDelegateImpl
         .options;
   }
 }
+
+class StatusOptionFilterDelegateImpl implements SelectOptionFilterDelegate {
+  const StatusOptionFilterDelegateImpl();
+
+  @override
+  List<SelectOptionPB> getOptions(FieldInfo fieldInfo) {
+    return StatusTypeOptionDataParser()
+        .fromBuffer(fieldInfo.field.typeOptionData)
+        .options;
+  }
+}

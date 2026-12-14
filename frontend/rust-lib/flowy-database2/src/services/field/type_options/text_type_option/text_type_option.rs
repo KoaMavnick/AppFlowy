@@ -34,6 +34,68 @@ impl CellDataProtobufEncoder for RichTextTypeOption {
   }
 }
 
+pub(crate) fn decode_string_cell_with_transform(
+  cell: &Cell,
+  from_field_type: FieldType,
+  field: &Field,
+) -> Option<StringCellData> {
+  match from_field_type {
+    FieldType::RichText
+    | FieldType::Number
+    | FieldType::DateTime
+    | FieldType::SingleSelect
+    | FieldType::MultiSelect
+    | FieldType::Status
+    | FieldType::Checkbox
+    | FieldType::URL
+    | FieldType::Email
+    | FieldType::Phone
+    | FieldType::Summary
+    | FieldType::Translate
+    | FieldType::Media
+    | FieldType::Time => Some(StringCellData::from(stringify_cell(cell, field))),
+    FieldType::Checklist
+    | FieldType::LastEditedTime
+    | FieldType::CreatedTime
+    | FieldType::Relation => None,
+  }
+}
+
+pub(crate) fn apply_string_changeset(
+  field_type: FieldType,
+  changeset: String,
+) -> FlowyResult<(Cell, StringCellData)> {
+  if changeset.len() > 10000 {
+    Err(
+      FlowyError::text_too_long().with_context("The len of the text should not be more than 10000"),
+    )
+  } else {
+    let text_cell_data = StringCellData(changeset);
+    Ok((text_cell_data.to_cell_for(field_type), text_cell_data))
+  }
+}
+
+pub(crate) fn compare_string_cells(
+  cell_data: &StringCellData,
+  other_cell_data: &StringCellData,
+  sort_condition: SortCondition,
+  case_insensitive: bool,
+) -> Ordering {
+  match (cell_data.is_cell_empty(), other_cell_data.is_cell_empty()) {
+    (true, true) => Ordering::Equal,
+    (true, false) => Ordering::Greater,
+    (false, true) => Ordering::Less,
+    (false, false) => {
+      let order = if case_insensitive {
+        cell_data.0.to_lowercase().cmp(&other_cell_data.0.to_lowercase())
+      } else {
+        cell_data.0.cmp(&other_cell_data.0)
+      };
+      sort_condition.evaluate_order(order)
+    },
+  }
+}
+
 impl CellDataDecoder for RichTextTypeOption {
   fn decode_cell_with_transform(
     &self,
@@ -41,23 +103,7 @@ impl CellDataDecoder for RichTextTypeOption {
     from_field_type: FieldType,
     field: &Field,
   ) -> Option<<Self as TypeOption>::CellData> {
-    match from_field_type {
-      FieldType::RichText
-      | FieldType::Number
-      | FieldType::DateTime
-      | FieldType::SingleSelect
-      | FieldType::MultiSelect
-      | FieldType::Checkbox
-      | FieldType::URL
-      | FieldType::Summary
-      | FieldType::Translate
-      | FieldType::Media
-      | FieldType::Time => Some(StringCellData::from(stringify_cell(cell, field))),
-      FieldType::Checklist
-      | FieldType::LastEditedTime
-      | FieldType::CreatedTime
-      | FieldType::Relation => None,
-    }
+    decode_string_cell_with_transform(cell, from_field_type, field)
   }
 
   fn stringify_cell_data(&self, cell_data: <Self as TypeOption>::CellData) -> String {
@@ -71,15 +117,7 @@ impl CellDataChangeset for RichTextTypeOption {
     changeset: <Self as TypeOption>::CellChangeset,
     _cell: Option<Cell>,
   ) -> FlowyResult<(Cell, <Self as TypeOption>::CellData)> {
-    if changeset.len() > 10000 {
-      Err(
-        FlowyError::text_too_long()
-          .with_context("The len of the text should not be more than 10000"),
-      )
-    } else {
-      let text_cell_data = StringCellData(changeset);
-      Ok((text_cell_data.clone().into(), text_cell_data))
-    }
+    apply_string_changeset(FieldType::RichText, changeset)
   }
 }
 
@@ -100,15 +138,7 @@ impl TypeOptionCellDataCompare for RichTextTypeOption {
     other_cell_data: &<Self as TypeOption>::CellData,
     sort_condition: SortCondition,
   ) -> Ordering {
-    match (cell_data.is_cell_empty(), other_cell_data.is_cell_empty()) {
-      (true, true) => Ordering::Equal,
-      (true, false) => Ordering::Greater,
-      (false, true) => Ordering::Less,
-      (false, false) => {
-        let order = cell_data.0.cmp(&other_cell_data.0);
-        sort_condition.evaluate_order(order)
-      },
-    }
+    compare_string_cells(cell_data, other_cell_data, sort_condition, false)
   }
 }
 
@@ -117,6 +147,12 @@ pub struct StringCellData(pub String);
 impl StringCellData {
   pub fn into_inner(self) -> String {
     self.0
+  }
+
+  pub fn to_cell_for(&self, field_type: FieldType) -> Cell {
+    let mut cell = new_cell_builder(field_type);
+    cell.insert(CELL_DATA.into(), self.0.clone().into());
+    cell
   }
 }
 impl std::ops::Deref for StringCellData {

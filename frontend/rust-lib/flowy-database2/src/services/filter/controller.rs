@@ -251,7 +251,7 @@ impl FilterController {
 
         if let Some(field) = field_map.get(field_id) {
           let cell = match field_type {
-            FieldType::RichText | FieldType::URL => {
+            FieldType::RichText | FieldType::URL | FieldType::Email | FieldType::Phone => {
               let filter = condition_and_content.cloned::<TextFilterPB>().unwrap();
               filter.get_compliant_cell(field)
             },
@@ -263,10 +263,14 @@ impl FilterController {
               let filter = condition_and_content.cloned::<DateFilterPB>().unwrap();
               filter.get_compliant_cell(field)
             },
-            FieldType::SingleSelect => {
+            FieldType::SingleSelect | FieldType::Status => {
               let filter = condition_and_content
                 .cloned::<SelectOptionFilterPB>()
                 .unwrap();
+              filter.get_compliant_cell(field)
+            },
+            FieldType::Relation => {
+              let filter = condition_and_content.cloned::<RelationFilterPB>().unwrap();
               filter.get_compliant_cell(field)
             },
             FieldType::MultiSelect => {

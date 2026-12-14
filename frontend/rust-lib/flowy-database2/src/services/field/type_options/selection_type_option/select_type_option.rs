@@ -11,6 +11,7 @@ use collab_database::fields::select_type_option::{
   MultiSelectTypeOption, SELECTION_IDS_SEPARATOR, SelectOption, SelectOptionColor, SelectOptionIds,
   SingleSelectTypeOption,
 };
+use collab_database::fields::status_type_option::StatusTypeOption;
 use collab_database::fields::{Field, TypeOptionData};
 use collab_database::rows::Cell;
 use collab_database::template::util::ToCellString;
@@ -127,7 +128,9 @@ where
         }
         Some(SelectOptionIds::from(transformed_ids))
       },
-      FieldType::SingleSelect | FieldType::MultiSelect => Some(SelectOptionIds::from(cell)),
+      FieldType::SingleSelect | FieldType::MultiSelect | FieldType::Status => {
+        Some(SelectOptionIds::from(cell))
+      },
       _ => None,
     }
   }
@@ -157,6 +160,12 @@ pub fn select_type_option_from_field(
     FieldType::MultiSelect => {
       let type_option = field
         .get_type_option::<MultiSelectTypeOption>(&field_type)
+        .unwrap_or_default();
+      Ok(Box::new(type_option))
+    },
+    FieldType::Status => {
+      let type_option = field
+        .get_type_option::<StatusTypeOption>(&field_type)
         .unwrap_or_default();
       Ok(Box::new(type_option))
     },

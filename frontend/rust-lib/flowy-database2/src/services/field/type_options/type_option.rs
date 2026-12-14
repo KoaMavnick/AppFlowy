@@ -1,8 +1,9 @@
 use crate::entities::{
-  CheckboxTypeOptionPB, ChecklistTypeOptionPB, DateTypeOptionPB, FieldType, MediaTypeOptionPB,
-  MultiSelectTypeOptionPB, NumberTypeOptionPB, RelationTypeOptionPB, RichTextTypeOptionPB,
-  SingleSelectTypeOptionPB, SummarizationTypeOptionPB, TimeTypeOptionPB, TimestampTypeOptionPB,
-  TranslateTypeOptionPB, URLTypeOptionPB,
+  CheckboxTypeOptionPB, ChecklistTypeOptionPB, DateTypeOptionPB, EmailTypeOptionPB, FieldType,
+  MediaTypeOptionPB, MultiSelectTypeOptionPB, NumberTypeOptionPB, PhoneTypeOptionPB,
+  RelationTypeOptionPB, RichTextTypeOptionPB, SingleSelectTypeOptionPB, StatusTypeOptionPB,
+  SummarizationTypeOptionPB, TimeTypeOptionPB, TimestampTypeOptionPB, TranslateTypeOptionPB,
+  URLTypeOptionPB,
 };
 use crate::services::cell::CellDataDecoder;
 use crate::services::filter::{ParseFilterData, PreFillCellsWithFilter};
@@ -13,10 +14,13 @@ use collab_database::database::Database;
 use collab_database::fields::checkbox_type_option::CheckboxTypeOption;
 use collab_database::fields::checklist_type_option::ChecklistTypeOption;
 use collab_database::fields::date_type_option::{DateTypeOption, TimeTypeOption};
+use collab_database::fields::email_type_option::EmailTypeOption;
 use collab_database::fields::media_type_option::MediaTypeOption;
 use collab_database::fields::number_type_option::NumberTypeOption;
+use collab_database::fields::phone_type_option::PhoneTypeOption;
 use collab_database::fields::relation_type_option::RelationTypeOption;
 use collab_database::fields::select_type_option::{MultiSelectTypeOption, SingleSelectTypeOption};
+use collab_database::fields::status_type_option::StatusTypeOption;
 use collab_database::fields::summary_type_option::SummarizationTypeOption;
 use collab_database::fields::text_type_option::RichTextTypeOption;
 use collab_database::fields::timestamp_type_option::TimestampTypeOption;
@@ -190,6 +194,15 @@ pub fn type_option_data_from_pb<T: Into<Bytes>>(
     FieldType::Media => {
       MediaTypeOptionPB::try_from(bytes).map(|pb| MediaTypeOption::from(pb).into())
     },
+    FieldType::Status => {
+      StatusTypeOptionPB::try_from(bytes).map(|pb| StatusTypeOption::from(pb).into())
+    },
+    FieldType::Email => {
+      EmailTypeOptionPB::try_from(bytes).map(|pb| EmailTypeOption::from(pb).into())
+    },
+    FieldType::Phone => {
+      PhoneTypeOptionPB::try_from(bytes).map(|pb| PhoneTypeOption::from(pb).into())
+    },
   }
 }
 
@@ -273,6 +286,24 @@ pub fn type_option_to_pb(type_option: TypeOptionData, field_type: &FieldType) ->
         .try_into()
         .unwrap()
     },
+    FieldType::Status => {
+      let status_type_option: StatusTypeOption = type_option.into();
+      StatusTypeOptionPB::from(status_type_option)
+        .try_into()
+        .unwrap()
+    },
+    FieldType::Email => {
+      let email_type_option: EmailTypeOption = type_option.into();
+      EmailTypeOptionPB::from(email_type_option)
+        .try_into()
+        .unwrap()
+    },
+    FieldType::Phone => {
+      let phone_type_option: PhoneTypeOption = type_option.into();
+      PhoneTypeOptionPB::from(phone_type_option)
+        .try_into()
+        .unwrap()
+    },
   }
 }
 
@@ -296,5 +327,8 @@ pub fn default_type_option_data_from_type(field_type: FieldType) -> TypeOptionDa
     FieldType::Translate => TranslateTypeOption::default().into(),
     FieldType::Time => TimeTypeOption.into(),
     FieldType::Media => MediaTypeOption::default().into(),
+    FieldType::Status => StatusTypeOption::default().into(),
+    FieldType::Email => EmailTypeOption.into(),
+    FieldType::Phone => PhoneTypeOption.into(),
   }
 }

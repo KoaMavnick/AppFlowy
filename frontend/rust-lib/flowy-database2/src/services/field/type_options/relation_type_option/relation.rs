@@ -10,8 +10,8 @@ use flowy_error::FlowyResult;
 use crate::entities::{RelationCellDataPB, RelationFilterPB};
 use crate::services::cell::{CellDataChangeset, CellDataDecoder};
 use crate::services::field::{
-  CellDataProtobufEncoder, TypeOption, TypeOptionCellDataCompare, TypeOptionCellDataFilter,
-  TypeOptionTransform, default_order,
+  CellDataProtobufEncoder, TypeOption, TypeOptionCellData, TypeOptionCellDataCompare,
+  TypeOptionCellDataFilter, TypeOptionTransform,
 };
 use crate::services::sort::SortCondition;
 
@@ -65,17 +65,35 @@ impl CellDataDecoder for RelationTypeOption {
 impl TypeOptionCellDataCompare for RelationTypeOption {
   fn apply_cmp(
     &self,
-    _cell_data: &RelationCellData,
-    _other_cell_data: &RelationCellData,
-    _sort_condition: SortCondition,
+    cell_data: &RelationCellData,
+    other_cell_data: &RelationCellData,
+    sort_condition: SortCondition,
   ) -> Ordering {
-    default_order()
+    match (cell_data.is_cell_empty(), other_cell_data.is_cell_empty()) {
+      (true, true) => Ordering::Equal,
+      (true, false) => Ordering::Greater,
+      (false, true) => Ordering::Less,
+      (false, false) => {
+        let order = cell_data
+          .row_ids
+          .len()
+          .cmp(&other_cell_data.row_ids.len())
+          .then_with(|| {
+            cell_data
+              .row_ids
+              .iter()
+              .map(|r| r.as_str())
+              .cmp(other_cell_data.row_ids.iter().map(|r| r.as_str()))
+          });
+        sort_condition.evaluate_order(order)
+      },
+    }
   }
 }
 
 impl TypeOptionCellDataFilter for RelationTypeOption {
-  fn apply_filter(&self, _filter: &RelationFilterPB, _cell_data: &RelationCellData) -> bool {
-    true
+  fn apply_filter(&self, filter: &RelationFilterPB, cell_data: &RelationCellData) -> bool {
+    filter.is_visible(cell_data)
   }
 }
 

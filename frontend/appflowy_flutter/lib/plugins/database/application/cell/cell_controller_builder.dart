@@ -77,6 +77,8 @@ CellController makeCellController(
         cellDataPersistence: TextCellDataPersistence(),
       );
     case FieldType.RichText:
+    case FieldType.Email:
+    case FieldType.Phone:
       return TextCellController(
         viewId: viewId,
         fieldController: fieldController,
@@ -89,6 +91,7 @@ CellController makeCellController(
       );
     case FieldType.MultiSelect:
     case FieldType.SingleSelect:
+    case FieldType.Status:
       return SelectOptionCellController(
         viewId: viewId,
         fieldController: fieldController,

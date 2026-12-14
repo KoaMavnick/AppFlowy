@@ -1,10 +1,13 @@
 pub mod checkbox_type_option;
 pub mod checklist_type_option;
 pub mod date_type_option;
+pub mod email_type_option;
 pub mod media_type_option;
 pub mod number_type_option;
+pub mod phone_type_option;
 pub mod relation_type_option;
 pub mod select_type_option;
+pub mod status_type_option;
 pub mod summary_type_option;
 pub mod text_type_option;
 pub mod timestamp_type_option;
@@ -17,10 +20,13 @@ use std::ops::{Deref, DerefMut};
 use crate::entity::FieldType;
 use crate::fields::checklist_type_option::ChecklistTypeOption;
 use crate::fields::date_type_option::{DateTypeOption, TimeTypeOption};
+use crate::fields::email_type_option::EmailTypeOption;
 use crate::fields::media_type_option::MediaTypeOption;
 use crate::fields::number_type_option::NumberTypeOption;
+use crate::fields::phone_type_option::PhoneTypeOption;
 use crate::fields::relation_type_option::RelationTypeOption;
 use crate::fields::select_type_option::{MultiSelectTypeOption, SingleSelectTypeOption};
+use crate::fields::status_type_option::StatusTypeOption;
 use crate::fields::summary_type_option::SummarizationTypeOption;
 use crate::fields::timestamp_type_option::TimestampTypeOption;
 use crate::fields::translate_type_option::TranslateTypeOption;
@@ -178,6 +184,9 @@ pub fn type_option_cell_writer(
     FieldType::Relation => Box::new(RelationTypeOption::from(type_option_data)),
     FieldType::Summary => Box::new(SummarizationTypeOption::from(type_option_data)),
     FieldType::Translate => Box::new(TranslateTypeOption::from(type_option_data)),
+    FieldType::Status => Box::new(StatusTypeOption::from(type_option_data)),
+    FieldType::Email => Box::new(EmailTypeOption::from(type_option_data)),
+    FieldType::Phone => Box::new(PhoneTypeOption::from(type_option_data)),
   }
 }
 
@@ -201,5 +210,8 @@ pub fn type_option_cell_reader(
     FieldType::Relation => Box::new(RelationTypeOption::from(type_option_data)),
     FieldType::Summary => Box::new(SummarizationTypeOption::from(type_option_data)),
     FieldType::Translate => Box::new(TranslateTypeOption::from(type_option_data)),
+    FieldType::Status => Box::new(StatusTypeOption::from(type_option_data)),
+    FieldType::Email => Box::new(EmailTypeOption::from(type_option_data)),
+    FieldType::Phone => Box::new(PhoneTypeOption::from(type_option_data)),
   }
 }

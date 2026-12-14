@@ -23,6 +23,7 @@ class FilterBackendService {
 
   Future<FlowyResult<void, FlowyError>> insertTextFilter({
     required String fieldId,
+    FieldType fieldType = FieldType.RichText,
     String? filterId,
     required TextFilterConditionPB condition,
     required String content,
@@ -34,13 +35,13 @@ class FilterBackendService {
     return filterId == null
         ? insertFilter(
             fieldId: fieldId,
-            fieldType: FieldType.RichText,
+            fieldType: fieldType,
             data: filter.writeToBuffer(),
           )
         : updateFilter(
             filterId: filterId,
             fieldId: fieldId,
-            fieldType: FieldType.RichText,
+            fieldType: fieldType,
             data: filter.writeToBuffer(),
           );
   }
@@ -273,6 +274,30 @@ class FilterBackendService {
         return FlowyResult.failure(err);
       },
     );
+  }
+
+  Future<FlowyResult<void, FlowyError>> insertRelationFilter({
+    required String fieldId,
+    String? filterId,
+    required RelationFilterConditionPB condition,
+    List<String> rowIds = const [],
+  }) {
+    final filter = RelationFilterPB()
+      ..condition = condition
+      ..rowIds.addAll(rowIds);
+
+    return filterId == null
+        ? insertFilter(
+            fieldId: fieldId,
+            fieldType: FieldType.Relation,
+            data: filter.writeToBuffer(),
+          )
+        : updateFilter(
+            filterId: filterId,
+            fieldId: fieldId,
+            fieldType: FieldType.Relation,
+            data: filter.writeToBuffer(),
+          );
   }
 
   Future<FlowyResult<void, FlowyError>> insertMediaFilter({

@@ -223,6 +223,25 @@ impl DatabaseViewEditor {
     let filter_controller = self.filter_controller.clone();
     filter_controller.fill_cells(&mut cells).await;
 
+    // fill default Status option when not already populated
+    for field in &fields {
+      if FieldType::from(field.field_type) == FieldType::Status && !cells.contains_key(&field.id) {
+        if let Some(status_type_option) =
+          field.get_type_option::<collab_database::fields::status_type_option::StatusTypeOption>(
+            FieldType::Status,
+          )
+        {
+          if !status_type_option.default_option_id.is_empty() {
+            let cell = crate::services::cell::insert_select_option_cell(
+              vec![status_type_option.default_option_id],
+              field,
+            );
+            cells.insert(field.id.clone(), cell);
+          }
+        }
+      }
+    }
+
     result.cells = cells;
     Ok(result)
   }
@@ -1054,7 +1073,7 @@ impl DatabaseViewEditor {
       if self.is_grouping_field(field_id).await
         && matches!(
           FieldType::from(field.field_type),
-          FieldType::SingleSelect | FieldType::MultiSelect
+          FieldType::SingleSelect | FieldType::MultiSelect | FieldType::Status
         )
       {
         self.v_group_by_field(field_id).await?;

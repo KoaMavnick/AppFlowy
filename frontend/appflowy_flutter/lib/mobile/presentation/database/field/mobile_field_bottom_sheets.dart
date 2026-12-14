@@ -21,16 +21,19 @@ import 'mobile_quick_field_editor.dart';
 const mobileSupportedFieldTypes = [
   FieldType.RichText,
   FieldType.Number,
+  FieldType.Status,
   FieldType.SingleSelect,
   FieldType.MultiSelect,
   FieldType.DateTime,
+  FieldType.Time,
   FieldType.Media,
   FieldType.URL,
+  FieldType.Email,
+  FieldType.Phone,
   FieldType.Checkbox,
   FieldType.Checklist,
   FieldType.LastEditedTime,
   FieldType.CreatedTime,
-  // FieldType.Time,
 ];
 
 Future<FieldType?> showFieldTypeGridBottomSheet(

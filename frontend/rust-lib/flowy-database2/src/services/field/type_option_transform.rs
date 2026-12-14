@@ -6,10 +6,13 @@ use collab_database::fields::TypeOptionData;
 use collab_database::fields::checkbox_type_option::CheckboxTypeOption;
 use collab_database::fields::checklist_type_option::ChecklistTypeOption;
 use collab_database::fields::date_type_option::{DateTypeOption, TimeTypeOption};
+use collab_database::fields::email_type_option::EmailTypeOption;
 use collab_database::fields::media_type_option::MediaTypeOption;
 use collab_database::fields::number_type_option::NumberTypeOption;
+use collab_database::fields::phone_type_option::PhoneTypeOption;
 use collab_database::fields::relation_type_option::RelationTypeOption;
 use collab_database::fields::select_type_option::{MultiSelectTypeOption, SingleSelectTypeOption};
+use collab_database::fields::status_type_option::StatusTypeOption;
 use collab_database::fields::summary_type_option::SummarizationTypeOption;
 use collab_database::fields::text_type_option::RichTextTypeOption;
 use collab_database::fields::timestamp_type_option::TimestampTypeOption;
@@ -135,6 +138,15 @@ fn get_type_option_transform_handler(
     },
     FieldType::Media => {
       Box::new(MediaTypeOption::from(type_option_data)) as Box<dyn TypeOptionTransformHandler>
+    },
+    FieldType::Status => {
+      Box::new(StatusTypeOption::from(type_option_data)) as Box<dyn TypeOptionTransformHandler>
+    },
+    FieldType::Email => {
+      Box::new(EmailTypeOption::from(type_option_data)) as Box<dyn TypeOptionTransformHandler>
+    },
+    FieldType::Phone => {
+      Box::new(PhoneTypeOption::from(type_option_data)) as Box<dyn TypeOptionTransformHandler>
     },
   }
 }

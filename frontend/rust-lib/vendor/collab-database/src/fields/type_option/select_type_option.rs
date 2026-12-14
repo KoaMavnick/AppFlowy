@@ -379,7 +379,7 @@ impl std::ops::DerefMut for SelectOptionIds {
     &mut self.0
   }
 }
-fn cell_from_json_value(value: Value, options: &[SelectOption], field_type: FieldType) -> Cell {
+pub(crate) fn cell_from_json_value(value: Value, options: &[SelectOption], field_type: FieldType) -> Cell {
   match value {
     Value::Array(array) => {
       // Process array of JSON objects or strings

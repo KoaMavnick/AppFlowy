@@ -31,6 +31,8 @@ abstract class DatabaseFilter extends Equatable {
     switch (fieldType) {
       case FieldType.RichText:
       case FieldType.URL:
+      case FieldType.Email:
+      case FieldType.Phone:
         final data = TextFilterPB.fromBuffer(filterPB.data.data);
         return TextFilter(
           filterId: filterPB.id,
@@ -66,6 +68,7 @@ abstract class DatabaseFilter extends Equatable {
         );
       case FieldType.SingleSelect:
       case FieldType.MultiSelect:
+      case FieldType.Status:
         final data = SelectOptionFilterPB.fromBuffer(filterPB.data.data);
         return SelectOptionFilter(
           filterId: filterPB.id,
@@ -86,6 +89,32 @@ abstract class DatabaseFilter extends Equatable {
           timestamp: data.hasTimestamp() ? data.timestamp.toDateTime() : null,
           start: data.hasStart() ? data.start.toDateTime() : null,
           end: data.hasEnd() ? data.end.toDateTime() : null,
+        );
+      case FieldType.Time:
+        final data = TimeFilterPB.fromBuffer(filterPB.data.data);
+        return TimeFilter(
+          filterId: filterPB.id,
+          fieldId: fieldId,
+          fieldType: fieldType,
+          condition: data.condition,
+          content: data.content,
+        );
+      case FieldType.Media:
+        final data = MediaFilterPB.fromBuffer(filterPB.data.data);
+        return MediaFilter(
+          filterId: filterPB.id,
+          fieldId: fieldId,
+          fieldType: fieldType,
+          condition: data.condition,
+        );
+      case FieldType.Relation:
+        final data = RelationFilterPB.fromBuffer(filterPB.data.data);
+        return RelationFilter(
+          filterId: filterPB.id,
+          fieldId: fieldId,
+          fieldType: fieldType,
+          condition: data.condition,
+          rowIds: data.rowIds,
         );
       default:
         throw ArgumentError();
@@ -439,9 +468,11 @@ final class SelectOptionFilter extends DatabaseFilter {
   }
 
   SelectOptionFilterDelegate makeDelegate(FieldInfo field) =>
-      field.fieldType == FieldType.SingleSelect
-          ? const SingleSelectOptionFilterDelegateImpl()
-          : const MultiSelectOptionFilterDelegateImpl();
+      switch (field.fieldType) {
+        FieldType.SingleSelect => const SingleSelectOptionFilterDelegateImpl(),
+        FieldType.Status => const StatusOptionFilterDelegateImpl(),
+        _ => const MultiSelectOptionFilterDelegateImpl(),
+      };
 
   @override
   List<Object?> get props => [filterId, fieldId, condition, optionIds];
@@ -745,4 +776,100 @@ final class TimeFilter extends DatabaseFilter {
 
   @override
   List<Object?> get props => [filterId, fieldId, condition, content];
+}
+
+final class MediaFilter extends DatabaseFilter {
+  const MediaFilter({
+    required super.filterId,
+    required super.fieldId,
+    required super.fieldType,
+    required this.condition,
+  });
+
+  final MediaFilterConditionPB condition;
+
+  @override
+  String get conditionName =>
+      condition == MediaFilterConditionPB.MediaIsEmpty ? 'Is empty' : 'Not empty';
+
+  @override
+  bool get canAttachContent => false;
+
+  @override
+  String getContentDescription(FieldInfo field) => conditionName;
+
+  @override
+  Uint8List writeToBuffer() {
+    return (MediaFilterPB()..condition = condition).writeToBuffer();
+  }
+
+  MediaFilter copyWith({MediaFilterConditionPB? condition}) {
+    return MediaFilter(
+      filterId: filterId,
+      fieldId: fieldId,
+      fieldType: fieldType,
+      condition: condition ?? this.condition,
+    );
+  }
+
+  @override
+  List<Object?> get props => [filterId, fieldId, condition];
+}
+
+final class RelationFilter extends DatabaseFilter {
+  const RelationFilter({
+    required super.filterId,
+    required super.fieldId,
+    required super.fieldType,
+    required this.condition,
+    required this.rowIds,
+  });
+
+  final RelationFilterConditionPB condition;
+  final List<String> rowIds;
+
+  @override
+  String get conditionName => switch (condition) {
+        RelationFilterConditionPB.RelationIsEmpty => 'Is empty',
+        RelationFilterConditionPB.RelationIsNotEmpty => 'Is not empty',
+        RelationFilterConditionPB.RelationContains => 'Contains',
+        RelationFilterConditionPB.RelationDoesNotContain => 'Does not contain',
+        _ => 'Contains',
+      };
+
+  @override
+  bool get canAttachContent =>
+      condition == RelationFilterConditionPB.RelationContains ||
+      condition == RelationFilterConditionPB.RelationDoesNotContain;
+
+  @override
+  String getContentDescription(FieldInfo field) {
+    if (!canAttachContent || rowIds.isEmpty) return conditionName;
+    return '$conditionName (${rowIds.length})';
+  }
+
+  @override
+  Uint8List writeToBuffer() {
+    final pb = RelationFilterPB()..condition = condition;
+    if (canAttachContent) {
+      pb.rowIds.addAll(rowIds);
+    }
+    return pb.writeToBuffer();
+  }
+
+  RelationFilter copyWith({
+    RelationFilterConditionPB? condition,
+    List<String>? rowIds,
+  }) {
+    return RelationFilter(
+      filterId: filterId,
+      fieldId: fieldId,
+      fieldType: fieldType,
+      condition: condition ?? this.condition,
+      rowIds: rowIds ?? this.rowIds,
+    );
+  }
+
+  @override
+  List<Object?> get props => [filterId, fieldId, condition, rowIds];
 }

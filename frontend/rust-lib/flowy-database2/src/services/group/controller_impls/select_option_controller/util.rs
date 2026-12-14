@@ -137,11 +137,7 @@ pub fn move_group_row(
 pub fn make_inserted_cell(group_id: &str, field: &Field) -> Option<Cell> {
   let field_type = FieldType::from(field.field_type);
   match field_type {
-    FieldType::SingleSelect => {
-      let cell = insert_select_option_cell(vec![group_id.to_owned()], field);
-      Some(cell)
-    },
-    FieldType::MultiSelect => {
+    FieldType::SingleSelect | FieldType::MultiSelect | FieldType::Status => {
       let cell = insert_select_option_cell(vec![group_id.to_owned()], field);
       Some(cell)
     },

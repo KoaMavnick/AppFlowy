@@ -150,18 +150,22 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
           condition: NumberFilterConditionPB.Equal,
         );
       case FieldType.RichText:
+      case FieldType.Email:
+      case FieldType.Phone:
         return _filterBackendSvc.insertTextFilter(
           filterId: filterId,
           fieldId: fieldId,
+          fieldType: field.fieldType,
           condition: TextFilterConditionPB.TextContains,
           content: '',
         );
       case FieldType.SingleSelect:
+      case FieldType.Status:
         return _filterBackendSvc.insertSelectOptionFilter(
           filterId: filterId,
           fieldId: fieldId,
           condition: SelectOptionFilterConditionPB.OptionIs,
-          fieldType: FieldType.SingleSelect,
+          fieldType: field.fieldType,
         );
       case FieldType.URL:
         return _filterBackendSvc.insertURLFilter(
@@ -174,6 +178,12 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
           filterId: filterId,
           fieldId: fieldId,
           condition: MediaFilterConditionPB.MediaIsNotEmpty,
+        );
+      case FieldType.Relation:
+        return _filterBackendSvc.insertRelationFilter(
+          filterId: filterId,
+          fieldId: fieldId,
+          condition: RelationFilterConditionPB.RelationIsNotEmpty,
         );
       default:
         throw UnimplementedError();

@@ -271,7 +271,7 @@ impl FilterInner {
     content: String,
   ) -> Self {
     let condition_and_content = match field_type {
-      FieldType::RichText | FieldType::URL => {
+      FieldType::RichText | FieldType::URL | FieldType::Email | FieldType::Phone => {
         BoxAny::new(TextFilterPB::parse(condition as u8, content))
       },
       FieldType::Number => BoxAny::new(NumberFilterPB::parse(condition as u8, content)),
@@ -280,7 +280,7 @@ impl FilterInner {
         let filter = DateFilterPB::parse(condition as u8, content).remove_end_date_conditions();
         BoxAny::new(filter)
       },
-      FieldType::SingleSelect => {
+      FieldType::SingleSelect | FieldType::Status => {
         let filter =
           SelectOptionFilterPB::parse(condition as u8, content).to_single_select_filter();
         BoxAny::new(filter)
@@ -350,7 +350,7 @@ impl<'a> From<&'a Filter> for FilterMap {
       } => {
         let get_raw_condition_and_content = || -> Option<(u8, String)> {
           let (condition, content) = match field_type {
-            FieldType::RichText | FieldType::URL => {
+            FieldType::RichText | FieldType::URL | FieldType::Email | FieldType::Phone => {
               let filter = condition_and_content.cloned::<TextFilterPB>()?;
               (filter.condition as u8, filter.content)
             },
@@ -368,7 +368,7 @@ impl<'a> From<&'a Filter> for FilterMap {
               .to_json_string();
               (filter.condition as u8, content)
             },
-            FieldType::SingleSelect | FieldType::MultiSelect => {
+            FieldType::SingleSelect | FieldType::MultiSelect | FieldType::Status => {
               let filter = condition_and_content.cloned::<SelectOptionFilterPB>()?;
               let content = SelectOptionIds::from(filter.option_ids).to_cell_string();
               (filter.condition as u8, content)
@@ -383,7 +383,7 @@ impl<'a> From<&'a Filter> for FilterMap {
             },
             FieldType::Relation => {
               let filter = condition_and_content.cloned::<RelationFilterPB>()?;
-              (filter.condition as u8, "".to_string())
+              (filter.condition as u8, filter.serialized_row_ids())
             },
             FieldType::Summary => {
               let filter = condition_and_content.cloned::<TextFilterPB>()?;

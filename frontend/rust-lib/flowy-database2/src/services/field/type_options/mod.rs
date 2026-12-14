@@ -1,10 +1,12 @@
 pub mod checkbox_type_option;
 pub mod checklist_type_option;
+pub mod contact_type_option;
 pub mod date_type_option;
 pub mod media_type_option;
 pub mod number_type_option;
 pub mod relation_type_option;
 pub mod selection_type_option;
+pub mod status_type_option;
 pub mod summary_type_option;
 pub mod text_type_option;
 pub mod time_type_option;

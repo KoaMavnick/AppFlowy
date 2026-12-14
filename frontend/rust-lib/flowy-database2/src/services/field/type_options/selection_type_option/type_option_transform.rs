@@ -95,7 +95,7 @@ impl SelectOptionTypeOptionTransformHelper {
           shared.mut_options().push(uncheck_option);
         }
       },
-      FieldType::MultiSelect => {
+      FieldType::MultiSelect | FieldType::SingleSelect => {
         let options = SelectTypeOption::from(old_type_option_data).options;
         options.iter().for_each(|new_option| {
           if !shared
@@ -107,8 +107,12 @@ impl SelectOptionTypeOptionTransformHelper {
           }
         })
       },
-      FieldType::SingleSelect => {
-        let options = SelectTypeOption::from(old_type_option_data).options;
+      FieldType::Status => {
+        let options = collab_database::fields::status_type_option::StatusTypeOption::from(
+          old_type_option_data,
+        )
+        .select
+        .options;
         options.iter().for_each(|new_option| {
           if !shared
             .options()

@@ -13,6 +13,7 @@ import '../row/cells/cell_container.dart';
 
 import 'editable_cell_skeleton/checkbox.dart';
 import 'editable_cell_skeleton/checklist.dart';
+import 'editable_cell_skeleton/contact.dart';
 import 'editable_cell_skeleton/date.dart';
 import 'editable_cell_skeleton/number.dart';
 import 'editable_cell_skeleton/relation.dart';
@@ -104,6 +105,21 @@ class EditableCellBuilder {
           skin: IEditableSelectOptionCellSkin.fromStyle(style),
           key: key,
           fieldType: FieldType.SingleSelect,
+        ),
+      FieldType.Status => EditableSelectOptionCell(
+          databaseController: databaseController,
+          cellContext: cellContext,
+          skin: IEditableSelectOptionCellSkin.fromStyle(style),
+          key: key,
+          fieldType: FieldType.Status,
+        ),
+      FieldType.Email || FieldType.Phone => EditableContactCell(
+          databaseController: databaseController,
+          cellContext: cellContext,
+          fieldType: fieldType,
+          isRowDetail: style == EditableCellStyle.desktopRowDetail ||
+              style == EditableCellStyle.mobileRowDetail,
+          key: key,
         ),
       FieldType.URL => EditableURLCell(
           databaseController: databaseController,
@@ -215,6 +231,19 @@ class EditableCellBuilder {
           skin: skinMap.selectOptionSkin!,
           key: key,
           fieldType: FieldType.SingleSelect,
+        ),
+      FieldType.Status => EditableSelectOptionCell(
+          databaseController: databaseController,
+          cellContext: cellContext,
+          skin: skinMap.selectOptionSkin!,
+          key: key,
+          fieldType: FieldType.Status,
+        ),
+      FieldType.Email || FieldType.Phone => EditableContactCell(
+          databaseController: databaseController,
+          cellContext: cellContext,
+          fieldType: fieldType,
+          key: key,
         ),
       FieldType.URL => EditableURLCell(
           databaseController: databaseController,
@@ -428,10 +457,11 @@ class EditableCellSkinMap {
         timestampSkin != null,
       FieldType.DateTime => dateSkin != null,
       FieldType.MultiSelect ||
-      FieldType.SingleSelect =>
+      FieldType.SingleSelect ||
+      FieldType.Status =>
         selectOptionSkin != null,
       FieldType.Number => numberSkin != null,
-      FieldType.RichText => textSkin != null,
+      FieldType.RichText || FieldType.Email || FieldType.Phone => textSkin != null,
       FieldType.URL => urlSkin != null,
       FieldType.Time => timeSkin != null,
       FieldType.Media => mediaSkin != null,

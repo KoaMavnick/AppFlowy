@@ -11,11 +11,15 @@ typedef SelectFieldCallback = void Function(FieldType);
 const List<FieldType> _supportedFieldTypes = [
   FieldType.RichText,
   FieldType.Number,
+  FieldType.Status,
   FieldType.SingleSelect,
   FieldType.MultiSelect,
   FieldType.DateTime,
+  FieldType.Time,
   FieldType.Media,
   FieldType.URL,
+  FieldType.Email,
+  FieldType.Phone,
   FieldType.Checkbox,
   FieldType.Checklist,
   FieldType.LastEditedTime,
@@ -23,7 +27,6 @@ const List<FieldType> _supportedFieldTypes = [
   FieldType.Relation,
   FieldType.Summary,
   FieldType.Translate,
-  // FieldType.Time,
 ];
 
 class FieldTypeList extends StatelessWidget with FlowyOverlayDelegate {

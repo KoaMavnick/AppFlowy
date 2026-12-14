@@ -26,6 +26,9 @@ extension FieldTypeExtension on FieldType {
         FieldType.Time => LocaleKeys.grid_field_timeFieldName.tr(),
         FieldType.Translate => LocaleKeys.grid_field_translateFieldName.tr(),
         FieldType.Media => LocaleKeys.grid_field_mediaFieldName.tr(),
+        FieldType.Status => 'Status',
+        FieldType.Email => 'Email',
+        FieldType.Phone => 'Phone',
         _ => throw UnimplementedError(),
       };
 
@@ -45,6 +48,9 @@ extension FieldTypeExtension on FieldType {
         FieldType.Time => FlowySvgs.timer_start_s,
         FieldType.Translate => FlowySvgs.ai_translate_s,
         FieldType.Media => FlowySvgs.media_s,
+        FieldType.Status => FlowySvgs.check_circle_outlined_s,
+        FieldType.Email => FlowySvgs.tag_s,
+        FieldType.Phone => FlowySvgs.text_s,
         _ => throw UnimplementedError(),
       };
 
@@ -70,6 +76,9 @@ extension FieldTypeExtension on FieldType {
         FieldType.Time => const Color(0xFFFDEDA7),
         FieldType.Translate => const Color(0xFFBECCFF),
         FieldType.Media => const Color(0xFF91EBF5),
+        FieldType.Status => const Color(0xFF98F4CD),
+        FieldType.Email => const Color(0xFFFFB9EF),
+        FieldType.Phone => const Color(0xFFBECCFF),
         _ => throw UnimplementedError(),
       };
 
@@ -90,6 +99,9 @@ extension FieldTypeExtension on FieldType {
         FieldType.Time => const Color(0xFFFDEDA7),
         FieldType.Translate => const Color(0xFF6859A7),
         FieldType.Media => const Color(0xFF91EBF5),
+        FieldType.Status => const Color(0xFF42AD93),
+        FieldType.Email => const Color(0xFFA75C96),
+        FieldType.Phone => const Color(0xFF6859A7),
         _ => throw UnimplementedError(),
       };
 
@@ -98,6 +110,7 @@ extension FieldTypeExtension on FieldType {
         FieldType.Checkbox ||
         FieldType.MultiSelect ||
         FieldType.SingleSelect ||
+        FieldType.Status ||
         FieldType.DateTime =>
           true,
         _ => false
@@ -109,11 +122,17 @@ extension FieldTypeExtension on FieldType {
         FieldType.MultiSelect ||
         FieldType.RichText ||
         FieldType.SingleSelect ||
+        FieldType.Status ||
         FieldType.Checklist ||
         FieldType.URL ||
+        FieldType.Email ||
+        FieldType.Phone ||
         FieldType.DateTime ||
         FieldType.CreatedTime ||
-        FieldType.LastEditedTime =>
+        FieldType.LastEditedTime ||
+        FieldType.Time ||
+        FieldType.Media ||
+        FieldType.Relation =>
           true,
         _ => false
       };
@@ -125,11 +144,16 @@ extension FieldTypeExtension on FieldType {
         FieldType.DateTime ||
         FieldType.SingleSelect ||
         FieldType.MultiSelect ||
+        FieldType.Status ||
         FieldType.LastEditedTime ||
         FieldType.CreatedTime ||
         FieldType.Checklist ||
         FieldType.URL ||
-        FieldType.Time =>
+        FieldType.Email ||
+        FieldType.Phone ||
+        FieldType.Time ||
+        FieldType.Media ||
+        FieldType.Relation =>
           true,
         _ => false
       };
@@ -137,12 +161,14 @@ extension FieldTypeExtension on FieldType {
   bool get canEditHeader => switch (this) {
         FieldType.MultiSelect => true,
         FieldType.SingleSelect => true,
+        FieldType.Status => true,
         _ => false,
       };
 
   bool get canCreateNewGroup => switch (this) {
         FieldType.MultiSelect => true,
         FieldType.SingleSelect => true,
+        FieldType.Status => true,
         _ => false,
       };
 
@@ -150,6 +176,7 @@ extension FieldTypeExtension on FieldType {
         FieldType.URL ||
         FieldType.SingleSelect ||
         FieldType.MultiSelect ||
+        FieldType.Status ||
         FieldType.DateTime =>
           true,
         _ => false,

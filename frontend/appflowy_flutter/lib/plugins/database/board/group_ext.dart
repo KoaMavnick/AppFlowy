@@ -29,6 +29,12 @@ extension GroupName on GroupPB {
         final option =
             options.firstWhereOrNull((option) => option.id == groupId);
         return option == null ? "" : option.name;
+      case FieldType.Status:
+        final options =
+            StatusTypeOptionPB.fromBuffer(field.field.typeOptionData).options;
+        final option =
+            options.firstWhereOrNull((option) => option.id == groupId);
+        return option == null ? "" : option.name;
       case FieldType.MultiSelect:
         final options =
             MultiSelectTypeOptionPB.fromBuffer(field.field.typeOptionData)

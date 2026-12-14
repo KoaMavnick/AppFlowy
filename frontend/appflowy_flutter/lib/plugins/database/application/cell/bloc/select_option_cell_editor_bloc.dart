@@ -28,27 +28,29 @@ class SelectOptionCellEditorBloc
           fieldId: cellController.fieldId,
           rowId: cellController.rowId,
         ),
-        _typeOptionAction = cellController.fieldType == FieldType.SingleSelect
-            ? SingleSelectAction(
+        _typeOptionAction = switch (cellController.fieldType) {
+          FieldType.SingleSelect => SingleSelectAction(
+              viewId: cellController.viewId,
+              fieldId: cellController.fieldId,
+              onTypeOptionUpdated: (typeOptionData) =>
+                  FieldBackendService.updateFieldTypeOption(
                 viewId: cellController.viewId,
                 fieldId: cellController.fieldId,
-                onTypeOptionUpdated: (typeOptionData) =>
-                    FieldBackendService.updateFieldTypeOption(
-                  viewId: cellController.viewId,
-                  fieldId: cellController.fieldId,
-                  typeOptionData: typeOptionData,
-                ),
-              )
-            : MultiSelectAction(
-                viewId: cellController.viewId,
-                fieldId: cellController.fieldId,
-                onTypeOptionUpdated: (typeOptionData) =>
-                    FieldBackendService.updateFieldTypeOption(
-                  viewId: cellController.viewId,
-                  fieldId: cellController.fieldId,
-                  typeOptionData: typeOptionData,
-                ),
+                typeOptionData: typeOptionData,
               ),
+            ),
+          FieldType.Status => _makeStatusAction(cellController),
+          _ => MultiSelectAction(
+              viewId: cellController.viewId,
+              fieldId: cellController.fieldId,
+              onTypeOptionUpdated: (typeOptionData) =>
+                  FieldBackendService.updateFieldTypeOption(
+                viewId: cellController.viewId,
+                fieldId: cellController.fieldId,
+                typeOptionData: typeOptionData,
+              ),
+            ),
+        },
         super(SelectOptionCellEditorState.initial(cellController)) {
     _dispatch();
     _startListening();
@@ -448,6 +450,12 @@ List<SelectOptionPB> _loadAllOptions(
           SingleSelectTypeOptionDataParser(),
         )
         .options;
+  } else if (cellController.fieldType == FieldType.Status) {
+    return cellController
+        .getTypeOption<StatusTypeOptionPB>(
+          StatusTypeOptionDataParser(),
+        )
+        .options;
   } else {
     return cellController
         .getTypeOption<MultiSelectTypeOptionPB>(
@@ -455,4 +463,23 @@ List<SelectOptionPB> _loadAllOptions(
         )
         .options;
   }
+}
+
+StatusSelectAction _makeStatusAction(SelectOptionCellController cellController) {
+  final typeOption = cellController.getTypeOption<StatusTypeOptionPB>(
+    StatusTypeOptionDataParser(),
+  );
+  return StatusSelectAction(
+    viewId: cellController.viewId,
+    fieldId: cellController.fieldId,
+    initialOptionGroups: typeOption.optionGroups,
+    defaultOptionId: typeOption.defaultOptionId,
+    disableColor: typeOption.disableColor,
+    onTypeOptionUpdated: (typeOptionData) =>
+        FieldBackendService.updateFieldTypeOption(
+      viewId: cellController.viewId,
+      fieldId: cellController.fieldId,
+      typeOptionData: typeOptionData,
+    ),
+  );
 }

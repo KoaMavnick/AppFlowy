@@ -4,10 +4,13 @@ use crate::error::DatabaseError;
 use crate::fields::checkbox_type_option::CheckboxTypeOption;
 use crate::fields::checklist_type_option::ChecklistTypeOption;
 use crate::fields::date_type_option::{DateTypeOption, TimeTypeOption};
+use crate::fields::email_type_option::EmailTypeOption;
 use crate::fields::media_type_option::MediaTypeOption;
 use crate::fields::number_type_option::NumberTypeOption;
+use crate::fields::phone_type_option::PhoneTypeOption;
 use crate::fields::relation_type_option::RelationTypeOption;
 use crate::fields::select_type_option::{MultiSelectTypeOption, SingleSelectTypeOption};
+use crate::fields::status_type_option::StatusTypeOption;
 use crate::fields::summary_type_option::SummarizationTypeOption;
 use crate::fields::text_type_option::RichTextTypeOption;
 use crate::fields::timestamp_type_option::TimestampTypeOption;
@@ -285,6 +288,9 @@ pub enum FieldType {
   Translate = 12,
   Time = 13,
   Media = 14,
+  Status = 15,
+  Email = 16,
+  Phone = 17,
 }
 
 impl FieldType {
@@ -357,6 +363,9 @@ impl FieldType {
       FieldType::Translate => "Translate",
       FieldType::Time => "Time",
       FieldType::Media => "Media",
+      FieldType::Status => "Status",
+      FieldType::Email => "Email",
+      FieldType::Phone => "Phone",
     };
     s.to_string()
   }
@@ -421,8 +430,20 @@ impl FieldType {
     matches!(self, FieldType::Media)
   }
 
+  pub fn is_status(&self) -> bool {
+    matches!(self, FieldType::Status)
+  }
+
+  pub fn is_email(&self) -> bool {
+    matches!(self, FieldType::Email)
+  }
+
+  pub fn is_phone(&self) -> bool {
+    matches!(self, FieldType::Phone)
+  }
+
   pub fn can_be_group(&self) -> bool {
-    self.is_select_option() || self.is_checkbox() || self.is_url()
+    self.is_select_option() || self.is_status() || self.is_checkbox() || self.is_url()
   }
 
   pub fn is_auto_update(&self) -> bool {
@@ -448,6 +469,9 @@ impl From<i64> for FieldType {
       12 => FieldType::Translate,
       13 => FieldType::Time,
       14 => FieldType::Media,
+      15 => FieldType::Status,
+      16 => FieldType::Email,
+      17 => FieldType::Phone,
       _ => {
         error!("Unknown field type: {}, fallback to text", index);
         FieldType::RichText
@@ -476,6 +500,9 @@ pub fn default_type_option_data_from_type(field_type: FieldType) -> TypeOptionDa
     FieldType::Relation => RelationTypeOption::default().into(),
     FieldType::Summary => SummarizationTypeOption::default().into(),
     FieldType::Translate => TranslateTypeOption::default().into(),
+    FieldType::Status => StatusTypeOption::default().into(),
+    FieldType::Email => EmailTypeOption.into(),
+    FieldType::Phone => PhoneTypeOption.into(),
   }
 }
 

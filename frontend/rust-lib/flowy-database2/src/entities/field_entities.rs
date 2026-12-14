@@ -441,6 +441,9 @@ pub enum FieldType {
   Translate = 12,
   Time = 13,
   Media = 14,
+  Status = 15,
+  Email = 16,
+  Phone = 17,
 }
 
 impl Display for FieldType {
@@ -484,6 +487,9 @@ impl FieldType {
       FieldType::Translate => "Translate",
       FieldType::Time => "Time",
       FieldType::Media => "Media",
+      FieldType::Status => "Status",
+      FieldType::Email => "Email",
+      FieldType::Phone => "Phone",
     };
     s.to_string()
   }
@@ -548,8 +554,20 @@ impl FieldType {
     matches!(self, FieldType::Media)
   }
 
+  pub fn is_status(&self) -> bool {
+    matches!(self, FieldType::Status)
+  }
+
+  pub fn is_email(&self) -> bool {
+    matches!(self, FieldType::Email)
+  }
+
+  pub fn is_phone(&self) -> bool {
+    matches!(self, FieldType::Phone)
+  }
+
   pub fn can_be_group(&self) -> bool {
-    self.is_select_option() || self.is_checkbox() || self.is_url()
+    self.is_select_option() || self.is_status() || self.is_checkbox() || self.is_url()
   }
 
   pub fn is_auto_update(&self) -> bool {

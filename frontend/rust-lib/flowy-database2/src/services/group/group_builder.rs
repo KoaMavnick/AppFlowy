@@ -13,7 +13,8 @@ use crate::services::group::{
   DateGroupControllerContext, DefaultGroupController, Group, GroupContextDelegate, GroupController,
   GroupControllerDelegate, GroupSetting, MultiSelectGroupController,
   MultiSelectGroupControllerContext, SingleSelectGroupController,
-  SingleSelectGroupControllerContext, URLGroupController, URLGroupControllerContext,
+  SingleSelectGroupControllerContext, StatusGroupController, StatusGroupControllerContext,
+  URLGroupController, URLGroupControllerContext,
 };
 
 /// The [GroupsBuilder] trait is used to generate the groups for different [FieldType]
@@ -98,6 +99,17 @@ where
       .await?;
       let controller =
         MultiSelectGroupController::new(&grouping_field, configuration, delegate.clone()).await?;
+      group_controller = Box::new(controller);
+    },
+    FieldType::Status => {
+      let configuration = StatusGroupControllerContext::new(
+        view_id.to_string(),
+        grouping_field.clone(),
+        delegate.clone(),
+      )
+      .await?;
+      let controller =
+        StatusGroupController::new(&grouping_field, configuration, delegate.clone()).await?;
       group_controller = Box::new(controller);
     },
     FieldType::Checkbox => {

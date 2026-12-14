@@ -10,10 +10,13 @@ use collab_database::fields::Field;
 use collab_database::fields::checkbox_type_option::CheckboxTypeOption;
 use collab_database::fields::checklist_type_option::ChecklistTypeOption;
 use collab_database::fields::date_type_option::{DateTypeOption, TimeTypeOption};
+use collab_database::fields::email_type_option::EmailTypeOption;
 use collab_database::fields::media_type_option::MediaTypeOption;
 use collab_database::fields::number_type_option::NumberTypeOption;
+use collab_database::fields::phone_type_option::PhoneTypeOption;
 use collab_database::fields::relation_type_option::RelationTypeOption;
 use collab_database::fields::select_type_option::{MultiSelectTypeOption, SingleSelectTypeOption};
+use collab_database::fields::status_type_option::StatusTypeOption;
 use collab_database::fields::summary_type_option::SummarizationTypeOption;
 use collab_database::fields::text_type_option::RichTextTypeOption;
 use collab_database::fields::timestamp_type_option::TimestampTypeOption;
@@ -511,6 +514,36 @@ impl<'a> TypeOptionCellExt<'a> {
             self.cell_data_cache.clone(),
           )
         }),
+      FieldType::Status => self
+        .field
+        .get_type_option::<StatusTypeOption>(field_type)
+        .map(|type_option| {
+          TypeOptionCellDataHandlerImpl::new_with_boxed(
+            type_option,
+            field_type,
+            self.cell_data_cache.clone(),
+          )
+        }),
+      FieldType::Email => self
+        .field
+        .get_type_option::<EmailTypeOption>(field_type)
+        .map(|type_option| {
+          TypeOptionCellDataHandlerImpl::new_with_boxed(
+            type_option,
+            field_type,
+            self.cell_data_cache.clone(),
+          )
+        }),
+      FieldType::Phone => self
+        .field
+        .get_type_option::<PhoneTypeOption>(field_type)
+        .map(|type_option| {
+          TypeOptionCellDataHandlerImpl::new_with_boxed(
+            type_option,
+            field_type,
+            self.cell_data_cache.clone(),
+          )
+        }),
     }
   }
 
@@ -530,16 +563,26 @@ pub fn is_type_option_cell_transformable(
     // Checkbox
     (FieldType::Checkbox, FieldType::SingleSelect)
       | (FieldType::Checkbox, FieldType::MultiSelect)
-    // SingleSelect or MultiSelect
+      | (FieldType::Checkbox, FieldType::Status)
+    // SingleSelect, MultiSelect, Status
       | (FieldType::SingleSelect, FieldType::MultiSelect)
       | (FieldType::MultiSelect, FieldType::SingleSelect)
-    // Text
+      | (FieldType::SingleSelect, FieldType::Status)
+      | (FieldType::Status, FieldType::SingleSelect)
+      | (FieldType::MultiSelect, FieldType::Status)
+      | (FieldType::Status, FieldType::MultiSelect)
+    // Text / Contact
       | (FieldType::RichText, FieldType::SingleSelect)
       | (FieldType::RichText, FieldType::MultiSelect)
+      | (FieldType::RichText, FieldType::Status)
       | (FieldType::RichText, FieldType::URL)
+      | (FieldType::RichText, FieldType::Email)
+      | (FieldType::RichText, FieldType::Phone)
       | (FieldType::RichText, FieldType::Number)
       | (FieldType::RichText, FieldType::DateTime)
       | (_, FieldType::RichText)
+      | (_, FieldType::Email)
+      | (_, FieldType::Phone)
   )
 }
 

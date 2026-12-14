@@ -1,10 +1,10 @@
 use crate::{
-  entities::{FieldType, MediaCellChangeset, MediaCellDataPB, MediaFilterPB},
+  entities::{FieldType, MediaCellChangeset, MediaCellDataPB, MediaFilterConditionPB, MediaFilterPB},
   services::{
     cell::{CellDataChangeset, CellDataDecoder},
     field::{
       CellDataProtobufEncoder, TypeOption, TypeOptionCellData, TypeOptionCellDataCompare,
-      TypeOptionCellDataFilter, TypeOptionTransform, default_order,
+      TypeOptionCellDataFilter, TypeOptionTransform,
     },
     sort::SortCondition,
   },
@@ -55,6 +55,9 @@ impl CellDataDecoder for MediaTypeOption {
       | FieldType::LastEditedTime
       | FieldType::CreatedTime
       | FieldType::Relation
+      | FieldType::Status
+      | FieldType::Email
+      | FieldType::Phone
       | FieldType::Media => None,
     }
   }
@@ -100,10 +103,13 @@ impl CellDataChangeset for MediaTypeOption {
 impl TypeOptionCellDataFilter for MediaTypeOption {
   fn apply_filter(
     &self,
-    _filter: &<Self as TypeOption>::CellFilter,
-    _cell_data: &<Self as TypeOption>::CellData,
+    filter: &<Self as TypeOption>::CellFilter,
+    cell_data: &<Self as TypeOption>::CellData,
   ) -> bool {
-    true
+    match filter.condition {
+      MediaFilterConditionPB::MediaIsEmpty => cell_data.files.is_empty(),
+      MediaFilterConditionPB::MediaIsNotEmpty => !cell_data.files.is_empty(),
+    }
   }
 }
 
@@ -112,13 +118,30 @@ impl TypeOptionCellDataCompare for MediaTypeOption {
     &self,
     cell_data: &<Self as TypeOption>::CellData,
     other_cell_data: &<Self as TypeOption>::CellData,
-    _sort_condition: SortCondition,
+    sort_condition: SortCondition,
   ) -> Ordering {
     match (cell_data.files.is_empty(), other_cell_data.is_cell_empty()) {
       (true, true) => Ordering::Equal,
       (true, false) => Ordering::Greater,
       (false, true) => Ordering::Less,
-      (false, false) => default_order(),
+      (false, false) => {
+        let left_name = cell_data
+          .files
+          .first()
+          .map(|f| f.name.as_str())
+          .unwrap_or_default();
+        let right_name = other_cell_data
+          .files
+          .first()
+          .map(|f| f.name.as_str())
+          .unwrap_or_default();
+        let order = cell_data
+          .files
+          .len()
+          .cmp(&other_cell_data.files.len())
+          .then_with(|| left_name.cmp(right_name));
+        sort_condition.evaluate_order(order)
+      },
     }
   }
 }

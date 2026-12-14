@@ -78,6 +78,8 @@ class FieldOptionValues {
           SingleSelectTypeOptionPB.fromBuffer(buffer).options,
         FieldType.MultiSelect =>
           MultiSelectTypeOptionPB.fromBuffer(buffer).options,
+        FieldType.Status =>
+          StatusTypeOptionPB.fromBuffer(buffer).options,
         _ => [],
       },
     );
@@ -121,9 +123,15 @@ class FieldOptionValues {
     switch (type) {
       case FieldType.RichText:
       case FieldType.URL:
+      case FieldType.Email:
+      case FieldType.Phone:
       case FieldType.Checkbox:
       case FieldType.Time:
         return null;
+      case FieldType.Status:
+        return StatusTypeOptionPB(
+          options: selectOption,
+        ).writeToBuffer();
       case FieldType.Number:
         return NumberTypeOptionPB(
           format: numberFormat,
@@ -331,6 +339,7 @@ class _MobileFieldEditorState extends State<MobileFieldEditor> {
         ];
       case FieldType.SingleSelect:
       case FieldType.MultiSelect:
+      case FieldType.Status:
         return [
           _SelectOption(
             mode: widget.mode,
