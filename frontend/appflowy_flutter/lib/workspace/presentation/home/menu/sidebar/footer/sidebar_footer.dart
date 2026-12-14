@@ -3,6 +3,7 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/application/sidebar/sidebar_customization_service.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/footer/sidebar_toast.dart';
@@ -27,13 +28,20 @@ class SidebarFooter extends StatelessWidget {
               return const SidebarToast();
             },
           ),
-        Row(
-          // mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Expanded(child: SidebarTemplateButton()),
-            _buildVerticalDivider(context),
-            const Expanded(child: SidebarTrashButton()),
-          ],
+        ValueListenableBuilder<SidebarCustomizationConfig>(
+          valueListenable: SidebarCustomizationService.instance.notifier,
+          builder: (context, cfg, _) {
+            final showTrash = cfg.isVisible(SidebarSectionId.trash);
+            return Row(
+              children: [
+                const Expanded(child: SidebarTemplateButton()),
+                if (showTrash) ...[
+                  _buildVerticalDivider(context),
+                  const Expanded(child: SidebarTrashButton()),
+                ],
+              ],
+            );
+          },
         ),
       ],
     );

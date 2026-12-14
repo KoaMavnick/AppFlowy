@@ -4,9 +4,11 @@ import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
 import 'package:appflowy/workspace/application/menu/sidebar_sections_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/folder/folder_bloc.dart';
+import 'package:appflowy/workspace/application/sidebar/sidebar_customization_service.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/favorites/favorite_folder.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/folder/_section_folder.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/notely_sidebar_sections.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -29,53 +31,76 @@ class SidebarFolder extends StatelessWidget {
     return ValueListenableBuilder(
       valueListenable: getIt<MenuSharedState>().notifier,
       builder: (context, value, child) {
-        return Column(
-          children: [
-            const VSpace(4.0),
-            // favorite
-            BlocBuilder<FavoriteBloc, FavoriteState>(
-              builder: (context, state) {
-                if (state.views.isEmpty) {
+        return ValueListenableBuilder<SidebarCustomizationConfig>(
+          valueListenable: SidebarCustomizationService.instance.notifier,
+          builder: (context, customCfg, _) {
+            Widget buildSection(SidebarSectionId id) {
+              if (!customCfg.isVisible(id)) return const SizedBox.shrink();
+              switch (id) {
+                case SidebarSectionId.favorites:
+                  return BlocBuilder<FavoriteBloc, FavoriteState>(
+                    builder: (context, state) {
+                      if (state.views.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return FavoriteFolder(
+                        views: state.views.map((e) => e.item).toList(),
+                      );
+                    },
+                  );
+                case SidebarSectionId.recent:
+                  return NotelyRecentSidebarSection(
+                    iconStyle: customCfg.iconStyle,
+                  );
+                case SidebarSectionId.projects:
+                  return NotelyProjectsSidebarSection(
+                    iconStyle: customCfg.iconStyle,
+                  );
+                case SidebarSectionId.wikis:
+                  return NotelyWikisSidebarSection(
+                    iconStyle: customCfg.iconStyle,
+                  );
+                case SidebarSectionId.pages:
+                  return BlocBuilder<SidebarSectionsBloc, SidebarSectionsState>(
+                    builder: (context, state) {
+                      final isCollaborativeWorkspace = context
+                          .read<UserWorkspaceBloc>()
+                          .state
+                          .isCollabWorkspaceOn;
+                      return Column(
+                        children: isCollaborativeWorkspace
+                            ? [
+                                const VSpace(sectionPadding),
+                                PublicSectionFolder(
+                                  views: state.section.publicViews,
+                                ),
+                                const VSpace(sectionPadding),
+                                PrivateSectionFolder(
+                                  views: state.section.privateViews,
+                                ),
+                              ]
+                            : [
+                                const VSpace(sectionPadding),
+                                PersonalSectionFolder(
+                                  views: state.section.publicViews,
+                                ),
+                              ],
+                      );
+                    },
+                  );
+                case SidebarSectionId.trash:
                   return const SizedBox.shrink();
-                }
-                return FavoriteFolder(
-                  views: state.views.map((e) => e.item).toList(),
-                );
-              },
-            ),
-            // public or private
-            BlocBuilder<SidebarSectionsBloc, SidebarSectionsState>(
-              builder: (context, state) {
-                // only show public and private section if the workspace is collaborative and not local
-                final isCollaborativeWorkspace =
-                    context.read<UserWorkspaceBloc>().state.isCollabWorkspaceOn;
+              }
+            }
 
-                // only show public and private section if the workspace is collaborative
-                return Column(
-                  children: isCollaborativeWorkspace
-                      ? [
-                          // public
-                          const VSpace(sectionPadding),
-                          PublicSectionFolder(views: state.section.publicViews),
-
-                          // private
-                          const VSpace(sectionPadding),
-                          PrivateSectionFolder(
-                            views: state.section.privateViews,
-                          ),
-                        ]
-                      : [
-                          // personal
-                          const VSpace(sectionPadding),
-                          PersonalSectionFolder(
-                            views: state.section.publicViews,
-                          ),
-                        ],
-                );
-              },
-            ),
-            const VSpace(200),
-          ],
+            return Column(
+              children: [
+                const VSpace(4.0),
+                for (final sectionId in customCfg.order) buildSection(sectionId),
+                const VSpace(200),
+              ],
+            );
+          },
         );
       },
     );

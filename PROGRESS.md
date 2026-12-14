@@ -59,9 +59,9 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **38.** Built-in templates expansion: add Finance Tracker (budget vs actual, monthly rollups, donut + line charts), CRM (contacts, companies, deals pipeline, follow-ups), Habit Tracker alongside Wiki, Personal Dashboard, Project Tracker, Writing Hub, Blank — All 8 bundles registered in `BuiltInTemplateBundles.all` with live embedded chart blocks & relations
 
 ## H. Customization
-- [ ] **39.** Customizable sidebar (reorder sections, pin/favorite, hide/show sections, collapse, resize width, icon style, toggle Favorites/Recent/Wikis/Projects/Trash)
-- [ ] **40.** Searchable system font enumerator + custom `.ttf`/`.otf`/`.woff2` font uploader (global or per-page, persisted locally)
-- [ ] **41.** Clean theme settings (Light/Dark/System, curated accent choices, editor width, font size)
+- [x] **39.** Customizable sidebar (reorder sections, pin/favorite, hide/show sections, collapse, resize width, icon style, toggle Favorites/Recent/Wikis/Projects/Trash) — `SidebarCustomizationService` + `NotelyRecent/Projects/WikisSidebarSection` wired into `SidebarFolder`, `SidebarSpace`, `SidebarFooter`, and Workspace Settings
+- [x] **40.** Searchable system font enumerator + custom `.ttf`/`.otf`/`.woff2` font uploader (global or per-page, persisted locally) — `CustomFontService` (`fc-list : family` + `FontLoader` runtime registration + startup load + per-page overrides) wired into Workspace Settings
+- [x] **41.** Clean theme settings (Light/Dark/System, curated accent choices, editor width, font size) — Curated 5 Notion accent swatches, font scale slider, Light/Dark/System & editor padding settings in `settings_workspace_view.dart`
 
 ## I. AI (BYOK)
 - [ ] **42.** AI Provider settings (OpenAI-compatible, Anthropic-compatible, custom base URL/model) with OS secure key storage (libsecret / Android Keystore)

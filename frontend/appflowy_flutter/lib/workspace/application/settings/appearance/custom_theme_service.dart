@@ -238,8 +238,36 @@ class CustomThemeService {
     ),
   ];
 
+  static const String _accentStorageKey = 'notely_curated_accent_v1';
+
+  static const List<(String, Color)> curatedAccents = [
+    ('Notely Blue', Color(0xFF1A6DC4)),
+    ('Graphite', Color(0xFF4B5563)),
+    ('Sage', Color(0xFF2F6F5E)),
+    ('Amber', Color(0xFFA16207)),
+    ('Plum', Color(0xFF6D4C7D)),
+  ];
+
   final Map<String, CustomThemeDefinition> _cache = {};
   bool _loaded = false;
+  Color? _curatedAccentOverride;
+
+  Future<Color?> loadCuratedAccent() async {
+    final prefs = await SharedPreferences.getInstance();
+    final val = prefs.getInt(_accentStorageKey);
+    _curatedAccentOverride = val != null ? Color(val) : null;
+    return _curatedAccentOverride;
+  }
+
+  Future<void> setCuratedAccent(Color? color) async {
+    _curatedAccentOverride = color;
+    final prefs = await SharedPreferences.getInstance();
+    if (color == null) {
+      await prefs.remove(_accentStorageKey);
+    } else {
+      await prefs.setInt(_accentStorageKey, ThemePaletteTokens.colorToInt(color));
+    }
+  }
 
   Future<List<CustomThemeDefinition>> loadCustomThemes() async {
     final prefs = await SharedPreferences.getInstance();

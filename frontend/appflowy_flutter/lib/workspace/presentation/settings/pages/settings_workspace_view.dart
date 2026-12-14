@@ -7,15 +7,19 @@ import 'package:appflowy/plugins/document/application/document_appearance_cubit.
 import 'package:appflowy/plugins/document/presentation/editor_style.dart';
 import 'package:appflowy/shared/af_role_pb_extension.dart';
 import 'package:appflowy/shared/google_fonts_extension.dart';
+import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/font_family_extension.dart';
 import 'package:appflowy/workspace/application/appearance_defaults.dart';
 import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
 import 'package:appflowy/workspace/application/settings/appearance/base_appearance.dart';
+import 'package:appflowy/workspace/application/settings/appearance/custom_font_service.dart';
 import 'package:appflowy/workspace/application/settings/appearance/custom_theme_service.dart';
 import 'package:appflowy/workspace/application/settings/date_time/date_format_ext.dart';
 import 'package:appflowy/workspace/application/settings/date_time/time_format_ext.dart';
 import 'package:appflowy/workspace/application/settings/startup_page_service.dart';
 import 'package:appflowy/workspace/application/settings/workspace/workspace_settings_bloc.dart';
+import 'package:appflowy/workspace/application/sidebar/sidebar_customization_service.dart';
+import 'package:flowy_infra/file_picker/file_picker_service.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart'
@@ -133,6 +137,8 @@ class SettingsWorkspaceView extends StatelessWidget {
                     LocaleKeys.settings_workspacePage_theme_description.tr(),
                 children: const [
                   _ThemeDropdown(),
+                  _CuratedAccentSetting(),
+                  _FontScaleSetting(),
                   _DocumentCursorColorSetting(),
                   _DocumentSelectionColorSetting(),
                   DocumentPaddingSetting(),
@@ -147,6 +153,8 @@ class SettingsWorkspaceView extends StatelessWidget {
                     currentFont:
                         context.read<AppearanceSettingsCubit>().state.font,
                   ),
+                  const VSpace(10),
+                  const _CustomFontAndPageFontSetting(),
                   SettingsDashedDivider(
                     color: Theme.of(context).colorScheme.outline,
                   ),
@@ -192,6 +200,14 @@ class SettingsWorkspaceView extends StatelessWidget {
                 description:
                     'Choose which page Notely opens automatically when launching.',
                 children: [_StartupPageSetting()],
+              ),
+              const SettingsCategorySpacer(),
+
+              const SettingsCategory(
+                title: 'Sidebar Customization',
+                description:
+                    'Toggle, reorder, and style sidebar sections (Favorites, Recent, Projects, Wikis, Trash).',
+                children: [_SidebarCustomizationSetting()],
               ),
               const SettingsCategorySpacer(),
 
@@ -931,7 +947,11 @@ class _FontSelectorDropdown extends StatefulWidget {
 }
 
 class _FontSelectorDropdownState extends State<_FontSelectorDropdown> {
-  late final _options = [defaultFontFamily, ...GoogleFonts.asMap().keys];
+  late List<String> _options = [
+    defaultFontFamily,
+    ...CustomFontService.fallbackSystemFamilies,
+    ...GoogleFonts.asMap().keys,
+  ];
   final _focusNode = FocusNode();
   final _controller = PopoverController();
   late final ScrollController _scrollController;
@@ -943,7 +963,10 @@ class _FontSelectorDropdownState extends State<_FontSelectorDropdown> {
     const itemExtent = 32;
     final index = _options.indexOf(widget.currentFont);
     final newPosition = (index * itemExtent).toDouble();
-    _scrollController = ScrollController(initialScrollOffset: newPosition);
+    _scrollController = ScrollController(
+      initialScrollOffset: newPosition < 0 ? 0 : newPosition,
+    );
+    _loadExtraFonts();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _textController.text = context
@@ -952,6 +975,20 @@ class _FontSelectorDropdownState extends State<_FontSelectorDropdown> {
           .font
           .fontFamilyDisplayName;
     });
+  }
+
+  Future<void> _loadExtraFonts() async {
+    final sys = await CustomFontService.instance.enumerateSystemFonts();
+    final custom = await CustomFontService.instance.loadCustomFonts();
+    final merged = <String>{
+      defaultFontFamily,
+      ...custom.map((c) => c.family),
+      ...sys,
+      ...GoogleFonts.asMap().keys,
+    }.toList();
+    if (mounted) {
+      setState(() => _options = merged);
+    }
   }
 
   @override
@@ -1587,6 +1624,361 @@ class _StartupPageSettingState extends State<_StartupPageSetting> {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _CuratedAccentSetting extends StatefulWidget {
+  const _CuratedAccentSetting();
+
+  @override
+  State<_CuratedAccentSetting> createState() => _CuratedAccentSettingState();
+}
+
+class _CuratedAccentSettingState extends State<_CuratedAccentSetting> {
+  Color? _selectedAccent;
+
+  @override
+  void initState() {
+    super.initState();
+    CustomThemeService.instance.loadCuratedAccent().then((c) {
+      if (mounted) setState(() => _selectedAccent = c);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingListTile(
+      label: 'Accent color',
+      trailing: [
+        Wrap(
+          spacing: 8,
+          children: CustomThemeService.curatedAccents.map((entry) {
+            final (name, color) = entry;
+            final isSelected = _selectedAccent != null &&
+                ThemePaletteTokens.colorToInt(_selectedAccent!) ==
+                    ThemePaletteTokens.colorToInt(color);
+            return Tooltip(
+              message: name,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () async {
+                  await CustomThemeService.instance.setCuratedAccent(color);
+                  if (mounted) setState(() => _selectedAccent = color);
+                },
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isSelected
+                          ? Theme.of(context).colorScheme.onSurface
+                          : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+}
+
+class _FontScaleSetting extends StatelessWidget {
+  const _FontScaleSetting();
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = context.watch<AppearanceSettingsCubit>().state.textScaleFactor;
+    return SettingListTile(
+      label: 'UI & Editor font scale (${(scale * 100).round()}%)',
+      trailing: [
+        SizedBox(
+          width: 170,
+          child: Slider(
+            value: scale.clamp(0.75, 1.0),
+            min: 0.75,
+            divisions: 5,
+            onChanged: (v) =>
+                context.read<AppearanceSettingsCubit>().setTextScaleFactor(v),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CustomFontAndPageFontSetting extends StatefulWidget {
+  const _CustomFontAndPageFontSetting();
+
+  @override
+  State<_CustomFontAndPageFontSetting> createState() =>
+      _CustomFontAndPageFontSettingState();
+}
+
+class _CustomFontAndPageFontSettingState
+    extends State<_CustomFontAndPageFontSetting> {
+  List<CustomFontEntry> _customFonts = const [];
+  List<ViewPB> _views = const [];
+  String? _selectedViewId;
+  String? _selectedPageFont;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final fonts = await CustomFontService.instance.loadCustomFonts(
+      loadEngine: false,
+    );
+    final views = await ViewBackendService.getAllViews()
+        .then((r) => r.fold((s) => s.items, (_) => <ViewPB>[]));
+    if (!mounted) return;
+    setState(() {
+      _customFonts = fonts;
+      _views = views;
+      _selectedViewId = views.isNotEmpty ? views.first.id : null;
+    });
+    if (_selectedViewId != null) {
+      final pf = await CustomFontService.instance.getPageFont(_selectedViewId!);
+      if (mounted) setState(() => _selectedPageFont = pf);
+    }
+  }
+
+  Future<void> _uploadFont() async {
+    final res = await getIt<FilePickerService>().pickFiles(
+      dialogTitle: 'Upload Font (.ttf, .otf, .woff2)',
+    );
+    final path = res?.files.firstOrNull?.path;
+    if (path == null || path.isEmpty) return;
+    final entry = await CustomFontService.instance.uploadCustomFontFile(path);
+    if (entry != null && mounted) {
+      context.read<AppearanceSettingsCubit>().setFontFamily(entry.family);
+      await _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _uploadFont,
+              icon: const Icon(Icons.upload_file_rounded, size: 15),
+              label: const Text(
+                'Upload Custom Font (.ttf / .otf / .woff2)',
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
+            for (final cf in _customFonts)
+              InputChip(
+                label: Text(cf.family, style: const TextStyle(fontSize: 11.5)),
+                onPressed: () =>
+                    context.read<AppearanceSettingsCubit>().setFontFamily(
+                          cf.family,
+                        ),
+                onDeleted: () async {
+                  await CustomFontService.instance.removeCustomFont(cf.family);
+                  await _load();
+                },
+              ),
+          ],
+        ),
+        if (_views.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  // ignore: deprecated_member_use
+                  value: _selectedViewId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Per-page font override (page)',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  items: _views
+                      .take(40)
+                      .map(
+                        (v) => DropdownMenuItem(
+                          value: v.id,
+                          child: Text(
+                            v.name.isEmpty ? 'Untitled' : v.name,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (id) async {
+                    if (id == null) return;
+                    final pf = await CustomFontService.instance.getPageFont(id);
+                    if (mounted) {
+                      setState(() {
+                        _selectedViewId = id;
+                        _selectedPageFont = pf;
+                      });
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 170,
+                child: DropdownButtonFormField<String>(
+                  // ignore: deprecated_member_use
+                  value: _selectedPageFont ?? '',
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Page font',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('Use workspace font'),
+                    ),
+                    ...{
+                      ..._customFonts.map((f) => f.family),
+                      ...CustomFontService.fallbackSystemFamilies,
+                    }.map(
+                      (f) => DropdownMenuItem(
+                        value: f,
+                        child: Text(f, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  ],
+                  onChanged: (font) async {
+                    if (_selectedViewId == null) return;
+                    await CustomFontService.instance.setPageFont(
+                      _selectedViewId!,
+                      (font == null || font.isEmpty) ? null : font,
+                    );
+                    if (mounted) {
+                      setState(
+                        () => _selectedPageFont =
+                            (font == null || font.isEmpty) ? null : font,
+                      );
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _SidebarCustomizationSetting extends StatefulWidget {
+  const _SidebarCustomizationSetting();
+
+  @override
+  State<_SidebarCustomizationSetting> createState() =>
+      _SidebarCustomizationSettingState();
+}
+
+class _SidebarCustomizationSettingState
+    extends State<_SidebarCustomizationSetting> {
+  @override
+  void initState() {
+    super.initState();
+    SidebarCustomizationService.instance.ensureLoaded();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<SidebarCustomizationConfig>(
+      valueListenable: SidebarCustomizationService.instance.notifier,
+      builder: (context, cfg, _) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<SidebarIconStyle>(
+              // ignore: deprecated_member_use
+              value: cfg.iconStyle,
+              decoration: const InputDecoration(
+                labelText: 'Sidebar icon style',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              items: SidebarIconStyle.values
+                  .map(
+                    (s) => DropdownMenuItem(value: s, child: Text(s.label)),
+                  )
+                  .toList(),
+              onChanged: (s) {
+                if (s != null) {
+                  SidebarCustomizationService.instance.setIconStyle(s);
+                }
+              },
+            ),
+            const SizedBox(height: 8),
+            for (var i = 0; i < cfg.order.length; i++)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(cfg.order[i].label),
+                leading: Checkbox(
+                  value: cfg.isVisible(cfg.order[i]),
+                  onChanged: (v) => SidebarCustomizationService.instance
+                      .toggleVisibility(cfg.order[i], v ?? true),
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      iconSize: 16,
+                      onPressed: i > 0
+                          ? () => SidebarCustomizationService.instance
+                              .moveOrder(i, i - 1)
+                          : null,
+                      icon: const Icon(Icons.arrow_upward_rounded),
+                    ),
+                    IconButton(
+                      iconSize: 16,
+                      onPressed: i < cfg.order.length - 1
+                          ? () => SidebarCustomizationService.instance
+                              .moveOrder(i, i + 1)
+                          : null,
+                      icon: const Icon(Icons.arrow_downward_rounded),
+                    ),
+                  ],
+                ),
+              ),
+            CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Show Trash in sidebar footer'),
+              value: cfg.isVisible(SidebarSectionId.trash),
+              onChanged: (v) => SidebarCustomizationService.instance
+                  .toggleVisibility(SidebarSectionId.trash, v ?? true),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: SidebarCustomizationService.instance.resetDefaults,
+                child: const Text('Reset sidebar defaults'),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

@@ -3,11 +3,13 @@ import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
+import 'package:appflowy/workspace/application/sidebar/sidebar_customization_service.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/favorites/favorite_folder.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/notely_sidebar_sections.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/create_space_popup.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/shared_widget.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/sidebar_space_header.dart';
@@ -48,41 +50,62 @@ class SidebarSpace extends StatelessWidget {
       valueListenable: getIt<MenuSharedState>().notifier,
       builder: (_, __, ___) => Provider.value(
         value: userProfile,
-        child: Column(
-          children: [
-            const VSpace(4.0),
-            // favorite
-            BlocBuilder<FavoriteBloc, FavoriteState>(
-              builder: (context, state) {
-                if (state.views.isEmpty) {
+        child: ValueListenableBuilder<SidebarCustomizationConfig>(
+          valueListenable: SidebarCustomizationService.instance.notifier,
+          builder: (context, customCfg, _) {
+            Widget buildSection(SidebarSectionId id) {
+              if (!customCfg.isVisible(id)) return const SizedBox.shrink();
+              switch (id) {
+                case SidebarSectionId.favorites:
+                  return BlocBuilder<FavoriteBloc, FavoriteState>(
+                    builder: (context, state) {
+                      if (state.views.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 16.0),
+                        child: FavoriteFolder(
+                          views: state.views.map((e) => e.item).toList(),
+                        ),
+                      );
+                    },
+                  );
+                case SidebarSectionId.recent:
+                  return NotelyRecentSidebarSection(
+                    iconStyle: customCfg.iconStyle,
+                  );
+                case SidebarSectionId.projects:
+                  return NotelyProjectsSidebarSection(
+                    iconStyle: customCfg.iconStyle,
+                  );
+                case SidebarSectionId.wikis:
+                  return NotelyWikisSidebarSection(
+                    iconStyle: customCfg.iconStyle,
+                  );
+                case SidebarSectionId.pages:
+                  return Column(
+                    children: [
+                      if (FeatureFlag.sharedSection.isOn)
+                        SharedSection(
+                          key: ValueKey(currentWorkspaceId),
+                          workspaceId: currentWorkspaceId,
+                        ),
+                      if (shouldShowSpaces) const _Space(),
+                    ],
+                  );
+                case SidebarSectionId.trash:
                   return const SizedBox.shrink();
-                }
+              }
+            }
 
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 16.0),
-                  child: FavoriteFolder(
-                    views: state.views.map((e) => e.item).toList(),
-                  ),
-                );
-              },
-            ),
-
-            // shared
-            if (FeatureFlag.sharedSection.isOn) ...[
-              SharedSection(
-                key: ValueKey(currentWorkspaceId),
-                workspaceId: currentWorkspaceId,
-              ),
-            ],
-
-            // spaces
-            if (shouldShowSpaces) ...[
-              // spaces
-              const _Space(),
-            ],
-
-            const VSpace(200),
-          ],
+            return Column(
+              children: [
+                const VSpace(4.0),
+                for (final sectionId in customCfg.order) buildSection(sectionId),
+                const VSpace(200),
+              ],
+            );
+          },
         ),
       ),
     );
