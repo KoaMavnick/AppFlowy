@@ -5,6 +5,7 @@ use crate::fields::checkbox_type_option::CheckboxTypeOption;
 use crate::fields::checklist_type_option::ChecklistTypeOption;
 use crate::fields::date_type_option::{DateTypeOption, TimeTypeOption};
 use crate::fields::email_type_option::EmailTypeOption;
+use crate::fields::formula_type_option::FormulaTypeOption;
 use crate::fields::media_type_option::MediaTypeOption;
 use crate::fields::number_type_option::NumberTypeOption;
 use crate::fields::phone_type_option::PhoneTypeOption;
@@ -293,6 +294,7 @@ pub enum FieldType {
   Email = 16,
   Phone = 17,
   Rollup = 18,
+  Formula = 19,
 }
 
 impl FieldType {
@@ -369,6 +371,7 @@ impl FieldType {
       FieldType::Email => "Email",
       FieldType::Phone => "Phone",
       FieldType::Rollup => "Rollup",
+      FieldType::Formula => "Formula",
     };
     s.to_string()
   }
@@ -449,6 +452,10 @@ impl FieldType {
     matches!(self, FieldType::Rollup)
   }
 
+  pub fn is_formula(&self) -> bool {
+    matches!(self, FieldType::Formula)
+  }
+
   pub fn can_be_group(&self) -> bool {
     self.is_select_option() || self.is_status() || self.is_checkbox() || self.is_url()
   }
@@ -480,6 +487,7 @@ impl From<i64> for FieldType {
       16 => FieldType::Email,
       17 => FieldType::Phone,
       18 => FieldType::Rollup,
+      19 => FieldType::Formula,
       _ => {
         error!("Unknown field type: {}, fallback to text", index);
         FieldType::RichText
@@ -512,6 +520,7 @@ pub fn default_type_option_data_from_type(field_type: FieldType) -> TypeOptionDa
     FieldType::Email => EmailTypeOption.into(),
     FieldType::Phone => PhoneTypeOption.into(),
     FieldType::Rollup => RollupTypeOption::default().into(),
+    FieldType::Formula => FormulaTypeOption::default().into(),
   }
 }
 

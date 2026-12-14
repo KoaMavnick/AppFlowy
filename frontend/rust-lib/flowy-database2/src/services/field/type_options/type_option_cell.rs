@@ -11,6 +11,7 @@ use collab_database::fields::checkbox_type_option::CheckboxTypeOption;
 use collab_database::fields::checklist_type_option::ChecklistTypeOption;
 use collab_database::fields::date_type_option::{DateTypeOption, TimeTypeOption};
 use collab_database::fields::email_type_option::EmailTypeOption;
+use collab_database::fields::formula_type_option::FormulaTypeOption;
 use collab_database::fields::media_type_option::MediaTypeOption;
 use collab_database::fields::number_type_option::NumberTypeOption;
 use collab_database::fields::phone_type_option::PhoneTypeOption;
@@ -548,6 +549,16 @@ impl<'a> TypeOptionCellExt<'a> {
       FieldType::Rollup => self
         .field
         .get_type_option::<RollupTypeOption>(field_type)
+        .map(|type_option| {
+          TypeOptionCellDataHandlerImpl::new_with_boxed(
+            type_option,
+            field_type,
+            self.cell_data_cache.clone(),
+          )
+        }),
+      FieldType::Formula => self
+        .field
+        .get_type_option::<FormulaTypeOption>(field_type)
         .map(|type_option| {
           TypeOptionCellDataHandlerImpl::new_with_boxed(
             type_option,

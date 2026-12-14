@@ -39,6 +39,7 @@ pub(crate) async fn get_database_data_handler(
     .await?;
   let database_editor = manager.get_or_init_database_editor(&database_id).await?;
   let _ = manager.refresh_rollups_for_database(&database_editor).await;
+  let _ = manager.refresh_formulas_for_database(&database_editor).await;
   let start = std::time::Instant::now();
   let data = database_editor
     .open_database_view(view_id.as_ref(), None)
@@ -298,9 +299,14 @@ pub(crate) async fn update_field_type_option_handler(
           .sync_two_way_relation_setup(&database_editor, &params.view_id, &params.field_id)
           .await;
         let _ = manager.refresh_rollups_for_database(&database_editor).await;
+        let _ = manager.refresh_formulas_for_database(&database_editor).await;
       },
       FieldType::Rollup => {
         let _ = manager.refresh_rollups_for_database(&database_editor).await;
+        let _ = manager.refresh_formulas_for_database(&database_editor).await;
+      },
+      FieldType::Formula => {
+        let _ = manager.refresh_formulas_for_database(&database_editor).await;
       },
       _ => {},
     }
@@ -600,6 +606,7 @@ pub(crate) async fn update_cell_handler(
       BoxAny::new(params.cell_changeset),
     )
     .await?;
+  let _ = manager.refresh_formulas_for_database(&database_editor).await;
   let db_id = database_editor.database_id().await;
   let _ = manager.refresh_dependent_rollups(&db_id).await;
   Ok(())
@@ -691,6 +698,7 @@ pub(crate) async fn update_select_option_cell_handler(
       BoxAny::new(changeset),
     )
     .await?;
+  let _ = manager.refresh_formulas_for_database(&database_editor).await;
   let db_id = database_editor.database_id().await;
   let _ = manager.refresh_dependent_rollups(&db_id).await;
   Ok(())
@@ -1242,6 +1250,7 @@ pub(crate) async fn update_relation_cell_handler(
     .sync_two_way_relation_cell(&database_editor, &cell_id.row_id, &cell_id.field_id, &params)
     .await;
   let _ = manager.refresh_rollups_for_database(&database_editor).await;
+  let _ = manager.refresh_formulas_for_database(&database_editor).await;
   let db_id = database_editor.database_id().await;
   let _ = manager.refresh_dependent_rollups(&db_id).await;
   Ok(())
@@ -1280,6 +1289,19 @@ pub(crate) async fn get_related_database_rows_handler(
   let database_editor = manager.get_or_init_database_editor(&database_id).await?;
   let rows = database_editor.get_related_rows(None).await?;
   data_result_ok(RepeatedRelatedRowDataPB { rows })
+}
+
+#[tracing::instrument(level = "debug", skip_all, err)]
+pub(crate) async fn evaluate_formula_handler(
+  data: AFPluginData<EvaluateFormulaPayloadPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<FormulaPreviewPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let params = data.into_inner();
+  let preview = manager
+    .evaluate_formula_preview(&params.view_id, &params.expression, &params.row_id)
+    .await?;
+  data_result_ok(preview)
 }
 
 pub(crate) async fn summarize_row_handler(

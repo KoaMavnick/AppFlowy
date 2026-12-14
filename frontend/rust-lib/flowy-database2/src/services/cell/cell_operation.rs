@@ -246,7 +246,10 @@ impl<'a> CellBuilder<'a> {
               );
             }
           },
-          FieldType::LastEditedTime | FieldType::CreatedTime | FieldType::Rollup => {
+          FieldType::LastEditedTime
+          | FieldType::CreatedTime
+          | FieldType::Rollup
+          | FieldType::Formula => {
             tracing::warn!(
               "Shouldn't insert cell data directly to computed field {:?}",
               field_type

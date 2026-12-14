@@ -59,6 +59,7 @@ impl CellDataDecoder for MediaTypeOption {
       | FieldType::Email
       | FieldType::Phone
       | FieldType::Rollup
+      | FieldType::Formula
       | FieldType::Media => None,
     }
   }

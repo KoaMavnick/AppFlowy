@@ -130,6 +130,8 @@ class FieldOptionValues {
         return null;
       case FieldType.Rollup:
         return RollupTypeOptionPB().writeToBuffer();
+      case FieldType.Formula:
+        return FormulaTypeOptionPB().writeToBuffer();
       case FieldType.Status:
         return StatusTypeOptionPB(
           options: selectOption,

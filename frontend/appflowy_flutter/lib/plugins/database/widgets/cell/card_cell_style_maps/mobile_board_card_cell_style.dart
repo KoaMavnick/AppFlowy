@@ -9,6 +9,7 @@ import '../card_cell_builder.dart';
 import '../card_cell_skeleton/checkbox_card_cell.dart';
 import '../card_cell_skeleton/checklist_card_cell.dart';
 import '../card_cell_skeleton/date_card_cell.dart';
+import '../card_cell_skeleton/formula_card_cell.dart';
 import '../card_cell_skeleton/number_card_cell.dart';
 import '../card_cell_skeleton/relation_card_cell.dart';
 import '../card_cell_skeleton/rollup_card_cell.dart';
@@ -101,6 +102,10 @@ CardCellStyleMap mobileBoardCardCellStyleMap(BuildContext context) {
       wrap: true,
     ),
     FieldType.Rollup: RollupCardCellStyle(
+      padding: padding,
+      textStyle: textStyle,
+    ),
+    FieldType.Formula: FormulaCardCellStyle(
       padding: padding,
       textStyle: textStyle,
     ),

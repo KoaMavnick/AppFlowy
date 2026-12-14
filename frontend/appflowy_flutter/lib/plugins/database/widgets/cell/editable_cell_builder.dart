@@ -15,6 +15,7 @@ import 'editable_cell_skeleton/checkbox.dart';
 import 'editable_cell_skeleton/checklist.dart';
 import 'editable_cell_skeleton/contact.dart';
 import 'editable_cell_skeleton/date.dart';
+import 'editable_cell_skeleton/formula.dart';
 import 'editable_cell_skeleton/number.dart';
 import 'editable_cell_skeleton/relation.dart';
 import 'editable_cell_skeleton/rollup.dart';
@@ -135,6 +136,12 @@ class EditableCellBuilder {
           key: key,
         ),
       FieldType.Rollup => EditableRollupCell(
+          databaseController: databaseController,
+          cellContext: cellContext,
+          style: style,
+          key: key,
+        ),
+      FieldType.Formula => EditableFormulaCell(
           databaseController: databaseController,
           cellContext: cellContext,
           style: style,
@@ -265,6 +272,11 @@ class EditableCellBuilder {
           key: key,
         ),
       FieldType.Rollup => EditableRollupCell(
+          databaseController: databaseController,
+          cellContext: cellContext,
+          key: key,
+        ),
+      FieldType.Formula => EditableFormulaCell(
           databaseController: databaseController,
           cellContext: cellContext,
           key: key,
@@ -478,6 +490,7 @@ class EditableCellSkinMap {
       FieldType.Time => timeSkin != null,
       FieldType.Media => mediaSkin != null,
       FieldType.Rollup => true,
+      FieldType.Formula => true,
       _ => throw UnimplementedError(),
     };
   }

@@ -231,3 +231,22 @@ class RollupCellDataParser implements CellDataParser<RollupCellDataPB> {
     }
   }
 }
+
+class FormulaCellDataParser implements CellDataParser<FormulaCellDataPB> {
+  @override
+  FormulaCellDataPB? parserData(List<int> data) {
+    if (data.isEmpty) {
+      return null;
+    }
+    try {
+      return FormulaCellDataPB.fromBuffer(data);
+    } catch (e) {
+      try {
+        return FormulaCellDataPB(display: utf8.decode(data));
+      } catch (_) {
+        Log.error("Failed to parse formula cell data: $e");
+        return null;
+      }
+    }
+  }
+}

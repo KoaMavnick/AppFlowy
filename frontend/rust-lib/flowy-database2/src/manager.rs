@@ -8,6 +8,7 @@ use collab::preclude::Collab;
 use collab_database::database::{Database, DatabaseData};
 use collab_database::entity::{CreateDatabaseParams, CreateViewParams, EncodedDatabase};
 use collab_database::error::DatabaseError;
+use collab_database::fields::formula_type_option::{FormulaCellData, FormulaTypeOption};
 use collab_database::fields::relation_type_option::RelationTypeOption;
 use collab_database::fields::rollup_type_option::RollupTypeOption;
 use collab_database::fields::translate_type_option::TranslateTypeOption;
@@ -39,12 +40,15 @@ use flowy_error::{FlowyError, FlowyResult, internal_error};
 use lib_infra::box_any::BoxAny;
 use lib_infra::priority_task::TaskDispatcher;
 
-use crate::entities::{CreateFieldParams, DatabaseLayoutPB, DatabaseSnapshotPB, FieldType, RowMetaPB};
+use crate::entities::{
+  CreateFieldParams, DatabaseLayoutPB, DatabaseSnapshotPB, FieldType, FormulaPreviewPB, RowMetaPB,
+};
 use crate::services::cell::stringify_cell;
 use crate::services::database::DatabaseEditor;
 use crate::services::database_view::DatabaseLayoutDepsResolver;
 use crate::services::field::{
-  RelationCellChangeset, evaluate_rollup, rollup_target_value_from_cell, type_option_to_pb,
+  RelationCellChangeset, RowFormulaContext, eval_ast, evaluate_formula_to_cell_data,
+  evaluate_rollup, parse_formula, rollup_target_value_from_cell, type_option_to_pb,
 };
 use crate::services::field_settings::default_field_settings_by_layout_map;
 use crate::services::share::csv::{CSVFormat, CSVImporter, ImportResult};
@@ -1006,10 +1010,126 @@ impl DatabaseManager {
       }
       if references_source {
         let _ = self.refresh_rollups_for_database(&editor).await;
+        let _ = self.refresh_formulas_for_database(&editor).await;
       }
     }
 
     Ok(())
+  }
+
+  /// Evaluates and persists all `FieldType::Formula` cells in a database.
+  pub async fn refresh_formulas_for_database(
+    &self,
+    editor: &Arc<DatabaseEditor>,
+  ) -> FlowyResult<()> {
+    let Some(view_id) = editor.default_view_id().await else {
+      return Ok(());
+    };
+    let fields = editor.get_all_fields().await;
+    let formula_fields: Vec<_> = fields
+      .iter()
+      .filter(|f| FieldType::from(f.field_type) == FieldType::Formula)
+      .cloned()
+      .collect();
+    if formula_fields.is_empty() {
+      return Ok(());
+    }
+
+    let row_ids = editor.get_row_ids().await;
+    for row_id in &row_ids {
+      let Some(row) = editor.get_row(&view_id, row_id).await else {
+        continue;
+      };
+      let cells_map = &row.cells;
+      for formula_field in &formula_fields {
+        let expr = formula_field
+          .get_type_option::<FormulaTypeOption>(FieldType::Formula)
+          .map(|opt| opt.expression)
+          .unwrap_or_default();
+        let computed: FormulaCellData = if expr.trim().is_empty() {
+          FormulaCellData::default()
+        } else {
+          let mut ctx =
+            RowFormulaContext::new(&fields, cells_map, row.created_at, row.modified_at);
+          evaluate_formula_to_cell_data(&expr, &mut ctx)
+        };
+        let _ = editor
+          .set_computed_cell(&view_id, row_id, &formula_field.id, computed.to_cell())
+          .await;
+      }
+    }
+
+    Ok(())
+  }
+
+  /// Validates a formula expression and computes a live preview against the given (or first) row.
+  pub async fn evaluate_formula_preview(
+    &self,
+    view_id: &str,
+    expression: &str,
+    row_id: &str,
+  ) -> FlowyResult<FormulaPreviewPB> {
+    let trimmed = expression.trim();
+    if trimmed.is_empty() {
+      return Ok(FormulaPreviewPB {
+        valid: true,
+        result: String::new(),
+        error: String::new(),
+      });
+    }
+
+    let ast = match parse_formula(trimmed) {
+      Ok(ast) => ast,
+      Err(err) => {
+        return Ok(FormulaPreviewPB {
+          valid: false,
+          result: String::new(),
+          error: err,
+        });
+      },
+    };
+
+    let editor = self.get_database_editor_with_view_id(view_id).await?;
+    let fields = editor.get_all_fields().await;
+    let target_row_id = if !row_id.is_empty() {
+      Some(RowId::from(row_id.to_string()))
+    } else {
+      editor.get_row_ids().await.into_iter().next()
+    };
+
+    if let Some(target_row_id) = target_row_id {
+      if let Some(row) = editor.get_row(view_id, &target_row_id).await {
+        let mut ctx =
+          RowFormulaContext::new(&fields, &row.cells, row.created_at, row.modified_at);
+        return match eval_ast(&ast, &mut ctx) {
+          Ok(val) => Ok(FormulaPreviewPB {
+            valid: true,
+            result: val.to_cell_data().display,
+            error: String::new(),
+          }),
+          Err(err) => Ok(FormulaPreviewPB {
+            valid: false,
+            result: String::new(),
+            error: err,
+          }),
+        };
+      }
+    }
+
+    let empty_cells = HashMap::new();
+    let mut ctx = RowFormulaContext::new(&fields, &empty_cells, 0, 0);
+    match eval_ast(&ast, &mut ctx) {
+      Ok(val) => Ok(FormulaPreviewPB {
+        valid: true,
+        result: val.to_cell_data().display,
+        error: String::new(),
+      }),
+      Err(err) => Ok(FormulaPreviewPB {
+        valid: false,
+        result: String::new(),
+        error: err,
+      }),
+    }
   }
 }
 

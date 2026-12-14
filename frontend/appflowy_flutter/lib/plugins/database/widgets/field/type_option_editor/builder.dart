@@ -11,6 +11,7 @@ import 'checkbox.dart';
 import 'checklist.dart';
 import 'contact.dart';
 import 'date.dart';
+import 'formula.dart';
 import 'multi_select.dart';
 import 'number.dart';
 import 'relation.dart';
@@ -43,6 +44,7 @@ abstract class TypeOptionEditorFactory {
       FieldType.Checklist => const ChecklistTypeOptionEditorFactory(),
       FieldType.Relation => const RelationTypeOptionEditorFactory(),
       FieldType.Rollup => const RollupTypeOptionEditorFactory(),
+      FieldType.Formula => const FormulaTypeOptionEditorFactory(),
       FieldType.Summary => const SummaryTypeOptionEditorFactory(),
       FieldType.Time => const TimeTypeOptionEditorFactory(),
       FieldType.Translate => const TranslateTypeOptionEditorFactory(),

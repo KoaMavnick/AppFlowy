@@ -275,7 +275,8 @@ impl FilterInner {
       | FieldType::URL
       | FieldType::Email
       | FieldType::Phone
-      | FieldType::Rollup => {
+      | FieldType::Rollup
+      | FieldType::Formula => {
         BoxAny::new(TextFilterPB::parse(condition as u8, content))
       },
       FieldType::Number => BoxAny::new(NumberFilterPB::parse(condition as u8, content)),
@@ -358,7 +359,8 @@ impl<'a> From<&'a Filter> for FilterMap {
             | FieldType::URL
             | FieldType::Email
             | FieldType::Phone
-            | FieldType::Rollup => {
+            | FieldType::Rollup
+            | FieldType::Formula => {
               let filter = condition_and_content.cloned::<TextFilterPB>()?;
               (filter.condition as u8, filter.content)
             },

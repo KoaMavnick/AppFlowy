@@ -28,7 +28,8 @@ class FilterMenuItem extends StatelessWidget {
       FieldType.RichText ||
       FieldType.Email ||
       FieldType.Phone ||
-      FieldType.Rollup =>
+      FieldType.Rollup ||
+      FieldType.Formula =>
         TextFilterChoicechip(filterId: filterId),
       FieldType.Number => NumberFilterChoiceChip(filterId: filterId),
       FieldType.URL => URLFilterChoicechip(filterId: filterId),

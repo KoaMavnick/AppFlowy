@@ -95,6 +95,8 @@ pub fn init(database_manager: Weak<DatabaseManager>) -> AFPlugin {
          // AI
          .event(DatabaseEvent::SummarizeRow, summarize_row_handler)
          .event(DatabaseEvent::TranslateRow, translate_row_handler)
+         // Formula
+         .event(DatabaseEvent::EvaluateFormula, evaluate_formula_handler)
          // Media
          .event(DatabaseEvent::UpdateMediaCell, update_media_cell_handler)
          .event(DatabaseEvent::RenameMediaFile, rename_media_cell_file_handler)
@@ -397,6 +399,9 @@ pub enum DatabaseEvent {
 
   #[event(input = "DatabaseViewIdPB", output = "DatabaseExportDataPB")]
   ExportRawDatabaseData = 178,
+
+  #[event(input = "EvaluateFormulaPayloadPB", output = "FormulaPreviewPB")]
+  EvaluateFormula = 179,
 
   #[event(input = "MediaCellChangesetPB")]
   UpdateMediaCell = 200,

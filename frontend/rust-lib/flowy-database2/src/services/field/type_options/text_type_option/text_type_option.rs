@@ -54,6 +54,7 @@ pub(crate) fn decode_string_cell_with_transform(
     | FieldType::Translate
     | FieldType::Media
     | FieldType::Rollup
+    | FieldType::Formula
     | FieldType::Time => Some(StringCellData::from(stringify_cell(cell, field))),
     FieldType::Checklist
     | FieldType::LastEditedTime

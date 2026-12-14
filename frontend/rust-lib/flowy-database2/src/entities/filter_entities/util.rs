@@ -81,7 +81,8 @@ impl From<&Filter> for FilterPB {
           | FieldType::URL
           | FieldType::Email
           | FieldType::Phone
-          | FieldType::Rollup => {
+          | FieldType::Rollup
+          | FieldType::Formula => {
             condition_and_content
               .cloned::<TextFilterPB>()
               .unwrap()
@@ -158,7 +159,8 @@ impl TryFrom<FilterDataPB> for FilterInner {
       | FieldType::URL
       | FieldType::Email
       | FieldType::Phone
-      | FieldType::Rollup => {
+      | FieldType::Rollup
+      | FieldType::Formula => {
         BoxAny::new(TextFilterPB::try_from(bytes).map_err(|_| ErrorCode::ProtobufSerde)?)
       },
       FieldType::Checkbox => {

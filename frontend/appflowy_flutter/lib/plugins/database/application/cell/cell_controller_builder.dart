@@ -20,6 +20,7 @@ typedef TimeCellController = CellController<TimeCellDataPB, String>;
 typedef TranslateCellController = CellController<String, String>;
 typedef MediaCellController = CellController<MediaCellDataPB, String>;
 typedef RollupCellController = CellController<RollupCellDataPB, String>;
+typedef FormulaCellController = CellController<FormulaCellDataPB, String>;
 
 CellController makeCellController(
   DatabaseController databaseController,
@@ -195,6 +196,18 @@ CellController makeCellController(
         rowCache: rowCache,
         cellDataLoader: CellDataLoader(
           parser: RollupCellDataParser(),
+          reloadOnFieldChange: true,
+        ),
+        cellDataPersistence: TextCellDataPersistence(),
+      );
+    case FieldType.Formula:
+      return FormulaCellController(
+        viewId: viewId,
+        fieldController: fieldController,
+        cellContext: cellContext,
+        rowCache: rowCache,
+        cellDataLoader: CellDataLoader(
+          parser: FormulaCellDataParser(),
           reloadOnFieldChange: true,
         ),
         cellDataPersistence: TextCellDataPersistence(),

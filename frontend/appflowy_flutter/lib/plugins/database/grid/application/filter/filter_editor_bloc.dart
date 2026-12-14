@@ -153,6 +153,7 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
       case FieldType.Email:
       case FieldType.Phone:
       case FieldType.Rollup:
+      case FieldType.Formula:
         return _filterBackendSvc.insertTextFilter(
           filterId: filterId,
           fieldId: fieldId,

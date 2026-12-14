@@ -78,3 +78,11 @@ class RollupTypeOptionDataParser extends TypeOptionParser<RollupTypeOptionPB> {
     return RollupTypeOptionPB.fromBuffer(buffer);
   }
 }
+
+class FormulaTypeOptionDataParser
+    extends TypeOptionParser<FormulaTypeOptionPB> {
+  @override
+  FormulaTypeOptionPB fromBuffer(List<int> buffer) {
+    return FormulaTypeOptionPB.fromBuffer(buffer);
+  }
+}

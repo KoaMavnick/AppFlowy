@@ -30,6 +30,7 @@ extension FieldTypeExtension on FieldType {
         FieldType.Email => 'Email',
         FieldType.Phone => 'Phone',
         FieldType.Rollup => 'Rollup',
+        FieldType.Formula => 'Formula',
         _ => throw UnimplementedError(),
       };
 
@@ -53,6 +54,7 @@ extension FieldTypeExtension on FieldType {
         FieldType.Email => FlowySvgs.tag_s,
         FieldType.Phone => FlowySvgs.text_s,
         FieldType.Rollup => FlowySvgs.relation_s,
+        FieldType.Formula => FlowySvgs.number_s,
         _ => throw UnimplementedError(),
       };
 
@@ -82,6 +84,7 @@ extension FieldTypeExtension on FieldType {
         FieldType.Email => const Color(0xFFFFB9EF),
         FieldType.Phone => const Color(0xFFBECCFF),
         FieldType.Rollup => const Color(0xFFCABDFF),
+        FieldType.Formula => const Color(0xFFCABDFF),
         _ => throw UnimplementedError(),
       };
 
@@ -106,6 +109,7 @@ extension FieldTypeExtension on FieldType {
         FieldType.Email => const Color(0xFFA75C96),
         FieldType.Phone => const Color(0xFF6859A7),
         FieldType.Rollup => const Color(0xFF6859A7),
+        FieldType.Formula => const Color(0xFF6859A7),
         _ => throw UnimplementedError(),
       };
 
@@ -137,7 +141,8 @@ extension FieldTypeExtension on FieldType {
         FieldType.Time ||
         FieldType.Media ||
         FieldType.Relation ||
-        FieldType.Rollup =>
+        FieldType.Rollup ||
+        FieldType.Formula =>
           true,
         _ => false
       };
@@ -159,7 +164,8 @@ extension FieldTypeExtension on FieldType {
         FieldType.Time ||
         FieldType.Media ||
         FieldType.Relation ||
-        FieldType.Rollup =>
+        FieldType.Rollup ||
+        FieldType.Formula =>
           true,
         _ => false
       };

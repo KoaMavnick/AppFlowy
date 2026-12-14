@@ -2,6 +2,7 @@ pub mod checkbox_type_option;
 pub mod checklist_type_option;
 pub mod date_type_option;
 pub mod email_type_option;
+pub mod formula_type_option;
 pub mod media_type_option;
 pub mod number_type_option;
 pub mod phone_type_option;
@@ -22,6 +23,7 @@ use crate::entity::FieldType;
 use crate::fields::checklist_type_option::ChecklistTypeOption;
 use crate::fields::date_type_option::{DateTypeOption, TimeTypeOption};
 use crate::fields::email_type_option::EmailTypeOption;
+use crate::fields::formula_type_option::FormulaTypeOption;
 use crate::fields::media_type_option::MediaTypeOption;
 use crate::fields::number_type_option::NumberTypeOption;
 use crate::fields::phone_type_option::PhoneTypeOption;
@@ -190,6 +192,7 @@ pub fn type_option_cell_writer(
     FieldType::Email => Box::new(EmailTypeOption::from(type_option_data)),
     FieldType::Phone => Box::new(PhoneTypeOption::from(type_option_data)),
     FieldType::Rollup => Box::new(RollupTypeOption::from(type_option_data)),
+    FieldType::Formula => Box::new(FormulaTypeOption::from(type_option_data)),
   }
 }
 
@@ -217,5 +220,6 @@ pub fn type_option_cell_reader(
     FieldType::Email => Box::new(EmailTypeOption::from(type_option_data)),
     FieldType::Phone => Box::new(PhoneTypeOption::from(type_option_data)),
     FieldType::Rollup => Box::new(RollupTypeOption::from(type_option_data)),
+    FieldType::Formula => Box::new(FormulaTypeOption::from(type_option_data)),
   }
 }
