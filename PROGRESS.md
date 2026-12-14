@@ -1,0 +1,83 @@
+# Notely Development Progress Checklist
+
+Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
+
+## Phase 0 — Audit
+- [x] **0.1** Repo architecture audit written to `docs/ARCHITECTURE_NOTES.md` (done — mapped view registration, database engine, editor/writing blocks, theming, storage, dependencies).
+
+## A. Fixes and Cleanup
+- [ ] **1.** Sidebar multi-select bug (checkbox / Ctrl+click / Shift+click multi-select, bulk delete, bulk move, tested with nested pages)
+- [ ] **2.** Remove colored pill bar (`NotelyStudioQuickBar`) from every page; keep clean collapsible backlinks footer/panel
+- [ ] **3.** Full Notely rebrand (UI strings, window title, about page, telemetry/update feeds, installers; Open Source Licenses page; Notely-only updater)
+- [ ] **4.** Colour cleanup (neutral greys base, single accent, muted desaturated tags/selects converted to semantic theme tokens)
+- [ ] **5.** WCAG AA (4.5:1) contrast & readability audit across Light and Dark modes + automated test
+- [ ] **6.** Responsiveness pass (narrow desktop, tablet, Android phone drawer, wrapping toolbars, horizontal table/board scrolling)
+- [ ] **7.** Emoji picker performance (startup preload on idle, virtualized grid, cached categories, fast search)
+- [ ] **8.** Wiki page storage audit & fix (wiki pages nested strictly under wiki root, no top-level sidebar leaks)
+- [ ] **8b.** Default startup page setting in Settings (choose Home / Last Opened / Specific Page on launch)
+
+## B. Project-Based Writing (Novel + Screenplay)
+- [ ] **9.** "New Project" flow (Novel or Screenplay) appearing as expandable folder-style entry in sidebar
+- [ ] **10.** Novel project sections (Overview, Manuscript chapter/scene tree with drag/status/split/merge, Outline beat sheets + plot board, Characters, Locations, Worldbuilding, Research, Timeline, Notes)
+- [ ] **11.** Screenplay project sections (Overview, Script editor with Tab/Enter cycling & scene navigator, Beat board, Characters, Locations, Outline, Notes, industry-standard PDF export, Fountain import/export)
+- [ ] **12.** Writing tools (project word/page goals + daily streak, focus/distraction-free mode, `@` character mentions & appearance index, per-scene revision snapshots, compile/export PDF/Markdown/DOCX/Fountain)
+- [ ] **13.** Unified single-unit project bundle export/import (draft + outline + characters + metadata)
+- [ ] **14.** WriterDuet-style local-first features (revision marks, scene numbering, outline sidebar, local-first diff/actor attribution metadata structure without fake collab)
+
+## C. Whiteboard (renamed from "Mind Map")
+- [ ] **15.** Infinite canvas upgrade + full rename (`Mind Map` -> `Whiteboard` everywhere): snap/align guides, multi-select, group/ungroup, lock, z-order, copy/paste/duplicate, undo/redo, keyboard shortcuts
+- [ ] **16.** Shapes (rectangle, rounded rect, ellipse, diamond, triangle, line, arrow, star) with move, resize handles, rotate, fill/stroke/opacity/corner radius, centered text
+- [ ] **17.** Connectors attached to shapes/cards that follow moves, with labels, arrow styles, and curved/straight/elbow routing
+- [ ] **18.** Freehand drawing (pen, highlighter, eraser) and sticky notes
+- [ ] **19.** In-place editable & freely resizable cards with working `/` slash commands + optional "open in popup / full page"
+- [ ] **20.** Canvas embeds: image (upload/paste/drag), audio, video, web bookmark links, page links, database views, code/HTML blocks, equations
+- [ ] **21.** Auto-layout (tree/radial/freeform) smooth at hundreds of objects (spatial viewport culling)
+- [ ] **22.** Embed Whiteboard inside any document page
+
+## D. Editor Blocks and Slash Commands
+- [ ] **23.** Text & layout blocks including Tabbed Block (`/tabs`), Table of Contents, Breadcrumbs, Columns, Toggles, Callouts
+- [ ] **24.** Inline & block LaTeX equations (fast KaTeX-compatible rendering without interfering with editor selection/typing)
+- [ ] **25.** Code block syntax highlighting, Mermaid diagram block (live preview + source edit), HTML/source embed block (sandboxed preview + source toggle)
+- [ ] **26.** Media blocks: image, video (upload/URL/YouTube/Vimeo embed), audio (upload/record/URL + player), file attachment, web bookmark card
+- [ ] **27.** Synced block refinement (live indicator, cross-page offline sync, unsync action)
+- [ ] **28.** Embed page, embed whiteboard, embed linked database view, embed chart block
+
+## E. Databases, Views and Charts
+- [ ] **29.** Database property parity polish (Date range support, Files & Media verification alongside Status/Email/Phone/Relation/Rollup/Formula/Times)
+- [ ] **30.** Row = page open modes (`Side Peek`, `Center Modal`, `Full Page`) selectable per database
+- [ ] **31.** Per-view filters/sorts/grouping/hidden properties across Table, Board, List, Gallery, Calendar, Timeline (draggable/resizable bars, zoom levels, grouping), Feed, Dashboard
+- [ ] **32.** Linked database views verification (independent filters/sorts per linked embed)
+- [ ] **33.** Dashboard view + Embeddable Charts (configurable drag-to-arrange widget grid: line, bar, donut/pie charts, KPI number cards with count/sum/avg/min/max + grouping)
+- [ ] **34.** Database default row templates + recurring row templates
+
+## F. Calendar + Meetings
+- [ ] **35.** Calendar page/view with local events + optional Google Calendar read-sync abstraction
+- [ ] **36.** Linked "Meeting notes" pages per event (attendees, agenda, action items -> tasks), Month/Week/Day views, local reminders
+
+## G. Templates
+- [ ] **37.** Offline `.notelytpl` template gallery & subtree save/import/export verification
+- [ ] **38.** Built-in templates expansion: add Finance Tracker (budget vs actual, monthly rollups, donut + line charts), CRM (contacts, companies, deals pipeline, follow-ups), Habit Tracker alongside Wiki, Personal Dashboard, Project Tracker, Writing Hub, Blank
+
+## H. Customization
+- [ ] **39.** Customizable sidebar (reorder sections, pin/favorite, hide/show sections, collapse, resize width, icon style, toggle Favorites/Recent/Wikis/Projects/Trash)
+- [ ] **40.** Searchable system font enumerator + custom `.ttf`/`.otf`/`.woff2` font uploader (global or per-page, persisted locally)
+- [ ] **41.** Clean theme settings (Light/Dark/System, curated accent choices, editor width, font size)
+
+## I. AI (BYOK)
+- [ ] **42.** AI Provider settings (OpenAI-compatible, Anthropic-compatible, custom base URL/model) with OS secure key storage (libsecret / Android Keystore)
+- [ ] **43.** Sparkle/Star AI trigger button & side panel in editor (summarize, rewrite, continue, ask questions with explicit selected page context preview; opt-in send only)
+
+## J. Storage / Hosting
+- [ ] **44.** Media/file storage provider abstraction (Local default, Firebase Storage fully wired, S3-compatible provider R2/B2/MinIO)
+
+## K. Security
+- [ ] **45.** Optional App Lock (PIN/password + biometrics + auto-lock timeout) & per-page/per-wiki AES-256-GCM encryption at rest (excluded from search previews, AI context, exports unless unlocked)
+
+## L. Productivity, Widgets & Notifications
+- [ ] **46.** Global Tasks / To-do aggregator view pulling todos across workspace + quick-add
+- [ ] **47.** Habit tracker (daily check-ins, streaks, GitHub-style contribution heatmap, notes)
+- [ ] **48.** Desktop mini-window / system tray quick tasks+habits & Android native home-screen widget (Kotlin AppWidgetProvider)
+- [ ] **49.** Local notifications on Linux desktop (`local_notifier`) and Android (`NotificationManager`/scheduled alarms surviving reboot for tasks/habits/calendar)
+
+## Final Steps
+- [ ] **50.** Full regression pass (Linux & Android builds verified, tests green, `PROGRESS.md` finalized, `docs/CHANGELOG.md` written)
