@@ -1,15 +1,17 @@
 import 'dart:async';
 
+import 'package:appflowy/plugins/writing/add_document_dialog.dart';
+import 'package:appflowy/plugins/writing/novel_studio_editor.dart';
+import 'package:appflowy/plugins/writing/screenplay_studio_editor.dart';
+import 'package:appflowy/plugins/writing/world_docs_and_mentions.dart';
+import 'package:appflowy/plugins/writing/writing_goals_panel.dart';
 import 'package:appflowy/plugins/writing/writing_project_models.dart';
 import 'package:appflowy/plugins/writing/writing_project_sections.dart';
 import 'package:appflowy/plugins/writing/writing_project_store.dart';
-import 'package:appflowy/startup/startup.dart';
-import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
-import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/plugins/writing/writing_v2_models.dart';
 import 'package:appflowy/workspace/presentation/home/toast.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
-import 'package:nanoid/nanoid.dart';
 
 class WritingProjectBlockComponentBuilder extends BlockComponentBuilder {
   WritingProjectBlockComponentBuilder({super.configuration});
@@ -54,7 +56,7 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
 
   late String _activeTab;
   String? _selectedSceneId;
-  bool _showOutlineSidebar = true;
+  String _selectedDocId = '';
   bool _loading = true;
   WritingProject? _project;
 
@@ -68,6 +70,8 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
     super.initState();
     _activeTab = _initialSection;
     WritingProjectStore.instance.projectsNotifier.addListener(_onStoreChanged);
+    WritingProjectStore.instance.activeDocNotifier
+        .addListener(_onFocusedDocChanged);
     _loadProject();
   }
 
@@ -75,11 +79,22 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
   void dispose() {
     WritingProjectStore.instance.projectsNotifier
         .removeListener(_onStoreChanged);
+    WritingProjectStore.instance.activeDocNotifier
+        .removeListener(_onFocusedDocChanged);
     _sceneTitleCtrl.dispose();
     _sceneChapterCtrl.dispose();
     _sceneSynopsisCtrl.dispose();
     _sceneBodyCtrl.dispose();
     super.dispose();
+  }
+
+  void _onFocusedDocChanged() {
+    final val = WritingProjectStore.instance.activeDocNotifier.value;
+    if (val == null || val.projectId != _projectId || !mounted) return;
+    setState(() {
+      _selectedDocId = val.docId;
+      _activeTab = 'doc_studio';
+    });
   }
 
   Future<void> _loadProject() async {
@@ -139,9 +154,11 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
       return const [
         ('overview', 'Overview', Icons.dashboard_outlined),
         ('script', 'Script', Icons.movie_creation_outlined),
+        ('doc_studio', 'Documents', Icons.folder_copy_outlined),
         ('outline', 'Beat Board', Icons.view_kanban_outlined),
         ('characters', 'Characters', Icons.people_outline),
         ('locations', 'Locations', Icons.place_outlined),
+        ('goals', 'Goals & Streaks', Icons.flag_outlined),
         ('notes', 'Notes', Icons.notes_outlined),
         ('revisions', 'Snapshots & Revisions', Icons.history_edu_outlined),
       ];
@@ -149,12 +166,14 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
     return const [
       ('overview', 'Overview', Icons.dashboard_outlined),
       ('manuscript', 'Manuscript', Icons.menu_book_outlined),
+      ('doc_studio', 'Documents', Icons.folder_copy_outlined),
       ('outline', 'Outline', Icons.view_kanban_outlined),
       ('characters', 'Characters', Icons.people_outline),
       ('locations', 'Locations', Icons.place_outlined),
       ('worldbuilding', 'Worldbuilding', Icons.public_outlined),
       ('research', 'Research', Icons.science_outlined),
       ('timeline', 'Timeline', Icons.timeline_outlined),
+      ('goals', 'Goals & Streaks', Icons.flag_outlined),
       ('notes', 'Notes', Icons.notes_outlined),
       ('revisions', 'Snapshots & Revisions', Icons.history_edu_outlined),
     ];
@@ -279,6 +298,11 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
             ),
           ),
           OutlinedButton.icon(
+            onPressed: () => _addDocumentViaPicker(context, p),
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('Add document'),
+          ),
+          OutlinedButton.icon(
             onPressed: () => _openFocusMode(context, p),
             icon: const Icon(Icons.fullscreen_rounded, size: 16),
             label: const Text('Focus Mode'),
@@ -305,8 +329,12 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
                 ),
               const PopupMenuDivider(),
               const PopupMenuItem(
+                value: 'zip',
+                child: Text('Export Zip Bundle (.notelyproj.zip)'),
+              ),
+              const PopupMenuItem(
                 value: 'bundle',
-                child: Text('Export Entire Project (.notelyproj.json)'),
+                child: Text('Export JSON Bundle (.notelyproj.json)'),
               ),
             ],
             child: Container(
@@ -334,9 +362,46 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
     switch (tab) {
       case 'overview':
         return _buildOverview(context, p);
-      case 'manuscript':
       case 'script':
-        return _buildManuscriptOrScript(context, p);
+        final scriptDoc = p.activeDocuments.firstWhere(
+          (d) =>
+              d.type == ProjectDocumentType.screenplay ||
+              d.type.isScreenplayPreset,
+          orElse: () => p.activeDocuments.isNotEmpty
+              ? p.activeDocuments.first
+              : const ProjectDocument(
+                  id: 'script_fallback',
+                  type: ProjectDocumentType.screenplay,
+                  name: 'Main Script',
+                ),
+        );
+        return ScreenplayStudioEditor(
+          project: p,
+          document: scriptDoc,
+          onSaveProject: _saveProject,
+          onSelectDocument: (docId) => setState(() {
+            _selectedDocId = docId;
+            _activeTab = 'doc_studio';
+          }),
+          onAddDocument: () => _addDocumentViaPicker(context, p),
+        );
+      case 'manuscript':
+        return NovelStudioEditor(
+          project: p,
+          selectedDocId: _selectedDocId,
+          onSaveProject: _saveProject,
+          onSelectDocument: (docId) => setState(() => _selectedDocId = docId),
+        );
+      case 'doc_studio':
+        return _buildDocumentStudioRouter(context, p);
+      case 'goals':
+        return WritingGoalsPanel(
+          project: p,
+          activeDocument: p.activeDocuments
+              .where((d) => d.id == _selectedDocId)
+              .firstOrNull,
+          onUpdateProject: _saveProject,
+        );
       case 'outline':
         return WritingOutlineSection(project: p, onChanged: _saveProject);
       case 'characters':
@@ -566,331 +631,6 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
     );
   }
 
-  Widget _buildManuscriptOrScript(BuildContext context, WritingProject p) {
-    final theme = Theme.of(context);
-    final active = _activeScene;
-    final isScript = p.type == WritingProjectType.screenplay;
-
-    return Row(
-      children: [
-        if (_showOutlineSidebar)
-          Container(
-            width: 250,
-            decoration: BoxDecoration(
-              color: theme.cardColor,
-              border: Border(right: BorderSide(color: theme.dividerColor)),
-            ),
-            child: Column(
-              children: [
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  child: Row(
-                    children: [
-                      Text(
-                        isScript ? 'Scene Navigator' : 'Chapters & Scenes',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        tooltip: 'Add scene',
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.add, size: 18),
-                        onPressed: () {
-                          final nextIdx = p.scenes.length + 1;
-                          final newScene = WritingScene(
-                            id: 'scene_${nanoid(6)}',
-                            chapterTitle: active?.chapterTitle ?? 'Act I',
-                            title: isScript
-                                ? 'INT. NEW SCENE - DAY'
-                                : 'Scene $nextIdx',
-                            sceneNumber: '$nextIdx',
-                            order: p.scenes.length,
-                          );
-                          final updated = p.copyWith(
-                            scenes: [...p.scenes, newScene],
-                          );
-                          _selectScene(newScene, updated);
-                          _saveProject(updated);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1),
-                Expanded(
-                  child: ReorderableListView.builder(
-                    itemCount: p.scenes.length,
-                    onReorder: (oldIndex, newIndex) {
-                      if (newIndex > oldIndex) newIndex--;
-                      final list = List<WritingScene>.from(p.scenes);
-                      final moved = list.removeAt(oldIndex);
-                      list.insert(newIndex, moved);
-                      _saveProject(
-                        p.copyWith(
-                          scenes: [
-                            for (var i = 0; i < list.length; i++)
-                              list[i].copyWith(order: i),
-                          ],
-                        ),
-                      );
-                    },
-                    itemBuilder: (_, i) {
-                      final sc = p.scenes[i];
-                      final isSelected = active?.id == sc.id;
-                      final numBadge = p.autoNumberScenes
-                          ? '${sc.sceneNumber.isNotEmpty ? sc.sceneNumber : i + 1}. '
-                          : '';
-                      return ListTile(
-                        key: ValueKey(sc.id),
-                        dense: true,
-                        selected: isSelected,
-                        onTap: () => setState(() => _selectScene(sc, p)),
-                        leading: Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: Color(sc.revisionColor.argb),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: theme.dividerColor),
-                          ),
-                        ),
-                        title: Text(
-                          '$numBadge${sc.title}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12.5),
-                        ),
-                        subtitle: Text(
-                          '${sc.chapterTitle} · ${sc.wordCount}w · ${sc.status.label}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        Expanded(
-          child: active == null
-              ? const Center(child: Text('Add a scene to begin writing.'))
-              : Column(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: theme.dividerColor),
-                        ),
-                      ),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            IconButton(
-                              tooltip: 'Toggle Outline Navigator',
-                              icon: Icon(
-                                _showOutlineSidebar
-                                    ? Icons.menu_open
-                                    : Icons.menu,
-                                size: 18,
-                              ),
-                              onPressed: () => setState(
-                                () => _showOutlineSidebar = !_showOutlineSidebar,
-                              ),
-                            ),
-                            SizedBox(
-                              width: 140,
-                              child: TextField(
-                                controller: _sceneChapterCtrl,
-                                decoration: const InputDecoration(
-                                  isDense: true,
-                                  labelText: 'Chapter / Act',
-                                  border: OutlineInputBorder(),
-                                ),
-                                style: const TextStyle(fontSize: 12),
-                                onChanged: (v) => _updateActiveScene(
-                                  p,
-                                  active.copyWith(chapterTitle: v),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            SizedBox(
-                              width: 190,
-                              child: TextField(
-                                controller: _sceneTitleCtrl,
-                                decoration: const InputDecoration(
-                                  isDense: true,
-                                  labelText: 'Scene Title / Slugline',
-                                  border: OutlineInputBorder(),
-                                ),
-                                style: const TextStyle(fontSize: 12),
-                                onChanged: (v) => _updateActiveScene(
-                                  p,
-                                  active.copyWith(title: v),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            DropdownButton<SceneStatus>(
-                              value: active.status,
-                              items: [
-                                for (final st in SceneStatus.values)
-                                  DropdownMenuItem(
-                                    value: st,
-                                    child: Text(
-                                      st.label,
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  ),
-                              ],
-                              onChanged: (st) {
-                                if (st != null) {
-                                  _updateActiveScene(
-                                    p,
-                                    active.copyWith(status: st),
-                                  );
-                                }
-                              },
-                            ),
-                            const SizedBox(width: 6),
-                            OutlinedButton.icon(
-                              onPressed: () => _splitSceneAtCursor(p, active),
-                              icon: const Icon(Icons.call_split, size: 15),
-                              label: const Text('Split'),
-                            ),
-                            const SizedBox(width: 6),
-                            OutlinedButton.icon(
-                              onPressed: p.scenes.indexOf(active) + 1 <
-                                      p.scenes.length
-                                  ? () {
-                                      final merged = mergeWithNextScene(
-                                        p.scenes,
-                                        sceneId: active.id,
-                                      );
-                                      final nextProj =
-                                          p.copyWith(scenes: merged);
-                                      _selectScene(
-                                        merged.firstWhere(
-                                          (s) => s.id == active.id,
-                                        ),
-                                      );
-                                      _saveProject(nextProj);
-                                    }
-                                  : null,
-                              icon: const Icon(Icons.call_merge, size: 15),
-                              label: const Text('Merge Next'),
-                            ),
-                            if (active.viewId.isNotEmpty) ...[
-                              const SizedBox(width: 6),
-                              OutlinedButton.icon(
-                                onPressed: () => _openScenePage(active.viewId),
-                                icon: const Icon(Icons.open_in_new, size: 15),
-                                label: const Text('Rich Editor'),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (p.characters.isNotEmpty || isScript)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        color: theme.cardColor.withValues(alpha: 0.6),
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              if (isScript) ...[
-                                for (final (label, snippet) in const [
-                                  ('Scene', '\nINT. LOCATION - DAY\n'),
-                                  ('Action', '\nAction beat...\n'),
-                                  ('Character', '\nCHARACTER\n'),
-                                  ('Paren', '\n(beat)\n'),
-                                  ('Transition', '\nCUT TO:\n'),
-                                ])
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 6),
-                                    child: ActionChip(
-                                      visualDensity: VisualDensity.compact,
-                                      label: Text(
-                                        '+ $label',
-                                        style: const TextStyle(fontSize: 11),
-                                      ),
-                                      onPressed: () =>
-                                          _insertSnippet(p, active, snippet),
-                                    ),
-                                  ),
-                              ],
-                              for (final ch in p.characters)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: ActionChip(
-                                    visualDensity: VisualDensity.compact,
-                                    label: Text(
-                                      '@${ch.name}',
-                                      style: const TextStyle(fontSize: 11),
-                                    ),
-                                    onPressed: () => _insertSnippet(
-                                      p,
-                                      active,
-                                      isScript
-                                          ? '\n${ch.name.toUpperCase()}\n'
-                                          : ' @${ch.name}',
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: TextField(
-                          controller: _sceneBodyCtrl,
-                          maxLines: null,
-                          expands: true,
-                          textAlignVertical: TextAlignVertical.top,
-                          style: TextStyle(
-                            fontFamily: isScript ? 'Courier New' : 'Georgia',
-                            fontSize: isScript ? 13.5 : 15,
-                            height: isScript ? 1.35 : 1.65,
-                          ),
-                          decoration: InputDecoration(
-                            border: InputBorder.none,
-                            hintText: isScript
-                                ? 'INT. LOCATION - NIGHT\n\nDescribe action...'
-                                : 'Begin writing this chapter scene...',
-                          ),
-                          onChanged: (v) => _updateActiveScene(
-                            p,
-                            active.copyWith(bodyText: v),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-      ],
-    );
-  }
-
   void _updateActiveScene(WritingProject p, WritingScene updated) {
     final next = p.copyWith(
       scenes: [
@@ -898,48 +638,6 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
       ],
     );
     _saveProject(next);
-  }
-
-  void _splitSceneAtCursor(WritingProject p, WritingScene active) {
-    final offset = _sceneBodyCtrl.selection.isValid
-        ? _sceneBodyCtrl.selection.baseOffset
-        : (active.bodyText.length ~/ 2);
-    final split = splitSceneInProject(
-      p.scenes,
-      sceneId: active.id,
-      splitOffset: offset,
-      secondSceneId: 'scene_${nanoid(6)}',
-    );
-    final updated = p.copyWith(scenes: split);
-    final refreshed = split.firstWhere((s) => s.id == active.id);
-    _selectScene(refreshed, updated);
-    _saveProject(updated);
-    showMessageToast('Scene split into 2 scenes');
-  }
-
-  void _insertSnippet(
-    WritingProject p,
-    WritingScene active,
-    String snippet,
-  ) {
-    final text = _sceneBodyCtrl.text;
-    final sel = _sceneBodyCtrl.selection;
-    final start = sel.isValid ? sel.start : text.length;
-    final end = sel.isValid ? sel.end : text.length;
-    final nextText = text.replaceRange(start, end, snippet);
-    _sceneBodyCtrl.value = TextEditingValue(
-      text: nextText,
-      selection: TextSelection.collapsed(offset: start + snippet.length),
-    );
-    _updateActiveScene(p, active.copyWith(bodyText: nextText));
-  }
-
-  Future<void> _openScenePage(String viewId) async {
-    final res = await ViewBackendService.getView(viewId);
-    res.fold(
-      (view) => getIt<TabsBloc>().openPlugin(view),
-      (_) {},
-    );
   }
 
   Future<void> _openFocusMode(BuildContext context, WritingProject p) async {
@@ -1042,10 +740,154 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
       );
     } else if (format == 'bundle') {
       savedPath = await WritingProjectStore.instance.exportProjectBundleFile(p);
+    } else if (format == 'zip') {
+      savedPath = await WritingProjectStore.instance.exportProjectZipFile(p);
     }
 
     if (savedPath != null && mounted) {
       showMessageToast('Exported to $savedPath');
     }
+  }
+
+  Future<void> _addDocumentViaPicker(
+    BuildContext context,
+    WritingProject p,
+  ) async {
+    final created = await showAddProjectDocumentDialog(
+      context,
+      folders: p.folders,
+    );
+    if (created == null) return;
+    final next = p.copyWith(
+      documents: [...p.documents, created.copyWith(order: p.documents.length)],
+    );
+    await _saveProject(next);
+    if (mounted) {
+      setState(() {
+        _selectedDocId = created.id;
+        _activeTab = 'doc_studio';
+      });
+    }
+  }
+
+  Widget _buildDocumentStudioRouter(BuildContext context, WritingProject p) {
+    final docs = p.activeDocuments;
+    if (docs.isEmpty) {
+      return Center(
+        child: FilledButton.icon(
+          onPressed: () => _addDocumentViaPicker(context, p),
+          icon: const Icon(Icons.add),
+          label: const Text('Add First Document'),
+        ),
+      );
+    }
+    final active = docs.firstWhere(
+      (d) => d.id == _selectedDocId,
+      orElse: () => docs.first,
+    );
+    if (active.type == ProjectDocumentType.screenplay ||
+        active.type.isScreenplayPreset) {
+      return ScreenplayStudioEditor(
+        project: p,
+        document: active,
+        onSaveProject: _saveProject,
+        onSelectDocument: (docId) => setState(() => _selectedDocId = docId),
+        onAddDocument: () => _addDocumentViaPicker(context, p),
+      );
+    }
+    if (active.type == ProjectDocumentType.novel) {
+      return NovelStudioEditor(
+        project: p,
+        selectedDocId: active.id,
+        onSaveProject: _saveProject,
+        onSelectDocument: (docId) => setState(() => _selectedDocId = docId),
+      );
+    }
+    if (active.type == ProjectDocumentType.character) {
+      return CharacterDocEditor(
+        project: p,
+        document: active,
+        onSaveProject: _saveProject,
+        onOpenDocument: (docId) => setState(() => _selectedDocId = docId),
+      );
+    }
+    if (active.type == ProjectDocumentType.location) {
+      return LocationDocEditor(
+        project: p,
+        document: active,
+        onSaveProject: _saveProject,
+        onOpenDocument: (docId) => setState(() => _selectedDocId = docId),
+      );
+    }
+    if (active.type == ProjectDocumentType.world) {
+      return WorldDocEditor(
+        project: p,
+        document: active,
+        onSaveProject: _saveProject,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(iconForProjectDocumentType(active.type), size: 18),
+              const SizedBox(width: 8),
+              Text(
+                '${active.name} (${active.type.label})',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              DropdownButton<String>(
+                value: active.id,
+                isDense: true,
+                items: [
+                  for (final d in docs)
+                    DropdownMenuItem(value: d.id, child: Text(d.name)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _selectedDocId = v);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: TextFormField(
+              key: ValueKey('doc_txt_${active.id}'),
+              initialValue: active.contentText,
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              decoration: InputDecoration(
+                hintText: active.type.description,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (val) {
+                final updatedDocs = p.documents
+                    .map(
+                      (d) => d.id == active.id
+                          ? d.copyWith(contentText: val)
+                          : d,
+                    )
+                    .toList();
+                _saveProject(p.copyWith(documents: updatedDocs));
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          MentionPreviewStrip(
+            project: p,
+            text: active.contentText,
+            onOpenDocument: (docId) => setState(() => _selectedDocId = docId),
+          ),
+        ],
+      ),
+    );
   }
 }

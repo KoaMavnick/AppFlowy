@@ -32,24 +32,24 @@ Branch: `feat/android-auth-and-writing-suite`
 - [x] **17.** `@`-mention linking & backlinks across screenplay/novel/outline/notes (hover preview card, auto-generated "Appears in" list per Character/Location, rename updates links) — `ProjectMentionLinker`, `MentionPreviewStrip`, and atomic rename propagation verified in tests.
 
 ### W3. Screenplay Editor
-- [ ] **18.** Paper page view (monospace, standard screenplay margins & page size, real page breaks, page count, `(MORE)` / `(CONT'D)`, continuous view toggle)
-- [ ] **19.** Screenplay element toolbar (Scene, Action, Character, Parenthetical, Dialogue, Transition, Shot, Text, Note, Outline, New Act, End Act, Lyrics, Image, Sequence, Dual dialogue; collapsible, active highlight, Tab/Enter cycling, shortcuts, two-column Dual dialogue)
-- [ ] **20.** Character, Location, and Scene Heading (`INT.`/`EXT.` + known locations + times) autocomplete
-- [ ] **21.** Left tool rail (Project, Cards drag-to-reorder scenes, threaded/resolvable Comments on ranges, Analysis, Tools, History)
-- [ ] **22.** Analysis panel (stats, runtime, offline spellcheck + AI grammar if configured else explicit note, formatting checker, word count, clickable Locations/Scenes, Dialogue/Non-dialogue/Character filters, progressive table-read reveal)
-- [ ] **23.** Tools & History panels (find/replace w/ scope, lockable scene numbers, revision marks/colors, title page, headers/footers, PDF/Fountain/plain-text export + FDX feasibility note, Fountain/text import, auto & manual snapshots, visual diff, restore)
+- [x] **18.** Paper page view (monospace, standard screenplay margins & page size, real page breaks, page count, `(MORE)` / `(CONT'D)`, continuous view toggle) — `ScreenplayAnalyzer.paginate` + `ScreenplayStudioEditor` with Paper/Continuous segmented toggle.
+- [x] **19.** Screenplay element toolbar (Scene, Action, Character, Parenthetical, Dialogue, Transition, Shot, Text, Note, Outline, New Act, End Act, Lyrics, Image, Sequence, Dual dialogue; collapsible, active highlight, Tab/Enter cycling, shortcuts, two-column Dual dialogue) — all 16 elements in collapsible bar, Tab/Enter cycling, shortcuts, and side-by-side Dual dialogue.
+- [x] **20.** Character, Location, and Scene Heading (`INT.`/`EXT.` + known locations + times) autocomplete — live autocomplete chips pulled from `Character`/`Location` docs & script speakers.
+- [x] **21.** Left tool rail (Project, Cards drag-to-reorder scenes, threaded/resolvable Comments on ranges, Analysis, Tools, History) — desktop vertical rail & mobile bottom sheet menu with working reorderable scene cards & resolvable comment threads.
+- [x] **22.** Analysis panel (stats, runtime, offline spellcheck + AI grammar if configured else explicit note, formatting checker, word count, clickable Locations/Scenes, Dialogue/Non-dialogue/Character filters, progressive table-read reveal) — all free & implemented in `ScreenplayAnalyzer` + explicit BYOK AI grammar check notice.
+- [x] **23.** Tools & History panels (find/replace w/ scope, lockable scene numbers, revision marks/colors, title page, headers/footers, PDF/Fountain/plain-text export + FDX feasibility note, Fountain/text import, auto & manual snapshots, visual diff, restore) — all tools wired including basic Final Draft v5 `.fdx` XML export and line-level snapshot diff/restore.
 - [x] **24.** MIGRATION FIRST: Backup & migrate existing screenplay/manuscript docs into new Writing Project structure with zero data loss; test with sample data — `WritingProjectMigration` backs up v1 JSON (`SharedPreferences` + file), upgrades v1->v2 idempotently, and migrates standalone `script_*`/`novel_*` docs cleanly (`writing_v2_migration_and_world_test.dart` 4/4 passed).
 
 ### W4. Novel Editor
-- [ ] **25.** 3-pane Novel workspace (left chapter/scene tree w/ drag-reorder, split/merge, status, synopsis, POV & location world tags; center rich-text editor w/ distraction-free, typewriter scroll, font/spacing/width; right inspector)
-- [ ] **26.** Corkboard mode (reorderable synopsis cards) & Outline mode (table w/ status, POV, word count)
-- [ ] **27.** Compile/export (DOCX, PDF, Markdown w/ separators & title page; EPUB honesty check) + per-scene snapshots w/ diff & restore
+- [x] **25.** 3-pane Novel workspace (left chapter/scene tree w/ drag-reorder, split/merge, status, synopsis, POV & location world tags; center rich-text editor w/ distraction-free, typewriter scroll, font/spacing/width; right inspector) — `NovelStudioEditor` 3-pane layout with responsive mobile sheets.
+- [x] **26.** Corkboard mode (reorderable synopsis cards) & Outline mode (table w/ status, POV, word count) — live mode switcher across Editor, Corkboard & Outline.
+- [x] **27.** Compile/export (DOCX, PDF, Markdown w/ separators & title page; EPUB honesty check) + per-scene snapshots w/ diff & restore — `WritingExportService` + native `EpubBookCompiler` (valid EPUB 3 archive) + scene snapshots & visual diffs.
 
 ### W5. Goals, Stats & Streaks
-- [ ] **28.** Goals panel ("I will write [N] [pages | words | scenes | minutes] every [day | week | month]" + Set Goal, NET NEW writing rule defined & documented)
-- [ ] **29.** Deadline goals (target + date, dynamic daily recalculation after missed days, skip days) & Session word-count timer mode
-- [ ] **30.** Local writing history (per-day log, day/week/month bar charts, GitHub-style heatmap, current & longest streaks, totals, project aggregation)
-- [ ] **31.** Goal-reached local notifications on Desktop (`local_notifier`/`libnotify`) and Android (`NotificationManager` channel + Android 13+ permission)
+- [x] **28.** Goals panel ("I will write [N] [pages | words | scenes | minutes] every [day | week | month]" + Set Goal, NET NEW writing rule defined & documented) — `WritingGoalsPanel` + `NetNewWritingCalculator` (deleting never subtracts credit).
+- [x] **29.** Deadline goals (target + date, dynamic daily recalculation after missed days, skip days) & Session word-count timer mode — `requiredDailyForDeadline` recalculating around skip days + live stopwatch session goal bar.
+- [x] **30.** Local writing history (per-day log, day/week/month bar charts, GitHub-style heatmap, current & longest streaks, totals, project aggregation) — `DailyWritingLog` history, Day/Week/Month bar chart, 20-week heatmap, streaks & aggregates.
+- [x] **31.** Goal-reached local notifications on Desktop (`local_notifier`/`libnotify`) and Android (`NotificationManager` channel + Android 13+ permission) — `NotelyNotificationsScheduler.fireImmediateNotification` + Android `showImmediateNotification` channel.
 
 ### W6. Timeline View
 - [ ] **32.** Notion-style Timeline layout (date axis w/ day numbers, today marker & vertical line, shaded weekends, non-overlapping lanes, `+ New` row, collapsible synced left table)
