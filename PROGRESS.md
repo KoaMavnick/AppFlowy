@@ -68,7 +68,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **43.** Sparkle/Star AI trigger button & side panel in editor (summarize, rewrite, continue, ask questions with explicit selected page context preview; opt-in send only) — `NotelyAIHeaderButton` + `NotelyAIAssistantPanel` with page context preview, locked-page exclusion, and insert-to-page actions
 
 ## J. Storage / Hosting
-- [ ] **44.** Media/file storage provider abstraction (Local default, Firebase Storage fully wired, S3-compatible provider R2/B2/MinIO)
+- [x] **44.** Media/file storage provider abstraction (Local default, Firebase Storage fully wired, S3-compatible provider R2/B2/MinIO) — `MediaStorageProvider` (`LocalMediaStorageProvider`, wired `FirebaseMediaStorageProvider`, `S3CompatibleMediaStorageProvider` w/ AWS SigV4, plus `GoogleDriveMediaStorageStub` stub) + Settings UI in Manage Data
 
 ## K. Security
 - [ ] **45.** Optional App Lock (PIN/password + biometrics + auto-lock timeout) & per-page/per-wiki AES-256-GCM encryption at rest (excluded from search previews, AI context, exports unless unlocked)

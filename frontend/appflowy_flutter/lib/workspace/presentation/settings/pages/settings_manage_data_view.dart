@@ -4,6 +4,7 @@ import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/features/settings/settings.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/storage_providers/media_storage_settings_section.dart';
 import 'package:appflowy/shared/appflowy_cache_manager.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/share_log_files.dart';
@@ -185,6 +186,7 @@ class SettingsManageDataView extends StatelessWidget {
                   ),
                 ],
               ),
+              const NotelyMediaStorageSettingsSection(),
             ],
           );
         },
