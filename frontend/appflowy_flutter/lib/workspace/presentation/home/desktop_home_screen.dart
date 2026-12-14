@@ -193,11 +193,13 @@ class DesktopHomeScreen extends StatelessWidget {
     final notificationPanel = NotificationPanel();
     final sliderHoverTrigger = SliderMenuHoverTrigger();
 
-    final homeMenuResizer =
-        layout.showMenu ? const SidebarResizer() : const SizedBox.shrink();
+    final homeMenuResizer = (layout.showMenu && !layout.menuIsDrawer)
+        ? const SidebarResizer()
+        : const SizedBox.shrink();
     final editPanel = _buildEditPanel(context, layout: layout);
 
     return _layoutWidgets(
+      context: context,
       layout: layout,
       homeStack: homeStack,
       sidebar: sidebar,
@@ -251,6 +253,7 @@ class DesktopHomeScreen extends StatelessWidget {
   }
 
   Widget _layoutWidgets({
+    required BuildContext context,
     required HomeLayout layout,
     required Widget sidebar,
     required Widget homeStack,
@@ -264,7 +267,6 @@ class DesktopHomeScreen extends StatelessWidget {
     return Stack(
       children: [
         homeStack
-            .constrained(minWidth: 500)
             .positioned(
               left: layout.homePageLOffset,
               right: layout.homePageROffset,
@@ -276,6 +278,16 @@ class DesktopHomeScreen extends StatelessWidget {
         bubble
             .positioned(right: 20, bottom: 16, animate: true)
             .animate(layout.animDuration, Curves.easeOut),
+        if (layout.menuIsDrawer && isSliderbarShowing)
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => context.read<HomeSettingBloc>().add(
+                    const HomeSettingEvent.changeMenuStatus(MenuStatus.hidden),
+                  ),
+              child: const ColoredBox(color: Color(0x52000000)),
+            ),
+          ),
         editPanel
             .animatedPanelX(
               duration: layout.animDuration.inMilliseconds * 0.001,
@@ -297,7 +309,9 @@ class DesktopHomeScreen extends StatelessWidget {
               duration: layout.animDuration.inMilliseconds * 0.001,
             )
             .positioned(
-              left: isSliderbarShowing ? layout.menuWidth : 0,
+              left: isSliderbarShowing && !layout.menuIsDrawer
+                  ? layout.menuWidth
+                  : 0,
               top: isSliderbarShowing ? 0 : 52,
               width: layout.notificationPanelWidth,
               bottom: 0,

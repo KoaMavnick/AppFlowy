@@ -60,7 +60,9 @@ class SettingsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width * 0.6;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isCompact = screenWidth < 720;
+    final width = isCompact ? screenWidth * 0.94 : screenWidth * 0.72;
     final theme = AppFlowyTheme.of(context);
     final currentWorkspaceMemberRole =
         context.read<UserWorkspaceBloc>().state.currentWorkspace?.role;
@@ -73,43 +75,116 @@ class SettingsDialog extends StatelessWidget {
       child: BlocBuilder<SettingsDialogBloc, SettingsDialogState>(
         builder: (context, state) => FlowyDialog(
           width: width,
-          constraints: const BoxConstraints(minWidth: 564),
+          constraints: const BoxConstraints(maxWidth: 1080),
           child: ScaffoldMessenger(
             child: Scaffold(
               backgroundColor: theme.backgroundColorScheme.primary,
-              body: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 204,
-                    child: SettingsMenu(
-                      userProfile: user,
-                      changeSelectedPage: (index) => context
-                          .read<SettingsDialogBloc>()
-                          .add(SettingsDialogEvent.setSelectedPage(index)),
-                      currentPage:
-                          context.read<SettingsDialogBloc>().state.page,
-                      currentUserRole: currentWorkspaceMemberRole,
-                      isBillingEnabled: state.isBillingEnabled,
-                    ),
-                  ),
-                  AFDivider(
-                    axis: Axis.vertical,
-                    color: theme.borderColorScheme.primary,
-                  ),
-                  BlocBuilder<UserWorkspaceBloc, UserWorkspaceState>(
-                    builder: (context, state) {
+              body: LayoutBuilder(
+                builder: (context, constraints) {
+                  final useCompactMenu = constraints.maxWidth < 640;
+                  final currentPage =
+                      context.read<SettingsDialogBloc>().state.page;
+                  void selectPage(SettingsPage index) => context
+                      .read<SettingsDialogBloc>()
+                      .add(SettingsDialogEvent.setSelectedPage(index));
+
+                  final content =
+                      BlocBuilder<UserWorkspaceBloc, UserWorkspaceState>(
+                    builder: (context, wsState) {
                       return Expanded(
                         child: getSettingsView(
-                          state.currentWorkspace!,
-                          context.read<SettingsDialogBloc>().state.page,
-                          state.userProfile,
-                          state.currentWorkspace?.role,
+                          wsState.currentWorkspace!,
+                          currentPage,
+                          wsState.userProfile,
+                          wsState.currentWorkspace?.role,
                         ),
                       );
                     },
-                  ),
-                ],
+                  );
+
+                  if (useCompactMenu) {
+                    final pages = <(SettingsPage, String)>[
+                      (
+                        SettingsPage.account,
+                        LocaleKeys.settings_accountPage_menuLabel.tr(),
+                      ),
+                      (
+                        SettingsPage.workspace,
+                        LocaleKeys.settings_workspacePage_menuLabel.tr(),
+                      ),
+                      (
+                        SettingsPage.manageData,
+                        LocaleKeys.settings_manageDataPage_menuLabel.tr(),
+                      ),
+                      (
+                        SettingsPage.notifications,
+                        LocaleKeys.settings_menu_notifications.tr(),
+                      ),
+                      (
+                        SettingsPage.cloud,
+                        LocaleKeys.settings_menu_cloudSettings.tr(),
+                      ),
+                      (
+                        SettingsPage.shortcuts,
+                        LocaleKeys.settings_shortcutsPage_menuLabel.tr(),
+                      ),
+                      (
+                        SettingsPage.ai,
+                        LocaleKeys.settings_aiPage_menuLabel.tr(),
+                      ),
+                    ];
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              for (final (p, label) in pages)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: ChoiceChip(
+                                    label: Text(label),
+                                    selected: currentPage == p,
+                                    onSelected: (_) => selectPage(p),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        AFDivider(
+                          color: theme.borderColorScheme.primary,
+                        ),
+                        content,
+                      ],
+                    );
+                  }
+
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 204,
+                        child: SettingsMenu(
+                          userProfile: user,
+                          changeSelectedPage: selectPage,
+                          currentPage: currentPage,
+                          currentUserRole: currentWorkspaceMemberRole,
+                          isBillingEnabled: state.isBillingEnabled,
+                        ),
+                      ),
+                      AFDivider(
+                        axis: Axis.vertical,
+                        color: theme.borderColorScheme.primary,
+                      ),
+                      content,
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -202,9 +277,10 @@ class _SimpleSettingsDialogState extends State<SimpleSettingsDialog> {
   Widget build(BuildContext context) {
     final settings = context.watch<AppearanceSettingsCubit>().state;
 
+    final screenWidth = MediaQuery.of(context).size.width;
     return FlowyDialog(
-      width: MediaQuery.of(context).size.width * 0.7,
-      constraints: const BoxConstraints(maxWidth: 784, minWidth: 564),
+      width: screenWidth < 720 ? screenWidth * 0.94 : screenWidth * 0.7,
+      constraints: const BoxConstraints(maxWidth: 784),
       child: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(24.0),

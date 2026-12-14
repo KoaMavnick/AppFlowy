@@ -15,20 +15,21 @@ class HomeLayout {
     final homeSetting = context.read<HomeSettingBloc>().state;
     showEditPanel = homeSetting.panelContext != null;
 
-    menuWidth = max(
+    final screenWidthPx = context.widthPx;
+    final rawMenuWidth = max(
       HomeSizes.minimumSidebarWidth + homeSetting.resizeOffset,
       HomeSizes.minimumSidebarWidth,
     );
 
-    final screenWidthPx = context.widthPx;
     context
         .read<HomeSettingBloc>()
         .add(HomeSettingEvent.checkScreenSize(screenWidthPx));
 
     showMenu = homeSetting.menuStatus == MenuStatus.expanded;
-    if (showMenu) {
-      menuIsDrawer = context.widthPx <= PageBreaks.tabletPortrait;
-    }
+    menuIsDrawer = screenWidthPx <= PageBreaks.tabletPortrait;
+    menuWidth = menuIsDrawer
+        ? min(rawMenuWidth, max(240.0, screenWidthPx * 0.85))
+        : min(rawMenuWidth, max(HomeSizes.minimumSidebarWidth, screenWidthPx * 0.45));
 
     showNotificationPanel = !homeSetting.isNotificationPanelCollapsed;
 
@@ -36,10 +37,13 @@ class HomeLayout {
 
     menuSpacing = !showMenu && Platform.isMacOS ? 80.0 : 0.0;
     animDuration = homeSetting.resizeType.duration();
-    editPanelWidth = HomeSizes.editPanelWidth;
-    notificationPanelWidth = MediaQuery.of(context).size.width -
-        (showEditPanel ? editPanelWidth : 0);
-    homePageROffset = showEditPanel ? editPanelWidth : 0;
+    editPanelWidth = min(
+      HomeSizes.editPanelWidth,
+      max(280.0, screenWidthPx * 0.92),
+    );
+    notificationPanelWidth =
+        max(0.0, screenWidthPx - (showEditPanel && !menuIsDrawer ? editPanelWidth : 0));
+    homePageROffset = (showEditPanel && !menuIsDrawer) ? editPanelWidth : 0.0;
   }
 
   late bool showEditPanel;

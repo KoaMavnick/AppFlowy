@@ -29,40 +29,60 @@ class TabBarHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 35,
-      child: Stack(
-        children: [
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Divider(
-              color: AFThemeExtension.of(context).borderColor,
-              height: 1,
-              thickness: 1,
-            ),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Expanded(
-                child: DatabaseTabBar(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isNarrow = constraints.maxWidth < 580;
+        final settingBarWidget = BlocBuilder<DatabaseTabBarBloc, DatabaseTabBarState>(
+          builder: (context, state) {
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Padding(
+                padding: EdgeInsets.only(top: isNarrow ? 2.0 : 6.0),
+                child: pageSettingBarFromState(context, state),
               ),
-              Flexible(
-                child: BlocBuilder<DatabaseTabBarBloc, DatabaseTabBarState>(
-                  builder: (context, state) {
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 6.0),
-                      child: pageSettingBarFromState(context, state),
-                    );
-                  },
+            );
+          },
+        );
+
+        return SizedBox(
+          height: isNarrow ? 68 : 35,
+          child: Stack(
+            children: [
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: Divider(
+                  color: AFThemeExtension.of(context).borderColor,
+                  height: 1,
+                  thickness: 1,
                 ),
               ),
+              if (isNarrow)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 34, child: DatabaseTabBar()),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: settingBarWidget,
+                    ),
+                  ],
+                )
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Expanded(
+                      child: DatabaseTabBar(),
+                    ),
+                    Flexible(child: settingBarWidget),
+                  ],
+                ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
