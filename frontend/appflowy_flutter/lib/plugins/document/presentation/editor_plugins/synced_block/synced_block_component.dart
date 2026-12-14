@@ -352,7 +352,7 @@ class _SyncedBlockWidgetState extends State<SyncedBlockWidget>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    const accent = Color(0xFFE05252);
+    final accent = theme.colorScheme.primary;
 
     Widget content = MouseRegion(
       onEnter: (_) {
@@ -379,7 +379,7 @@ class _SyncedBlockWidgetState extends State<SyncedBlockWidget>
           children: [
             Row(
               children: [
-                const Icon(Icons.sync_rounded, size: 13.5, color: accent),
+                Icon(Icons.sync_rounded, size: 13.5, color: accent),
                 const SizedBox(width: 5),
                 Text(
                   'Synced block',

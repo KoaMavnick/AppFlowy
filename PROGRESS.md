@@ -35,12 +35,12 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **22.** Embed Whiteboard inside any document page (done — `/whiteboard` inserts inline Whiteboard block and standalone Whiteboard creates a full-page board; verified in `whiteboard_canvas_test.dart`)
 
 ## D. Editor Blocks and Slash Commands
-- [ ] **23.** Text & layout blocks including Tabbed Block (`/tabs`), Table of Contents, Breadcrumbs, Columns, Toggles, Callouts
-- [ ] **24.** Inline & block LaTeX equations (fast KaTeX-compatible rendering without interfering with editor selection/typing)
-- [ ] **25.** Code block syntax highlighting, Mermaid diagram block (live preview + source edit), HTML/source embed block (sandboxed preview + source toggle)
-- [ ] **26.** Media blocks: image, video (upload/URL/YouTube/Vimeo embed), audio (upload/record/URL + player), file attachment, web bookmark card
-- [ ] **27.** Synced block refinement (live indicator, cross-page offline sync, unsync action)
-- [ ] **28.** Embed page, embed whiteboard, embed linked database view, embed chart block
+- [x] **23.** Text & layout blocks including Tabbed Block (`/tabs`), Table of Contents, Breadcrumbs, Columns, Toggles, Callouts — Tabbed block component + slash item wired alongside existing TOC, Breadcrumbs, Columns, Toggles & Callouts
+- [x] **24.** Inline & block LaTeX equations (fast KaTeX-compatible rendering without interfering with editor selection/typing) — Inline equation `/inline math` slash item + existing `flutter_math_fork` inline & block math renderers
+- [x] **25.** Code block syntax highlighting, Mermaid diagram block (live preview + source edit), HTML/source embed block (sandboxed preview + source toggle) — Offline Mermaid flowchart/sequence painter + regex/tag-stripped sandboxed HTML preview + code block syntax highlighting
+- [x] **26.** Media blocks: image, video (upload/URL/YouTube/Vimeo embed), audio (upload/record/URL + player), file attachment, web bookmark card — Audio block + Video slash item + Web Bookmark card wired on desktop & mobile slash menus
+- [x] **27.** Synced block refinement (live indicator, cross-page offline sync, unsync action) — Live sync badge, offline `SyncedBlockStore` propagation, duplicate/link/unsync actions, neutral theme accent
+- [x] **28.** Embed page, embed whiteboard, embed linked database view, embed chart block — `/chart` database-backed bar/line/donut/KPI block + existing page link, whiteboard, and linked database embeds
 
 ## E. Databases, Views and Charts
 - [ ] **29.** Database property parity polish (Date range support, Files & Media verification alongside Status/Email/Phone/Relation/Rollup/Formula/Times)

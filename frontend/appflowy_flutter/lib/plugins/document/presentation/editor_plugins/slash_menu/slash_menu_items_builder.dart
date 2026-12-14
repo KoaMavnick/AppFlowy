@@ -154,10 +154,18 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     // sub page
     subPageSlashMenuItem,
 
-    // dashboard & layout blocks
+    // dashboard, layout & media blocks
+    tabbedBlockSlashMenuItem,
     breadcrumbsSlashMenuItem,
     actionButtonSlashMenuItem,
     syncedBlockSlashMenuItem,
+    mermaidBlockSlashMenuItem,
+    htmlEmbedSlashMenuItem,
+    audioBlockSlashMenuItem,
+    videoSlashMenuItem,
+    webBookmarkSlashMenuItem,
+    chartEmbedSlashMenuItem,
+    inlineMathSlashMenuItem,
   ];
 }
 
@@ -220,9 +228,17 @@ List<SelectionMenuItem> _simpleTableSlashMenuItems() {
     // sub page
     subPageSlashMenuItem,
 
-    // dashboard & layout blocks
+    // dashboard, layout & media blocks
+    tabbedBlockSlashMenuItem,
     breadcrumbsSlashMenuItem,
     actionButtonSlashMenuItem,
     syncedBlockSlashMenuItem,
+    mermaidBlockSlashMenuItem,
+    htmlEmbedSlashMenuItem,
+    audioBlockSlashMenuItem,
+    videoSlashMenuItem,
+    webBookmarkSlashMenuItem,
+    chartEmbedSlashMenuItem,
+    inlineMathSlashMenuItem,
   ];
 }

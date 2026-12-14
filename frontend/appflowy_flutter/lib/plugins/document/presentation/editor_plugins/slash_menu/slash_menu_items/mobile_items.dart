@@ -2,6 +2,11 @@ import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/selection_menu/mobile_selection_menu_item.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/base/selectable_svg_widget.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/chart_embed_block_component.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/html_embed_block_component.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/mermaid_block_component.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/notely_media_blocks.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/tabbed_block_component.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/mind_map_canvas_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/visual_wiki_board_block.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -98,6 +103,9 @@ MobileSelectionMenuItem fileAndMediaMobileSlashMenuItem =
     buildImageSlashMenuItem(svg: FlowySvgs.slash_menu_image_m),
     photoGallerySlashMenuItem,
     fileSlashMenuItem,
+    audioBlockSlashMenuItem,
+    videoSlashMenuItem,
+    webBookmarkSlashMenuItem,
   ],
 );
 
@@ -131,5 +139,10 @@ MobileSelectionMenuItem advancedMobileSlashMenuItem = MobileSelectionMenuItem(
   children: [
     codeBlockSlashMenuItem,
     mathEquationSlashMenuItem,
+    inlineMathSlashMenuItem,
+    tabbedBlockSlashMenuItem,
+    mermaidBlockSlashMenuItem,
+    htmlEmbedSlashMenuItem,
+    chartEmbedSlashMenuItem,
   ],
 );

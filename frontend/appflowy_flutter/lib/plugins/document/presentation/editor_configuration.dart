@@ -457,6 +457,24 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
     WritingProjectBlockKeys.type: WritingProjectBlockComponentBuilder(
       configuration: configuration,
     ),
+    TabbedBlockKeys.type: TabbedBlockComponentBuilder(
+      configuration: configuration,
+    ),
+    MermaidBlockKeys.type: MermaidBlockComponentBuilder(
+      configuration: configuration,
+    ),
+    HtmlEmbedBlockKeys.type: HtmlEmbedBlockComponentBuilder(
+      configuration: configuration,
+    ),
+    AudioBlockKeys.type: AudioBlockComponentBuilder(
+      configuration: configuration,
+    ),
+    WebBookmarkBlockKeys.type: WebBookmarkBlockComponentBuilder(
+      configuration: configuration,
+    ),
+    ChartEmbedBlockKeys.type: ChartEmbedBlockComponentBuilder(
+      configuration: configuration,
+    ),
     ...NotelyWritingFormats.buildBlockBuilders(configuration),
   };
 
