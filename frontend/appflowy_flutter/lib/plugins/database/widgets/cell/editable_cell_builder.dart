@@ -17,6 +17,7 @@ import 'editable_cell_skeleton/contact.dart';
 import 'editable_cell_skeleton/date.dart';
 import 'editable_cell_skeleton/number.dart';
 import 'editable_cell_skeleton/relation.dart';
+import 'editable_cell_skeleton/rollup.dart';
 import 'editable_cell_skeleton/select_option.dart';
 import 'editable_cell_skeleton/summary.dart';
 import 'editable_cell_skeleton/text.dart';
@@ -131,6 +132,12 @@ class EditableCellBuilder {
           databaseController: databaseController,
           cellContext: cellContext,
           skin: IEditableRelationCellSkin.fromStyle(style),
+          key: key,
+        ),
+      FieldType.Rollup => EditableRollupCell(
+          databaseController: databaseController,
+          cellContext: cellContext,
+          style: style,
           key: key,
         ),
       FieldType.Summary => EditableSummaryCell(
@@ -255,6 +262,11 @@ class EditableCellBuilder {
           databaseController: databaseController,
           cellContext: cellContext,
           skin: skinMap.relationSkin!,
+          key: key,
+        ),
+      FieldType.Rollup => EditableRollupCell(
+          databaseController: databaseController,
+          cellContext: cellContext,
           key: key,
         ),
       FieldType.Time => EditableTimeCell(
@@ -465,6 +477,7 @@ class EditableCellSkinMap {
       FieldType.URL => urlSkin != null,
       FieldType.Time => timeSkin != null,
       FieldType.Media => mediaSkin != null,
+      FieldType.Rollup => true,
       _ => throw UnimplementedError(),
     };
   }

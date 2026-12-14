@@ -77,7 +77,11 @@ impl From<&Filter> for FilterPB {
         condition_and_content,
       } => {
         let bytes: Result<Bytes, ProtobufError> = match field_type {
-          FieldType::RichText | FieldType::URL | FieldType::Email | FieldType::Phone => {
+          FieldType::RichText
+          | FieldType::URL
+          | FieldType::Email
+          | FieldType::Phone
+          | FieldType::Rollup => {
             condition_and_content
               .cloned::<TextFilterPB>()
               .unwrap()
@@ -150,7 +154,11 @@ impl TryFrom<FilterDataPB> for FilterInner {
   fn try_from(value: FilterDataPB) -> Result<Self, Self::Error> {
     let bytes: &[u8] = value.data.as_ref();
     let condition_and_content = match value.field_type {
-      FieldType::RichText | FieldType::URL | FieldType::Email | FieldType::Phone => {
+      FieldType::RichText
+      | FieldType::URL
+      | FieldType::Email
+      | FieldType::Phone
+      | FieldType::Rollup => {
         BoxAny::new(TextFilterPB::try_from(bytes).map_err(|_| ErrorCode::ProtobufSerde)?)
       },
       FieldType::Checkbox => {

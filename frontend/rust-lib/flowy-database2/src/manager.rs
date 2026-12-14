@@ -8,10 +8,13 @@ use collab::preclude::Collab;
 use collab_database::database::{Database, DatabaseData};
 use collab_database::entity::{CreateDatabaseParams, CreateViewParams, EncodedDatabase};
 use collab_database::error::DatabaseError;
+use collab_database::fields::relation_type_option::RelationTypeOption;
+use collab_database::fields::rollup_type_option::RollupTypeOption;
 use collab_database::fields::translate_type_option::TranslateTypeOption;
 use collab_database::rows::RowId;
 use collab_database::template::csv::CSVTemplate;
-use collab_database::views::DatabaseLayout;
+use collab_database::template::relation_parse::RelationCellData;
+use collab_database::views::{DatabaseLayout, OrderObjectPosition};
 use collab_database::workspace_database::{
   CollabPersistenceImpl, DatabaseCollabPersistenceService, DatabaseCollabService, DatabaseMeta,
   EncodeCollabByOid, WorkspaceDatabaseManager,
@@ -36,10 +39,13 @@ use flowy_error::{FlowyError, FlowyResult, internal_error};
 use lib_infra::box_any::BoxAny;
 use lib_infra::priority_task::TaskDispatcher;
 
-use crate::entities::{DatabaseLayoutPB, DatabaseSnapshotPB, FieldType, RowMetaPB};
+use crate::entities::{CreateFieldParams, DatabaseLayoutPB, DatabaseSnapshotPB, FieldType, RowMetaPB};
 use crate::services::cell::stringify_cell;
 use crate::services::database::DatabaseEditor;
 use crate::services::database_view::DatabaseLayoutDepsResolver;
+use crate::services::field::{
+  RelationCellChangeset, evaluate_rollup, rollup_target_value_from_cell, type_option_to_pb,
+};
 use crate::services::field_settings::default_field_settings_by_layout_map;
 use crate::services::share::csv::{CSVFormat, CSVImporter, ImportResult};
 use tokio::sync::RwLock as TokioRwLock;
@@ -719,6 +725,291 @@ impl DatabaseManager {
   #[cfg(debug_assertions)]
   pub fn get_cloud_service(&self) -> &Arc<dyn DatabaseCloudService> {
     &self.cloud_service
+  }
+
+  /// Ensures a two-way relation field has a matching reverse relation field on its target
+  /// database and backfills any existing row links.
+  pub async fn sync_two_way_relation_setup(
+    &self,
+    source_editor: &Arc<DatabaseEditor>,
+    _view_id: &str,
+    source_field_id: &str,
+  ) -> FlowyResult<()> {
+    let Some(source_field) = source_editor.get_field(source_field_id).await else {
+      return Ok(());
+    };
+    if FieldType::from(source_field.field_type) != FieldType::Relation {
+      return Ok(());
+    }
+    let Some(mut source_opt) = source_field.get_type_option::<RelationTypeOption>(FieldType::Relation)
+    else {
+      return Ok(());
+    };
+    if !source_opt.two_way || source_opt.database_id.is_empty() {
+      return Ok(());
+    }
+
+    let source_db_id = source_editor.database_id().await;
+    let target_editor = self.get_or_init_database_editor(&source_opt.database_id).await?;
+    let Some(target_view_id) = target_editor.default_view_id().await else {
+      return Ok(());
+    };
+
+    // Reuse existing reverse relation field if valid, otherwise create one.
+    let mut reverse_field_id = source_opt.related_field_id.clone();
+    let reverse_valid = if !reverse_field_id.is_empty() && reverse_field_id != source_field_id {
+      if let Some(existing_target_field) = target_editor.get_field(&reverse_field_id).await {
+        FieldType::from(existing_target_field.field_type) == FieldType::Relation
+          && existing_target_field
+            .get_type_option::<RelationTypeOption>(FieldType::Relation)
+            .map(|opt| opt.database_id == source_db_id)
+            .unwrap_or(false)
+      } else {
+        false
+      }
+    } else {
+      false
+    };
+
+    if !reverse_valid {
+      let reverse_opt = RelationTypeOption {
+        database_id: source_db_id.clone(),
+        two_way: true,
+        related_field_id: source_field_id.to_string(),
+      };
+      let type_option_bytes =
+        type_option_to_pb(reverse_opt.into(), &FieldType::Relation).to_vec();
+      let created_field = target_editor
+        .create_field_with_type_option(CreateFieldParams {
+          view_id: target_view_id.clone(),
+          field_name: Some(format!("Related ({})", source_field.name)),
+          field_type: FieldType::Relation,
+          type_option_data: Some(type_option_bytes),
+          position: OrderObjectPosition::End,
+        })
+        .await?;
+      reverse_field_id = created_field.id.clone();
+      source_opt.related_field_id = reverse_field_id.clone();
+      source_editor
+        .update_field_type_option(source_field_id, source_opt.into(), source_field.clone())
+        .await?;
+    } else if let Some(target_field) = target_editor.get_field(&reverse_field_id).await {
+      if let Some(mut target_opt) = target_field.get_type_option::<RelationTypeOption>(FieldType::Relation) {
+        if !target_opt.two_way || target_opt.related_field_id != source_field_id {
+          target_opt.two_way = true;
+          target_opt.related_field_id = source_field_id.to_string();
+          target_editor
+            .update_field_type_option(&reverse_field_id, target_opt.into(), target_field)
+            .await?;
+        }
+      }
+    }
+
+    // Backfill existing forward links onto the reverse relation field.
+    for row_id in source_editor.get_row_ids().await {
+      let Some(cell) = source_editor.get_cell(source_field_id, &row_id).await else {
+        continue;
+      };
+      let linked = RelationCellData::from(&cell).row_ids;
+      for target_row_id in linked {
+        let already_present = target_editor
+          .get_cell(&reverse_field_id, &target_row_id)
+          .await
+          .map(|c| RelationCellData::from(&c).row_ids.contains(&row_id))
+          .unwrap_or(false);
+        if !already_present {
+          let _ = target_editor
+            .update_cell_with_changeset(
+              &target_view_id,
+              &target_row_id,
+              &reverse_field_id,
+              BoxAny::new(RelationCellChangeset {
+                inserted_row_ids: vec![row_id.clone()],
+                removed_row_ids: vec![],
+              }),
+            )
+            .await;
+        }
+      }
+    }
+
+    Ok(())
+  }
+
+  /// Mirrors relation row insertions/removals into the reverse relation field when `two_way` is enabled.
+  pub async fn sync_two_way_relation_cell(
+    &self,
+    source_editor: &Arc<DatabaseEditor>,
+    row_id: &RowId,
+    field_id: &str,
+    changeset: &RelationCellChangeset,
+  ) -> FlowyResult<()> {
+    let Some(source_field) = source_editor.get_field(field_id).await else {
+      return Ok(());
+    };
+    let Some(source_opt) = source_field.get_type_option::<RelationTypeOption>(FieldType::Relation)
+    else {
+      return Ok(());
+    };
+    if !source_opt.two_way
+      || source_opt.database_id.is_empty()
+      || source_opt.related_field_id.is_empty()
+    {
+      return Ok(());
+    }
+
+    let target_editor = self.get_or_init_database_editor(&source_opt.database_id).await?;
+    let Some(target_view_id) = target_editor.default_view_id().await else {
+      return Ok(());
+    };
+    let Some(target_field) = target_editor.get_field(&source_opt.related_field_id).await else {
+      return Ok(());
+    };
+    if FieldType::from(target_field.field_type) != FieldType::Relation {
+      return Ok(());
+    }
+
+    for inserted_target in &changeset.inserted_row_ids {
+      let already_present = target_editor
+        .get_cell(&source_opt.related_field_id, inserted_target)
+        .await
+        .map(|c| RelationCellData::from(&c).row_ids.contains(row_id))
+        .unwrap_or(false);
+      if !already_present {
+        let _ = target_editor
+          .update_cell_with_changeset(
+            &target_view_id,
+            inserted_target,
+            &source_opt.related_field_id,
+            BoxAny::new(RelationCellChangeset {
+              inserted_row_ids: vec![row_id.clone()],
+              removed_row_ids: vec![],
+            }),
+          )
+          .await;
+      }
+    }
+
+    for removed_target in &changeset.removed_row_ids {
+      let currently_present = target_editor
+        .get_cell(&source_opt.related_field_id, removed_target)
+        .await
+        .map(|c| RelationCellData::from(&c).row_ids.contains(row_id))
+        .unwrap_or(false);
+      if currently_present {
+        let _ = target_editor
+          .update_cell_with_changeset(
+            &target_view_id,
+            removed_target,
+            &source_opt.related_field_id,
+            BoxAny::new(RelationCellChangeset {
+              inserted_row_ids: vec![],
+              removed_row_ids: vec![row_id.clone()],
+            }),
+          )
+          .await;
+      }
+    }
+
+    Ok(())
+  }
+
+  /// Recomputes all Rollup cells in the given database from its linked databases.
+  pub async fn refresh_rollups_for_database(&self, editor: &Arc<DatabaseEditor>) -> FlowyResult<()> {
+    let Some(view_id) = editor.default_view_id().await else {
+      return Ok(());
+    };
+    let fields = editor.get_all_fields().await;
+    let rollup_fields: Vec<_> = fields
+      .into_iter()
+      .filter(|f| FieldType::from(f.field_type) == FieldType::Rollup)
+      .collect();
+    if rollup_fields.is_empty() {
+      return Ok(());
+    }
+
+    let row_ids = editor.get_row_ids().await;
+    for rollup_field in rollup_fields {
+      let Some(rollup_opt) = rollup_field.get_type_option::<RollupTypeOption>(FieldType::Rollup)
+      else {
+        continue;
+      };
+      if rollup_opt.relation_field_id.is_empty() || rollup_opt.target_field_id.is_empty() {
+        continue;
+      }
+      let Some(relation_field) = editor.get_field(&rollup_opt.relation_field_id).await else {
+        continue;
+      };
+      let Some(relation_opt) = relation_field.get_type_option::<RelationTypeOption>(FieldType::Relation)
+      else {
+        continue;
+      };
+      if relation_opt.database_id.is_empty() {
+        continue;
+      }
+      let Ok(target_editor) = self.get_or_init_database_editor(&relation_opt.database_id).await else {
+        continue;
+      };
+      let Some(target_field) = target_editor.get_field(&rollup_opt.target_field_id).await else {
+        continue;
+      };
+
+      for row_id in &row_ids {
+        let linked_row_ids = editor
+          .get_cell(&rollup_opt.relation_field_id, row_id)
+          .await
+          .map(|c| RelationCellData::from(&c).row_ids)
+          .unwrap_or_default();
+
+        let mut values = Vec::with_capacity(linked_row_ids.len());
+        for target_row_id in &linked_row_ids {
+          let target_cell = target_editor.get_cell(&target_field.id, target_row_id).await;
+          values.push(rollup_target_value_from_cell(
+            &target_field,
+            target_cell.as_ref(),
+          ));
+        }
+
+        let computed = evaluate_rollup(rollup_opt.function, &values);
+        let _ = editor
+          .set_computed_cell(&view_id, row_id, &rollup_field.id, computed.to_cell())
+          .await;
+      }
+    }
+
+    Ok(())
+  }
+
+  /// Refreshes rollups in any open databases that link to `source_db_id`.
+  pub async fn refresh_dependent_rollups(&self, source_db_id: &str) -> FlowyResult<()> {
+    let open_editors: Vec<Arc<DatabaseEditor>> = {
+      let guard = self.editors.lock().await;
+      guard.values().cloned().collect()
+    };
+
+    for editor in open_editors {
+      let fields = editor.get_all_fields().await;
+      let mut references_source = false;
+      for field in &fields {
+        if FieldType::from(field.field_type) == FieldType::Rollup {
+          if let Some(rollup_opt) = field.get_type_option::<RollupTypeOption>(FieldType::Rollup) {
+            if let Some(rel_field) = fields.iter().find(|f| f.id == rollup_opt.relation_field_id) {
+              if let Some(rel_opt) = rel_field.get_type_option::<RelationTypeOption>(FieldType::Relation) {
+                if rel_opt.database_id == source_db_id {
+                  references_source = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+      if references_source {
+        let _ = self.refresh_rollups_for_database(&editor).await;
+      }
+    }
+
+    Ok(())
   }
 }
 

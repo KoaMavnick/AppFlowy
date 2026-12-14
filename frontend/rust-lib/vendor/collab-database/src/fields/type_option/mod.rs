@@ -6,6 +6,7 @@ pub mod media_type_option;
 pub mod number_type_option;
 pub mod phone_type_option;
 pub mod relation_type_option;
+pub mod rollup_type_option;
 pub mod select_type_option;
 pub mod status_type_option;
 pub mod summary_type_option;
@@ -25,6 +26,7 @@ use crate::fields::media_type_option::MediaTypeOption;
 use crate::fields::number_type_option::NumberTypeOption;
 use crate::fields::phone_type_option::PhoneTypeOption;
 use crate::fields::relation_type_option::RelationTypeOption;
+use crate::fields::rollup_type_option::RollupTypeOption;
 use crate::fields::select_type_option::{MultiSelectTypeOption, SingleSelectTypeOption};
 use crate::fields::status_type_option::StatusTypeOption;
 use crate::fields::summary_type_option::SummarizationTypeOption;
@@ -187,6 +189,7 @@ pub fn type_option_cell_writer(
     FieldType::Status => Box::new(StatusTypeOption::from(type_option_data)),
     FieldType::Email => Box::new(EmailTypeOption::from(type_option_data)),
     FieldType::Phone => Box::new(PhoneTypeOption::from(type_option_data)),
+    FieldType::Rollup => Box::new(RollupTypeOption::from(type_option_data)),
   }
 }
 
@@ -213,5 +216,6 @@ pub fn type_option_cell_reader(
     FieldType::Status => Box::new(StatusTypeOption::from(type_option_data)),
     FieldType::Email => Box::new(EmailTypeOption::from(type_option_data)),
     FieldType::Phone => Box::new(PhoneTypeOption::from(type_option_data)),
+    FieldType::Rollup => Box::new(RollupTypeOption::from(type_option_data)),
   }
 }

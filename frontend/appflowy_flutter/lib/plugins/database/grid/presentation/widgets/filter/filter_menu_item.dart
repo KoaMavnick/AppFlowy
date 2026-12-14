@@ -27,7 +27,8 @@ class FilterMenuItem extends StatelessWidget {
     return switch (fieldType) {
       FieldType.RichText ||
       FieldType.Email ||
-      FieldType.Phone =>
+      FieldType.Phone ||
+      FieldType.Rollup =>
         TextFilterChoicechip(filterId: filterId),
       FieldType.Number => NumberFilterChoiceChip(filterId: filterId),
       FieldType.URL => URLFilterChoicechip(filterId: filterId),

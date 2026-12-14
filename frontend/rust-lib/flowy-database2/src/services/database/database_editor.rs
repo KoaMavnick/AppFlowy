@@ -161,6 +161,25 @@ impl DatabaseEditor {
     self.database_views.remove_view(view_id).await;
   }
 
+  pub async fn database_id(&self) -> String {
+    self.database.read().await.get_database_id()
+  }
+
+  pub async fn default_view_id(&self) -> Option<String> {
+    self
+      .database
+      .read()
+      .await
+      .get_all_views()
+      .into_iter()
+      .next()
+      .map(|view| view.id)
+  }
+
+  pub async fn get_all_fields(&self) -> Vec<Field> {
+    self.database.read().await.get_fields(None)
+  }
+
   pub async fn get_row_ids(&self) -> Vec<RowId> {
     self
       .database
@@ -1017,6 +1036,21 @@ impl DatabaseEditor {
       .await;
 
     Ok(())
+  }
+
+  /// Writes a computed (Rollup / Formula) cell value only if it actually changed.
+  pub async fn set_computed_cell(
+    &self,
+    view_id: &str,
+    row_id: &RowId,
+    field_id: &str,
+    new_cell: Cell,
+  ) -> FlowyResult<()> {
+    let existing = self.database.read().await.get_cell(field_id, row_id).await.cell;
+    if existing.as_ref() == Some(&new_cell) {
+      return Ok(());
+    }
+    self.update_cell(view_id, row_id, field_id, new_cell).await
   }
 
   pub async fn update_row<F>(&self, row_id: RowId, modify: F) -> FlowyResult<()>

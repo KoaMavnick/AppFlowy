@@ -1,9 +1,9 @@
 use crate::entities::{
   CheckboxTypeOptionPB, ChecklistTypeOptionPB, DateTypeOptionPB, EmailTypeOptionPB, FieldType,
   MediaTypeOptionPB, MultiSelectTypeOptionPB, NumberTypeOptionPB, PhoneTypeOptionPB,
-  RelationTypeOptionPB, RichTextTypeOptionPB, SingleSelectTypeOptionPB, StatusTypeOptionPB,
-  SummarizationTypeOptionPB, TimeTypeOptionPB, TimestampTypeOptionPB, TranslateTypeOptionPB,
-  URLTypeOptionPB,
+  RelationTypeOptionPB, RichTextTypeOptionPB, RollupTypeOptionPB, SingleSelectTypeOptionPB,
+  StatusTypeOptionPB, SummarizationTypeOptionPB, TimeTypeOptionPB, TimestampTypeOptionPB,
+  TranslateTypeOptionPB, URLTypeOptionPB,
 };
 use crate::services::cell::CellDataDecoder;
 use crate::services::filter::{ParseFilterData, PreFillCellsWithFilter};
@@ -19,6 +19,7 @@ use collab_database::fields::media_type_option::MediaTypeOption;
 use collab_database::fields::number_type_option::NumberTypeOption;
 use collab_database::fields::phone_type_option::PhoneTypeOption;
 use collab_database::fields::relation_type_option::RelationTypeOption;
+use collab_database::fields::rollup_type_option::RollupTypeOption;
 use collab_database::fields::select_type_option::{MultiSelectTypeOption, SingleSelectTypeOption};
 use collab_database::fields::status_type_option::StatusTypeOption;
 use collab_database::fields::summary_type_option::SummarizationTypeOption;
@@ -203,6 +204,9 @@ pub fn type_option_data_from_pb<T: Into<Bytes>>(
     FieldType::Phone => {
       PhoneTypeOptionPB::try_from(bytes).map(|pb| PhoneTypeOption::from(pb).into())
     },
+    FieldType::Rollup => {
+      RollupTypeOptionPB::try_from(bytes).map(|pb| RollupTypeOption::from(pb).into())
+    },
   }
 }
 
@@ -304,6 +308,12 @@ pub fn type_option_to_pb(type_option: TypeOptionData, field_type: &FieldType) ->
         .try_into()
         .unwrap()
     },
+    FieldType::Rollup => {
+      let rollup_type_option: RollupTypeOption = type_option.into();
+      RollupTypeOptionPB::from(rollup_type_option)
+        .try_into()
+        .unwrap()
+    },
   }
 }
 
@@ -330,5 +340,6 @@ pub fn default_type_option_data_from_type(field_type: FieldType) -> TypeOptionDa
     FieldType::Status => StatusTypeOption::default().into(),
     FieldType::Email => EmailTypeOption.into(),
     FieldType::Phone => PhoneTypeOption.into(),
+    FieldType::Rollup => RollupTypeOption::default().into(),
   }
 }

@@ -33,6 +33,7 @@ abstract class DatabaseFilter extends Equatable {
       case FieldType.URL:
       case FieldType.Email:
       case FieldType.Phone:
+      case FieldType.Rollup:
         final data = TextFilterPB.fromBuffer(filterPB.data.data);
         return TextFilter(
           filterId: filterPB.id,

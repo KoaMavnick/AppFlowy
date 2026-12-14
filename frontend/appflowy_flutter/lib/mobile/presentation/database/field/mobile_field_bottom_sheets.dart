@@ -34,6 +34,7 @@ const mobileSupportedFieldTypes = [
   FieldType.Checklist,
   FieldType.LastEditedTime,
   FieldType.CreatedTime,
+  FieldType.Rollup,
 ];
 
 Future<FieldType?> showFieldTypeGridBottomSheet(

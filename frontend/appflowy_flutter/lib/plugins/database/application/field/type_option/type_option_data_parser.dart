@@ -71,3 +71,10 @@ class StatusTypeOptionDataParser extends TypeOptionParser<StatusTypeOptionPB> {
     return StatusTypeOptionPB.fromBuffer(buffer);
   }
 }
+
+class RollupTypeOptionDataParser extends TypeOptionParser<RollupTypeOptionPB> {
+  @override
+  RollupTypeOptionPB fromBuffer(List<int> buffer) {
+    return RollupTypeOptionPB.fromBuffer(buffer);
+  }
+}

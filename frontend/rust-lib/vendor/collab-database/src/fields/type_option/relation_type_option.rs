@@ -11,18 +11,32 @@ use std::str::FromStr;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RelationTypeOption {
   pub database_id: String,
+  #[serde(default)]
+  pub two_way: bool,
+  #[serde(default)]
+  pub related_field_id: String,
 }
 
 impl From<TypeOptionData> for RelationTypeOption {
   fn from(data: TypeOptionData) -> Self {
     let database_id: String = data.get_as("database_id").unwrap_or_default();
-    Self { database_id }
+    let two_way: bool = data.get_as("two_way").unwrap_or(false);
+    let related_field_id: String = data.get_as("related_field_id").unwrap_or_default();
+    Self {
+      database_id,
+      two_way,
+      related_field_id,
+    }
   }
 }
 
 impl From<RelationTypeOption> for TypeOptionData {
   fn from(data: RelationTypeOption) -> Self {
-    TypeOptionDataBuilder::from([("database_id".into(), data.database_id.into())])
+    TypeOptionDataBuilder::from([
+      ("database_id".into(), data.database_id.into()),
+      ("two_way".into(), data.two_way.into()),
+      ("related_field_id".into(), data.related_field_id.into()),
+    ])
   }
 }
 

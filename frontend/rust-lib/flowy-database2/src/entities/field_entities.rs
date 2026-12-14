@@ -444,6 +444,7 @@ pub enum FieldType {
   Status = 15,
   Email = 16,
   Phone = 17,
+  Rollup = 18,
 }
 
 impl Display for FieldType {
@@ -490,6 +491,7 @@ impl FieldType {
       FieldType::Status => "Status",
       FieldType::Email => "Email",
       FieldType::Phone => "Phone",
+      FieldType::Rollup => "Rollup",
     };
     s.to_string()
   }
@@ -564,6 +566,10 @@ impl FieldType {
 
   pub fn is_phone(&self) -> bool {
     matches!(self, FieldType::Phone)
+  }
+
+  pub fn is_rollup(&self) -> bool {
+    matches!(self, FieldType::Rollup)
   }
 
   pub fn can_be_group(&self) -> bool {

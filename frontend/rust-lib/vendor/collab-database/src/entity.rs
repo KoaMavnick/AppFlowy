@@ -9,6 +9,7 @@ use crate::fields::media_type_option::MediaTypeOption;
 use crate::fields::number_type_option::NumberTypeOption;
 use crate::fields::phone_type_option::PhoneTypeOption;
 use crate::fields::relation_type_option::RelationTypeOption;
+use crate::fields::rollup_type_option::RollupTypeOption;
 use crate::fields::select_type_option::{MultiSelectTypeOption, SingleSelectTypeOption};
 use crate::fields::status_type_option::StatusTypeOption;
 use crate::fields::summary_type_option::SummarizationTypeOption;
@@ -291,6 +292,7 @@ pub enum FieldType {
   Status = 15,
   Email = 16,
   Phone = 17,
+  Rollup = 18,
 }
 
 impl FieldType {
@@ -366,6 +368,7 @@ impl FieldType {
       FieldType::Status => "Status",
       FieldType::Email => "Email",
       FieldType::Phone => "Phone",
+      FieldType::Rollup => "Rollup",
     };
     s.to_string()
   }
@@ -442,6 +445,10 @@ impl FieldType {
     matches!(self, FieldType::Phone)
   }
 
+  pub fn is_rollup(&self) -> bool {
+    matches!(self, FieldType::Rollup)
+  }
+
   pub fn can_be_group(&self) -> bool {
     self.is_select_option() || self.is_status() || self.is_checkbox() || self.is_url()
   }
@@ -472,6 +479,7 @@ impl From<i64> for FieldType {
       15 => FieldType::Status,
       16 => FieldType::Email,
       17 => FieldType::Phone,
+      18 => FieldType::Rollup,
       _ => {
         error!("Unknown field type: {}, fallback to text", index);
         FieldType::RichText
@@ -503,6 +511,7 @@ pub fn default_type_option_data_from_type(field_type: FieldType) -> TypeOptionDa
     FieldType::Status => StatusTypeOption::default().into(),
     FieldType::Email => EmailTypeOption.into(),
     FieldType::Phone => PhoneTypeOption.into(),
+    FieldType::Rollup => RollupTypeOption::default().into(),
   }
 }
 

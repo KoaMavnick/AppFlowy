@@ -45,12 +45,20 @@ pub struct RelationCellChangesetPB {
 pub struct RelationTypeOptionPB {
   #[pb(index = 1)]
   pub database_id: String,
+
+  #[pb(index = 2)]
+  pub two_way: bool,
+
+  #[pb(index = 3)]
+  pub related_field_id: String,
 }
 
 impl From<RelationTypeOption> for RelationTypeOptionPB {
   fn from(value: RelationTypeOption) -> Self {
     RelationTypeOptionPB {
       database_id: value.database_id,
+      two_way: value.two_way,
+      related_field_id: value.related_field_id,
     }
   }
 }
@@ -59,6 +67,8 @@ impl From<RelationTypeOptionPB> for RelationTypeOption {
   fn from(value: RelationTypeOptionPB) -> Self {
     RelationTypeOption {
       database_id: value.database_id,
+      two_way: value.two_way,
+      related_field_id: value.related_field_id,
     }
   }
 }

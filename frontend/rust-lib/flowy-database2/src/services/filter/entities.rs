@@ -271,7 +271,11 @@ impl FilterInner {
     content: String,
   ) -> Self {
     let condition_and_content = match field_type {
-      FieldType::RichText | FieldType::URL | FieldType::Email | FieldType::Phone => {
+      FieldType::RichText
+      | FieldType::URL
+      | FieldType::Email
+      | FieldType::Phone
+      | FieldType::Rollup => {
         BoxAny::new(TextFilterPB::parse(condition as u8, content))
       },
       FieldType::Number => BoxAny::new(NumberFilterPB::parse(condition as u8, content)),
@@ -350,7 +354,11 @@ impl<'a> From<&'a Filter> for FilterMap {
       } => {
         let get_raw_condition_and_content = || -> Option<(u8, String)> {
           let (condition, content) = match field_type {
-            FieldType::RichText | FieldType::URL | FieldType::Email | FieldType::Phone => {
+            FieldType::RichText
+            | FieldType::URL
+            | FieldType::Email
+            | FieldType::Phone
+            | FieldType::Rollup => {
               let filter = condition_and_content.cloned::<TextFilterPB>()?;
               (filter.condition as u8, filter.content)
             },

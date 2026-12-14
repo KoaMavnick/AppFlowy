@@ -11,6 +11,7 @@ import '../card_cell_skeleton/checklist_card_cell.dart';
 import '../card_cell_skeleton/date_card_cell.dart';
 import '../card_cell_skeleton/number_card_cell.dart';
 import '../card_cell_skeleton/relation_card_cell.dart';
+import '../card_cell_skeleton/rollup_card_cell.dart';
 import '../card_cell_skeleton/select_option_card_cell.dart';
 import '../card_cell_skeleton/text_card_cell.dart';
 import '../card_cell_skeleton/time_card_cell.dart';
@@ -98,6 +99,10 @@ CardCellStyleMap mobileBoardCardCellStyleMap(BuildContext context) {
       padding: padding,
       textStyle: textStyle,
       wrap: true,
+    ),
+    FieldType.Rollup: RollupCardCellStyle(
+      padding: padding,
+      textStyle: textStyle,
     ),
     FieldType.Summary: SummaryCardCellStyle(
       padding: padding,

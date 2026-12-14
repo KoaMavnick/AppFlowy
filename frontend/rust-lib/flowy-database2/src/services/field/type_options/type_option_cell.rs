@@ -15,6 +15,7 @@ use collab_database::fields::media_type_option::MediaTypeOption;
 use collab_database::fields::number_type_option::NumberTypeOption;
 use collab_database::fields::phone_type_option::PhoneTypeOption;
 use collab_database::fields::relation_type_option::RelationTypeOption;
+use collab_database::fields::rollup_type_option::RollupTypeOption;
 use collab_database::fields::select_type_option::{MultiSelectTypeOption, SingleSelectTypeOption};
 use collab_database::fields::status_type_option::StatusTypeOption;
 use collab_database::fields::summary_type_option::SummarizationTypeOption;
@@ -537,6 +538,16 @@ impl<'a> TypeOptionCellExt<'a> {
       FieldType::Phone => self
         .field
         .get_type_option::<PhoneTypeOption>(field_type)
+        .map(|type_option| {
+          TypeOptionCellDataHandlerImpl::new_with_boxed(
+            type_option,
+            field_type,
+            self.cell_data_cache.clone(),
+          )
+        }),
+      FieldType::Rollup => self
+        .field
+        .get_type_option::<RollupTypeOption>(field_type)
         .map(|type_option| {
           TypeOptionCellDataHandlerImpl::new_with_boxed(
             type_option,

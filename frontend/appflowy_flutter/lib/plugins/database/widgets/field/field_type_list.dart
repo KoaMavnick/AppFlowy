@@ -25,6 +25,7 @@ const List<FieldType> _supportedFieldTypes = [
   FieldType.LastEditedTime,
   FieldType.CreatedTime,
   FieldType.Relation,
+  FieldType.Rollup,
   FieldType.Summary,
   FieldType.Translate,
 ];

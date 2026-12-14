@@ -212,3 +212,22 @@ class MediaCellDataParser implements CellDataParser<MediaCellDataPB> {
     }
   }
 }
+
+class RollupCellDataParser implements CellDataParser<RollupCellDataPB> {
+  @override
+  RollupCellDataPB? parserData(List<int> data) {
+    if (data.isEmpty) {
+      return null;
+    }
+    try {
+      return RollupCellDataPB.fromBuffer(data);
+    } catch (e) {
+      try {
+        return RollupCellDataPB(display: utf8.decode(data));
+      } catch (_) {
+        Log.error("Failed to parse rollup cell data: $e");
+        return null;
+      }
+    }
+  }
+}

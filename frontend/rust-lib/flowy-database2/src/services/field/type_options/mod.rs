@@ -5,6 +5,7 @@ pub mod date_type_option;
 pub mod media_type_option;
 pub mod number_type_option;
 pub mod relation_type_option;
+pub mod rollup_type_option;
 pub mod selection_type_option;
 pub mod status_type_option;
 pub mod summary_type_option;
@@ -23,6 +24,7 @@ pub use date_type_option::*;
 
 pub use number_type_option::*;
 pub use relation_type_option::*;
+pub use rollup_type_option::*;
 pub use selection_type_option::*;
 pub use text_type_option::*;
 pub use time_type_option::*;

@@ -22,6 +22,7 @@ macro_rules! impl_into_field_type {
           15 => FieldType::Status,
           16 => FieldType::Email,
           17 => FieldType::Phone,
+          18 => FieldType::Rollup,
           _ => {
             tracing::error!("🔴Can't parse FieldType from value: {}", ty);
             FieldType::RichText

@@ -93,6 +93,46 @@ class RelationTypeOptionEditorFactory implements TypeOptionEditorFactory {
                   );
                 },
               ),
+              if (typeOption.databaseId.isNotEmpty) ...[
+                const VSpace(4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  height: GridSize.popoverItemHeight,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const FlowyText.regular(
+                              'Two-way relation',
+                              fontSize: 13,
+                            ),
+                            if (typeOption.relatedFieldId.isNotEmpty)
+                              FlowyText.regular(
+                                'Synced column linked',
+                                fontSize: 10,
+                                color: Theme.of(context).hintColor,
+                              ),
+                          ],
+                        ),
+                      ),
+                      Switch.adaptive(
+                        value: typeOption.twoWay,
+                        onChanged: (value) {
+                          final updated = _updateTypeOption(
+                            typeOption: typeOption,
+                            databaseId: typeOption.databaseId,
+                            twoWay: value,
+                          );
+                          onTypeOptionUpdated(updated.writeToBuffer());
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           );
         },
@@ -107,10 +147,14 @@ class RelationTypeOptionEditorFactory implements TypeOptionEditorFactory {
   RelationTypeOptionPB _updateTypeOption({
     required RelationTypeOptionPB typeOption,
     required String databaseId,
+    bool? twoWay,
   }) {
     typeOption.freeze();
     return typeOption.rebuild((typeOption) {
       typeOption.databaseId = databaseId;
+      if (twoWay != null) {
+        typeOption.twoWay = twoWay;
+      }
     });
   }
 }

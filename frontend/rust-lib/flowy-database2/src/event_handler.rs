@@ -38,6 +38,7 @@ pub(crate) async fn get_database_data_handler(
     .get_database_id_with_view_id(view_id.as_ref())
     .await?;
   let database_editor = manager.get_or_init_database_editor(&database_id).await?;
+  let _ = manager.refresh_rollups_for_database(&database_editor).await;
   let start = std::time::Instant::now();
   let data = database_editor
     .open_database_view(view_id.as_ref(), None)
@@ -291,6 +292,18 @@ pub(crate) async fn update_field_type_option_handler(
     database_editor
       .update_field_type_option(&params.field_id, type_option_data, old_field)
       .await?;
+    match field_type {
+      FieldType::Relation => {
+        let _ = manager
+          .sync_two_way_relation_setup(&database_editor, &params.view_id, &params.field_id)
+          .await;
+        let _ = manager.refresh_rollups_for_database(&database_editor).await;
+      },
+      FieldType::Rollup => {
+        let _ = manager.refresh_rollups_for_database(&database_editor).await;
+      },
+      _ => {},
+    }
   }
   Ok(())
 }
@@ -587,6 +600,8 @@ pub(crate) async fn update_cell_handler(
       BoxAny::new(params.cell_changeset),
     )
     .await?;
+  let db_id = database_editor.database_id().await;
+  let _ = manager.refresh_dependent_rollups(&db_id).await;
   Ok(())
 }
 
@@ -676,6 +691,8 @@ pub(crate) async fn update_select_option_cell_handler(
       BoxAny::new(changeset),
     )
     .await?;
+  let db_id = database_editor.database_id().await;
+  let _ = manager.refresh_dependent_rollups(&db_id).await;
   Ok(())
 }
 
@@ -1218,9 +1235,15 @@ pub(crate) async fn update_relation_cell_handler(
       &view_id,
       &cell_id.row_id,
       &cell_id.field_id,
-      BoxAny::new(params),
+      BoxAny::new(params.clone()),
     )
     .await?;
+  let _ = manager
+    .sync_two_way_relation_cell(&database_editor, &cell_id.row_id, &cell_id.field_id, &params)
+    .await;
+  let _ = manager.refresh_rollups_for_database(&database_editor).await;
+  let db_id = database_editor.database_id().await;
+  let _ = manager.refresh_dependent_rollups(&db_id).await;
   Ok(())
 }
 

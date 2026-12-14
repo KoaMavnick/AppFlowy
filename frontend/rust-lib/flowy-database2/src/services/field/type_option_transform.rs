@@ -11,6 +11,7 @@ use collab_database::fields::media_type_option::MediaTypeOption;
 use collab_database::fields::number_type_option::NumberTypeOption;
 use collab_database::fields::phone_type_option::PhoneTypeOption;
 use collab_database::fields::relation_type_option::RelationTypeOption;
+use collab_database::fields::rollup_type_option::RollupTypeOption;
 use collab_database::fields::select_type_option::{MultiSelectTypeOption, SingleSelectTypeOption};
 use collab_database::fields::status_type_option::StatusTypeOption;
 use collab_database::fields::summary_type_option::SummarizationTypeOption;
@@ -147,6 +148,9 @@ fn get_type_option_transform_handler(
     },
     FieldType::Phone => {
       Box::new(PhoneTypeOption::from(type_option_data)) as Box<dyn TypeOptionTransformHandler>
+    },
+    FieldType::Rollup => {
+      Box::new(RollupTypeOption::from(type_option_data)) as Box<dyn TypeOptionTransformHandler>
     },
   }
 }

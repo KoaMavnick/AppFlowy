@@ -128,6 +128,8 @@ class FieldOptionValues {
       case FieldType.Checkbox:
       case FieldType.Time:
         return null;
+      case FieldType.Rollup:
+        return RollupTypeOptionPB().writeToBuffer();
       case FieldType.Status:
         return StatusTypeOptionPB(
           options: selectOption,
