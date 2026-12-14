@@ -162,21 +162,8 @@ class _PlanIndicatorState extends State<PlanIndicator> {
 
   @override
   Widget build(BuildContext context) {
-    const textGradient = LinearGradient(
-      begin: Alignment.bottomLeft,
-      end: Alignment.bottomRight,
-      colors: [Color(0xFF8032FF), Color(0xFFEF35FF)],
-      stops: [0.1545, 0.8225],
-    );
-
-    final backgroundGradient = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [
-        const Color(0xFF8032FF).withValues(alpha: .1),
-        const Color(0xFFEF35FF).withValues(alpha: .1),
-      ],
-    );
+    final colorScheme = Theme.of(context).colorScheme;
+    final afTheme = AFThemeExtension.of(context);
 
     return AppFlowyPopover(
       controller: popoverController,
@@ -252,7 +239,7 @@ class _PlanIndicatorState extends State<PlanIndicator> {
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            gradient: backgroundGradient,
+            color: afTheme.tint9,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
@@ -262,13 +249,9 @@ class _PlanIndicatorState extends State<PlanIndicator> {
                 blendMode: null,
               ),
               const HSpace(6),
-              ShaderMask(
-                shaderCallback: (bounds) => textGradient.createShader(bounds),
-                blendMode: BlendMode.srcIn,
-                child: FlowyText(
-                  widget.text,
-                  color: AFThemeExtension.of(context).strongText,
-                ),
+              FlowyText(
+                widget.text,
+                color: colorScheme.primary,
               ),
             ],
           ),

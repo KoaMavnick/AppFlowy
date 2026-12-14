@@ -674,21 +674,22 @@ class _VisualWikiStudioSurfaceState extends State<_VisualWikiStudioSurface> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final selected = _selectedCard;
 
     return Container(
-      color: isDark ? const Color(0xFF0B1120) : const Color(0xFFF1F5F9),
+      color: theme.scaffoldBackgroundColor,
       child: Column(
         children: [
           // Canva-style Top Studio Bar
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              color: theme.cardColor,
               border: Border(
                 bottom: BorderSide(
-                  color: Theme.of(context).dividerColor.withValues(alpha: 0.4),
+                  color: theme.dividerColor.withValues(alpha: 0.45),
                 ),
               ),
             ),
@@ -696,10 +697,10 @@ class _VisualWikiStudioSurfaceState extends State<_VisualWikiStudioSurface> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.dashboard_customize_rounded,
                     size: 18,
-                    color: Color(0xFFEC4899),
+                    color: theme.colorScheme.primary,
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -811,9 +812,7 @@ class _VisualWikiStudioSurfaceState extends State<_VisualWikiStudioSurface> {
                       width: 1800,
                       height: 1200,
                       decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF0F172A)
-                            : const Color(0xFFF8FAFC),
+                        color: Theme.of(context).scaffoldBackgroundColor,
                       ),
                       child: Stack(
                         children: [
@@ -898,8 +897,8 @@ class _VisualWikiStudioSurfaceState extends State<_VisualWikiStudioSurface> {
         color: isHero
             ? null
             : isSticky
-                ? accent.withValues(alpha: isDark ? 0.28 : 0.16)
-                : (isDark ? const Color(0xFF1E293B) : Colors.white),
+                ? accent.withValues(alpha: isDark ? 0.22 : 0.14)
+                : Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isSelected
@@ -937,7 +936,7 @@ class _VisualWikiStudioSurfaceState extends State<_VisualWikiStudioSurface> {
                     fontWeight: FontWeight.w800,
                     color: isHero
                         ? Colors.white
-                        : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                        : Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -1138,7 +1137,7 @@ class _VisualWikiStudioSurfaceState extends State<_VisualWikiStudioSurface> {
               height: 1.35,
               color: isHero
                   ? Colors.white.withValues(alpha: 0.92)
-                  : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         ),

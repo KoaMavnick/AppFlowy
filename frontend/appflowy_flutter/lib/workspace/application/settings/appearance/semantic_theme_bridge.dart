@@ -22,9 +22,9 @@ class NotelySemanticThemeBridge {
 
     return AppFlowyThemeData(
       textStyle: base.textStyle,
-      textColorScheme: _buildTextColors(cs, base.textColorScheme),
-      iconColorScheme: _buildIconColors(cs, base.iconColorScheme),
-      borderColorScheme: _buildBorderColors(cs, base.borderColorScheme),
+      textColorScheme: _buildTextColors(cs, base.textColorScheme, isLight),
+      iconColorScheme: _buildIconColors(cs, base.iconColorScheme, isLight),
+      borderColorScheme: _buildBorderColors(cs, base.borderColorScheme, isLight),
       fillColorScheme: _buildFillColors(cs, base.fillColorScheme, isLight),
       surfaceColorScheme: _buildSurfaceColors(cs, base.surfaceColorScheme),
       surfaceContainerColorScheme: AppFlowySurfaceContainerColorScheme(
@@ -44,50 +44,62 @@ class NotelySemanticThemeBridge {
     );
   }
 
+  static Color _readableAccentOnSurface(FlowyColorScheme cs, bool isLight) {
+    if (isLight) return cs.primary;
+    // Ensure link/action text in dark mode passes WCAG AA >= 4.5:1 on #252525/#191919.
+    return cs.primary.computeLuminance() < 0.28
+        ? const Color(0xFF6BA6F8)
+        : cs.primary;
+  }
+
   static AppFlowyTextColorScheme _buildTextColors(
     FlowyColorScheme cs,
     AppFlowyTextColorScheme base,
+    bool isLight,
   ) {
+    final accentText = _readableAccentOnSurface(cs, isLight);
     return AppFlowyTextColorScheme(
       primary: cs.text,
       secondary: cs.secondaryText,
       tertiary: cs.hint,
       quaternary: cs.borderColor,
       onFill: cs.onPrimary,
-      action: cs.primary,
-      actionHover: cs.main2,
-      info: cs.primary,
-      infoHover: cs.main2,
+      action: accentText,
+      actionHover: accentText,
+      info: accentText,
+      infoHover: accentText,
       success: cs.green,
       successHover: cs.green,
       warning: cs.yellow,
       warningHover: cs.yellow,
       error: cs.red,
       errorHover: cs.red,
-      featured: base.featured,
-      featuredHover: base.featuredHover,
+      featured: accentText,
+      featuredHover: accentText,
     );
   }
 
   static AppFlowyIconColorScheme _buildIconColors(
     FlowyColorScheme cs,
     AppFlowyIconColorScheme base,
+    bool isLight,
   ) {
+    final accentIcon = _readableAccentOnSurface(cs, isLight);
     return AppFlowyIconColorScheme(
       primary: cs.icon,
       secondary: cs.lightIconColor,
       tertiary: cs.hint,
       quaternary: cs.borderColor,
-      infoThick: cs.primary,
-      infoThickHover: cs.main2,
+      infoThick: accentIcon,
+      infoThickHover: accentIcon,
       successThick: cs.green,
       successThickHover: cs.green,
       warningThick: cs.yellow,
       warningThickHover: cs.yellow,
       errorThick: cs.red,
       errorThickHover: cs.red,
-      featuredThick: base.featuredThick,
-      featuredThickHover: base.featuredThickHover,
+      featuredThick: accentIcon,
+      featuredThickHover: accentIcon,
       onFill: cs.onPrimary,
     );
   }
@@ -95,7 +107,9 @@ class NotelySemanticThemeBridge {
   static AppFlowyBorderColorScheme _buildBorderColors(
     FlowyColorScheme cs,
     AppFlowyBorderColorScheme base,
+    bool isLight,
   ) {
+    final accentBorder = _readableAccentOnSurface(cs, isLight);
     return AppFlowyBorderColorScheme(
       primary: cs.borderColor,
       primaryHover: cs.shader4,
@@ -103,18 +117,18 @@ class NotelySemanticThemeBridge {
       secondaryHover: cs.text,
       tertiary: cs.text,
       tertiaryHover: cs.strongText,
-      themeThick: cs.primary,
-      themeThickHover: cs.main2,
-      infoThick: cs.primary,
-      infoThickHover: cs.main2,
+      themeThick: accentBorder,
+      themeThickHover: accentBorder,
+      infoThick: accentBorder,
+      infoThickHover: accentBorder,
       successThick: cs.green,
       successThickHover: cs.green,
       warningThick: cs.yellow,
       warningThickHover: cs.yellow,
       errorThick: cs.red,
       errorThickHover: cs.red,
-      featuredThick: base.featuredThick,
-      featuredThickHover: base.featuredThickHover,
+      featuredThick: accentBorder,
+      featuredThickHover: accentBorder,
     );
   }
 
@@ -159,10 +173,10 @@ class NotelySemanticThemeBridge {
       errorThick: cs.red,
       errorThickHover: cs.red,
       errorSelect: cs.red.withValues(alpha: 0.12),
-      featuredLight: cs.tint1,
-      featuredLightHover: cs.tint1,
-      featuredThick: base.featuredThick,
-      featuredThickHover: base.featuredThickHover,
+      featuredLight: cs.tint9,
+      featuredLightHover: cs.tint9,
+      featuredThick: cs.primary,
+      featuredThickHover: cs.main2,
     );
   }
 

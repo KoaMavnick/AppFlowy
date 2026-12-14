@@ -68,12 +68,7 @@ class _SpaceMigrationState extends State<SpaceMigration> {
   }
 
   Widget _buildCollapsedMigrationContent() {
-    const linearGradient = LinearGradient(
-      begin: Alignment.bottomLeft,
-      end: Alignment.bottomRight,
-      colors: [Color(0xFF8032FF), Color(0xFFEF35FF)],
-      stops: [0.1545, 0.8225],
-    );
+    final accent = Theme.of(context).colorScheme.primary;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: () => setState(() => _isExpanded = true),
@@ -85,13 +80,9 @@ class _SpaceMigrationState extends State<SpaceMigration> {
           ),
           const HSpace(8.0),
           Expanded(
-            child: ShaderMask(
-              shaderCallback: (Rect bounds) =>
-                  linearGradient.createShader(bounds),
-              blendMode: BlendMode.srcIn,
-              child: FlowyText(
-                LocaleKeys.space_upgradeYourSpace.tr(),
-              ),
+            child: FlowyText(
+              LocaleKeys.space_upgradeYourSpace.tr(),
+              color: accent,
             ),
           ),
           const FlowySvg(
@@ -145,7 +136,7 @@ class _ExpandedUpgradeButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: ShapeDecoration(
-          color: const Color(0xFFA44AFD),
+          color: Theme.of(context).colorScheme.primary,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
         ),
         child: FlowyText(

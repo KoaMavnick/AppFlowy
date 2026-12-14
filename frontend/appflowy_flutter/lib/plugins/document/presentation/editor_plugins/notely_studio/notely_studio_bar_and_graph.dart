@@ -340,7 +340,8 @@ class _NotelyKnowledgeGraphModalState
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final graph = _graph;
 
     return Dialog(
@@ -354,12 +355,12 @@ class _NotelyKnowledgeGraphModalState
           children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              color: theme.cardColor,
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.hub_rounded,
-                    color: Color(0xFF10B981),
+                    color: theme.colorScheme.primary,
                     size: 20,
                   ),
                   const SizedBox(width: 8),
@@ -399,9 +400,7 @@ class _NotelyKnowledgeGraphModalState
               child: _loading || graph == null
                   ? const Center(child: CircularProgressIndicator())
                   : Container(
-                      color: isDark
-                          ? const Color(0xFF0B1120)
-                          : const Color(0xFFF8FAFC),
+                      color: theme.scaffoldBackgroundColor,
                       child: InteractiveViewer(
                         constrained: false,
                         boundaryMargin: const EdgeInsets.all(400),
@@ -440,10 +439,12 @@ class _NotelyKnowledgeGraphModalState
   }
 
   Widget _buildGraphNode(ViewPB view, bool isDark) {
+    final theme = Theme.of(context);
     final pos = _positions[view.id] ?? const Offset(500, 340);
     final isCurrent = view.id == widget.currentViewId;
-    final color =
-        isCurrent ? const Color(0xFF10B981) : const Color(0xFF6366F1);
+    final color = isCurrent
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
 
     return Positioned(
       left: pos.dx - 70,
@@ -490,11 +491,10 @@ class _NotelyKnowledgeGraphModalState
               constraints: const BoxConstraints(maxWidth: 140),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: (isDark ? const Color(0xFF1E293B) : Colors.white)
-                    .withValues(alpha: 0.92),
+                color: theme.cardColor.withValues(alpha: 0.94),
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                  color: color.withValues(alpha: isCurrent ? 0.8 : 0.3),
+                  color: color.withValues(alpha: isCurrent ? 0.8 : 0.35),
                 ),
               ),
               child: Text(
@@ -537,7 +537,7 @@ class _GraphEdgePainter extends CustomPainter {
           e.fromId == currentViewId || e.toId == currentViewId;
       final paint = Paint()
         ..color = touchesCurrent
-            ? const Color(0xFF10B981).withValues(alpha: 0.75)
+            ? const Color(0xFF1A6DC4).withValues(alpha: 0.72)
             : (isDark ? Colors.white30 : Colors.black26)
         ..strokeWidth = touchesCurrent ? 2.2 : 1.3;
       canvas.drawLine(a, b, paint);

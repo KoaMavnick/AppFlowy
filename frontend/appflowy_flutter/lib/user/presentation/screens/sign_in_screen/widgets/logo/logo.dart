@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Notely logo: indigo→violet rounded square with a white "N".
+/// Notely logo: clean neutral mark with crisp white "N".
 class AFLogo extends StatelessWidget {
   const AFLogo({
     super.key,
@@ -11,16 +11,18 @@ class AFLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: size.width,
       height: size.height,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(size.width * 0.22),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF4F46E5), Color(0xFF8B5CF6)],
+        color: isDark ? const Color(0xFF2F2F2F) : const Color(0xFF242424),
+        border: Border.all(
+          color: isDark
+              ? const Color(0xFF454545)
+              : const Color(0xFF1A1A1A),
         ),
       ),
       child: Text(

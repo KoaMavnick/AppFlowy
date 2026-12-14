@@ -33,7 +33,7 @@ class SidebarUpgradeApplicationButton extends StatelessWidget {
           _buildDescription(),
           const VSpace(10),
           // update button
-          _buildUpdateButton(),
+          _buildUpdateButton(context),
         ],
       ),
     );
@@ -74,7 +74,7 @@ class SidebarUpgradeApplicationButton extends StatelessWidget {
     );
   }
 
-  Widget _buildUpdateButton() {
+  Widget _buildUpdateButton(BuildContext context) {
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -86,7 +86,7 @@ class SidebarUpgradeApplicationButton extends StatelessWidget {
             vertical: 6,
           ),
           decoration: ShapeDecoration(
-            color: const Color(0xFFA44AFD),
+            color: Theme.of(context).colorScheme.primary,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(9),
             ),

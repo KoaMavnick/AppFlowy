@@ -9,8 +9,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **1.** Sidebar multi-select bug (done — checkbox/Ctrl+click/Shift+click multi-select, bulk delete & move with nested ancestor deduplication verified in `sidebar_selection_test.dart`)
 - [x] **2.** Remove colored pill bar (`NotelyStudioQuickBar`) from every page; keep clean collapsible backlinks footer/panel (done — removed `NotelyStudioQuickBar` + colored pill classes from `editor_page.dart` & `notely_studio_bar_and_graph.dart`; `NotelyBacklinksFooter` now collapsed by default with neutral semantic styling)
 - [x] **3.** Full Notely rebrand (UI strings, window title, about page, telemetry/update feeds, installers; Open Source Licenses page; Notely-only updater) (done — rebranded English localization/codegen maps, installers/Android `applicationId`, removed upstream AppFlowy update feeds & links, wired Open Source Licenses + Notely updater in About)
-- [ ] **4.** Colour cleanup (neutral greys base, single accent, muted desaturated tags/selects converted to semantic theme tokens)
-- [ ] **5.** WCAG AA (4.5:1) contrast & readability audit across Light and Dark modes + automated test
+- [x] **4.** Colour cleanup (neutral greys base, single accent, muted desaturated tags/selects converted to semantic theme tokens) (done — updated `DefaultColorScheme` light/dark & `NotelySemanticThemeBridge` to neutral greys + single accent `#1A6DC4`, desaturated Notion-like `tint1..tint9`, removed neon gradients & hardcoded studio colors)
+- [x] **5.** WCAG AA (4.5:1) contrast & readability audit across Light and Dark modes + automated test (done — calibrated `secondaryText`, `hint`, `primary`, `red`, `yellow`, `green`, and dark-mode readable action text; verified with `wcag_contrast_test.dart`)
 - [ ] **6.** Responsiveness pass (narrow desktop, tablet, Android phone drawer, wrapping toolbars, horizontal table/board scrolling)
 - [ ] **7.** Emoji picker performance (startup preload on idle, virtualized grid, cached categories, fast search)
 - [ ] **8.** Wiki page storage audit & fix (wiki pages nested strictly under wiki root, no top-level sidebar leaks)
