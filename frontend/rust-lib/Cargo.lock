@@ -996,15 +996,17 @@ dependencies = [
 [[package]]
 name = "collab-database"
 version = "0.2.0"
-source = "git+https://github.com/AppFlowy-IO/AppFlowy-Collab?rev=4dfccef#4dfccefb9e4fd35240107b93fb4b5966295b452e"
 dependencies = [
  "anyhow",
+ "assert-json-diff",
  "async-trait",
  "base64 0.22.1",
  "chrono",
  "chrono-tz 0.10.0",
  "collab",
+ "collab-database",
  "collab-entity",
+ "collab-plugins",
  "csv",
  "dashmap 5.5.3",
  "fancy-regex 0.13.0",
@@ -1015,6 +1017,7 @@ dependencies = [
  "lazy_static",
  "nanoid",
  "percent-encoding",
+ "rand 0.8.5",
  "rayon",
  "rust_decimal",
  "rusty-money",
@@ -1024,13 +1027,16 @@ dependencies = [
  "sha2",
  "strum 0.25.0",
  "strum_macros 0.25.2",
+ "tempfile",
  "thiserror 1.0.64",
  "tokio",
  "tokio-stream",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
  "uuid",
  "yrs",
+ "zip 0.6.6",
 ]
 
 [[package]]
@@ -1099,9 +1105,9 @@ dependencies = [
 [[package]]
 name = "collab-importer"
 version = "0.1.0"
-source = "git+https://github.com/AppFlowy-IO/AppFlowy-Collab?rev=4dfccef#4dfccefb9e4fd35240107b93fb4b5966295b452e"
 dependencies = [
  "anyhow",
+ "assert-json-diff",
  "async-recursion",
  "async-trait",
  "async_zip",
@@ -1120,16 +1126,19 @@ dependencies = [
  "fxhash",
  "hex",
  "markdown",
+ "nanoid",
  "percent-encoding",
  "rayon",
  "sanitize-filename",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "thiserror 1.0.64",
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
  "uuid",
  "walkdir",
  "zip 0.6.6",
