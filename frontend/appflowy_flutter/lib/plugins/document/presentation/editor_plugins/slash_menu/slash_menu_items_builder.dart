@@ -115,6 +115,12 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     if (documentBloc != null) calendarSlashMenuItem(documentBloc),
     referencedCalendarSlashMenuItem,
 
+    // gallery, list, timeline & unified linked database picker
+    if (documentBloc != null) galleryDatabaseSlashMenuItem(documentBloc),
+    if (documentBloc != null) listDatabaseSlashMenuItem(documentBloc),
+    if (documentBloc != null) timelineDatabaseSlashMenuItem(documentBloc),
+    if (documentBloc != null) linkedDatabaseSlashMenuItem(documentBloc),
+
     // callout
     calloutSlashMenuItem,
 

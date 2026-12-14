@@ -1,8 +1,10 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
+import 'package:appflowy/plugins/database/widgets/database_layout_ext.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -57,6 +59,45 @@ extension InsertDatabase on EditorState {
         ? await _insertDocumentReference(childView, selection, node)
         : await _insertDatabaseReference(childView, selection.end.path);
 
+    await apply(transaction);
+  }
+
+  /// Creates and embeds a linked view of `databaseId` with any supported
+  /// [DatabaseLayoutPB] (Grid, Board, Calendar, Gallery, List, Timeline).
+  Future<void> insertLinkedDatabaseView({
+    required String parentViewId,
+    required String databaseId,
+    required String databaseName,
+    required DatabaseLayoutPB databaseLayout,
+  }) async {
+    final selection = this.selection;
+    if (selection == null || !selection.isCollapsed) {
+      return;
+    }
+
+    final ref = await ViewBackendService.createDatabaseLinkedView(
+      parentViewId: parentViewId,
+      name: '$databaseName (${databaseLayout.layoutName})',
+      layoutType: databaseLayout.layoutType,
+      databaseLayout: databaseLayout,
+      databaseId: databaseId,
+    ).then((value) => value.toNullable());
+
+    if (ref == null) {
+      return;
+    }
+
+    final transaction = this.transaction;
+    transaction.insertNode(
+      selection.end.path,
+      Node(
+        type: _convertPageType(ref),
+        attributes: {
+          DatabaseBlockKeys.parentID: parentViewId,
+          DatabaseBlockKeys.viewID: ref.id,
+        },
+      ),
+    );
     await apply(transaction);
   }
 

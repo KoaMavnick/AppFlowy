@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:appflowy/core/config/kv.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
@@ -13,6 +16,7 @@ import 'package:appflowy/user/application/reminder/reminder_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/user_profile.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +26,10 @@ import 'package:provider/provider.dart';
 import '../cell/editable_cell_builder.dart';
 import 'row_banner.dart';
 import 'row_property.dart';
+
+enum RowPeekMode { center, side }
+
+const _kRowPeekModeStorageKey = 'notely_row_peek_mode';
 
 class RowDetailPage extends StatefulWidget with FlowyOverlayDelegate {
   const RowDetailPage({
@@ -51,12 +59,42 @@ class _RowDetailPageState extends State<RowDetailPage> {
   late final ScrollController scrollController;
 
   double scrollOffset = 0;
+  static RowPeekMode _lastPeekMode = RowPeekMode.center;
+  late RowPeekMode _peekMode = _lastPeekMode;
 
   @override
   void initState() {
     super.initState();
     scrollController =
         ScrollController(onAttach: (_) => attachScrollListener());
+    _loadSavedPeekMode();
+  }
+
+  Future<void> _loadSavedPeekMode() async {
+    final stored = await getIt<KeyValueStorage>().get(_kRowPeekModeStorageKey);
+    if (!mounted || stored == null) return;
+    final mode = stored == 'side' ? RowPeekMode.side : RowPeekMode.center;
+    if (mode != _peekMode) {
+      setState(() {
+        _peekMode = mode;
+        _lastPeekMode = mode;
+      });
+    }
+  }
+
+  void _togglePeekMode() {
+    final next =
+        _peekMode == RowPeekMode.center ? RowPeekMode.side : RowPeekMode.center;
+    setState(() {
+      _peekMode = next;
+      _lastPeekMode = next;
+    });
+    unawaited(
+      getIt<KeyValueStorage>().set(
+        _kRowPeekModeStorageKey,
+        next == RowPeekMode.side ? 'side' : 'center',
+      ),
+    );
   }
 
   void attachScrollListener() => scrollController.addListener(onScrollChanged);
@@ -70,80 +108,102 @@ class _RowDetailPageState extends State<RowDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    return FlowyDialog(
-      child: ChangeNotifierProvider.value(
-        value: dropManagerState,
-        child: MultiBlocProvider(
-          providers: [
-            BlocProvider(
-              create: (_) => RowDetailBloc(
-                fieldController: widget.databaseController.fieldController,
-                rowController: widget.rowController,
-              ),
+    final bodyContent = ChangeNotifierProvider.value(
+      value: dropManagerState,
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider(
+            create: (_) => RowDetailBloc(
+              fieldController: widget.databaseController.fieldController,
+              rowController: widget.rowController,
             ),
-            BlocProvider.value(value: getIt<ReminderBloc>()),
-          ],
-          child: BlocBuilder<RowDetailBloc, RowDetailState>(
-            builder: (context, state) => Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(
-                  child: NestedScrollView(
-                    controller: scrollController,
-                    headerSliverBuilder:
-                        (BuildContext context, bool innerBoxIsScrolled) {
-                      return <Widget>[
-                        SliverToBoxAdapter(
-                          child: Column(
-                            children: [
-                              RowBanner(
-                                databaseController: widget.databaseController,
-                                rowController: widget.rowController,
+          ),
+          BlocProvider.value(value: getIt<ReminderBloc>()),
+        ],
+        child: BlocBuilder<RowDetailBloc, RowDetailState>(
+          builder: (context, state) => Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: NestedScrollView(
+                  controller: scrollController,
+                  headerSliverBuilder:
+                      (BuildContext context, bool innerBoxIsScrolled) {
+                    return <Widget>[
+                      SliverToBoxAdapter(
+                        child: Column(
+                          children: [
+                            RowBanner(
+                              databaseController: widget.databaseController,
+                              rowController: widget.rowController,
+                              cellBuilder: cellBuilder,
+                              allowOpenAsFullPage: widget.allowOpenAsFullPage,
+                              userProfile: widget.userProfile,
+                            ),
+                            const VSpace(16),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.only(left: 40, right: 60),
+                              child: RowPropertyList(
                                 cellBuilder: cellBuilder,
-                                allowOpenAsFullPage: widget.allowOpenAsFullPage,
-                                userProfile: widget.userProfile,
+                                viewId: widget.databaseController.viewId,
+                                fieldController:
+                                    widget.databaseController.fieldController,
                               ),
-                              const VSpace(16),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.only(left: 40, right: 60),
-                                child: RowPropertyList(
-                                  cellBuilder: cellBuilder,
-                                  viewId: widget.databaseController.viewId,
-                                  fieldController:
-                                      widget.databaseController.fieldController,
-                                ),
-                              ),
-                              const VSpace(20),
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 60),
-                                child: Divider(height: 1.0),
-                              ),
-                              const VSpace(20),
-                            ],
-                          ),
+                            ),
+                            const VSpace(20),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 60),
+                              child: Divider(height: 1.0),
+                            ),
+                            const VSpace(20),
+                          ],
                         ),
-                      ];
-                    },
-                    body: RowDocument(
-                      viewId: widget.rowController.viewId,
-                      rowId: widget.rowController.rowId,
-                    ),
+                      ),
+                    ];
+                  },
+                  body: RowDocument(
+                    viewId: widget.rowController.viewId,
+                    rowId: widget.rowController.rowId,
                   ),
                 ),
-                Positioned(
-                  top: calculateActionsOffset(
-                    state.rowMeta.cover.data.isNotEmpty,
-                  ),
-                  right: 12,
-                  child: Row(children: actions(context)),
+              ),
+              Positioned(
+                top: calculateActionsOffset(
+                  state.rowMeta.cover.data.isNotEmpty,
                 ),
-              ],
-            ),
+                right: 12,
+                child: Row(children: actions(context)),
+              ),
+            ],
           ),
         ),
       ),
     );
+
+    if (_peekMode == RowPeekMode.side) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: Material(
+          color: AFThemeExtension.of(context).background,
+          elevation: 16,
+          child: Container(
+            width: 560,
+            height: double.infinity,
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: AFThemeExtension.of(context).borderColor,
+                ),
+              ),
+            ),
+            child: bodyContent,
+          ),
+        ),
+      );
+    }
+
+    return FlowyDialog(child: bodyContent);
   }
 
   void onScrollChanged() {
@@ -167,6 +227,24 @@ class _RowDetailPageState extends State<RowDetailPage> {
 
   List<Widget> actions(BuildContext context) {
     return [
+      FlowyTooltip(
+        message: _peekMode == RowPeekMode.center
+            ? 'Switch to side peek'
+            : 'Switch to center peek',
+        child: FlowyIconButton(
+          width: 24,
+          height: 24,
+          icon: Icon(
+            _peekMode == RowPeekMode.center
+                ? Icons.view_sidebar_outlined
+                : Icons.center_focus_strong_outlined,
+            size: 16,
+            color: Theme.of(context).hintColor,
+          ),
+          onPressed: _togglePeekMode,
+        ),
+      ),
+      const HSpace(4),
       if (widget.allowOpenAsFullPage) ...[
         FlowyTooltip(
           message: LocaleKeys.grid_rowPage_openAsFullPage.tr(),
