@@ -150,6 +150,7 @@ class FlowyRunner {
           if (isAppFlowyCloudEnabled) InitAppFlowyCloudTask(),
           const InitAppWidgetTask(),
           const InitPlatformServiceTask(),
+          const PreloadEmojiTask(),
           const RecentServiceTask(),
         ],
       ],

@@ -29,6 +29,11 @@ class RecentIcons {
     );
   }
 
+  static bool get isLoaded => _loaded;
+
+  static List<String> getEmojiIdsSync() =>
+      _dataMap[FlowyIconType.emoji.name] ?? const [];
+
   static Future<List<String>> getEmojiIds() async {
     await _load();
     return _dataMap[FlowyIconType.emoji.name] ?? [];

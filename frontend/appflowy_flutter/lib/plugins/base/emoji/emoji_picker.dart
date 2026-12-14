@@ -1,17 +1,54 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:appflowy/plugins/base/emoji/emoji_picker_header.dart';
 import 'package:appflowy/shared/icon_emoji_picker/emoji_search_bar.dart';
 import 'package:appflowy/shared/icon_emoji_picker/emoji_skin_tone.dart';
 import 'package:appflowy/shared/icon_emoji_picker/recent_icons.dart';
-import 'package:flowy_infra/size.dart';
-import 'package:flowy_infra_ui/flowy_infra_ui.dart';
+import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_emoji_mart/flutter_emoji_mart.dart';
 
-// use a global value to store the selected emoji to prevent reloading every time.
+// Global in-memory cache so subsequent opens render synchronously on frame 0.
 EmojiData? kCachedEmojiData;
+Future<EmojiData>? _inflightEmojiLoad;
 const _kRecentEmojiCategoryId = 'Recent';
+
+EmojiData _decodeEmojiDataInIsolate(String rawJson) {
+  return EmojiData.fromJson(
+    Map<String, dynamic>.from(jsonDecode(rawJson) as Map),
+  );
+}
+
+/// Preloads [EmojiData] off the UI isolate and warms [RecentIcons] so opening
+/// the emoji picker is instantaneous.
+Future<EmojiData> preloadEmojiData() async {
+  if (kCachedEmojiData != null) {
+    if (!RecentIcons.isLoaded) {
+      await RecentIcons.getEmojiIds();
+    }
+    return kCachedEmojiData!;
+  }
+  final existing = _inflightEmojiLoad;
+  if (existing != null) return existing;
+
+  final future = () async {
+    final raw = await rootBundle
+        .loadString('packages/flutter_emoji_mart/assets/emoji_data.json');
+    final data = await compute(_decodeEmojiDataInIsolate, raw);
+    kCachedEmojiData = data;
+    await RecentIcons.getEmojiIds();
+    return data;
+  }();
+
+  _inflightEmojiLoad = future;
+  try {
+    return await future;
+  } finally {
+    _inflightEmojiLoad = null;
+  }
+}
 
 class EmojiPickerResult {
   EmojiPickerResult({
@@ -49,17 +86,34 @@ class _FlowyEmojiPickerState extends State<FlowyEmojiPicker> {
   void initState() {
     super.initState();
 
-    // load the emoji data from cache if it's available
-    if (kCachedEmojiData != null) {
-      loadEmojis(kCachedEmojiData!);
-    } else {
-      EmojiData.builtIn().then(
-        (value) {
-          kCachedEmojiData = value;
-          loadEmojis(value);
-        },
-      );
+    // Fast synchronous path when preloaded + recent cache already warm.
+    final cached = kCachedEmojiData;
+    if (cached != null && RecentIcons.isLoaded) {
+      emojiData = _withRecentCategory(cached, RecentIcons.getEmojiIdsSync());
+      loaded = true;
+      return;
     }
+
+    if (cached != null) {
+      loadEmojis(cached);
+    } else {
+      preloadEmojiData().then((value) {
+        if (mounted) loadEmojis(value);
+      });
+    }
+  }
+
+  EmojiData _withRecentCategory(EmojiData data, List<String> recentIds) {
+    if (recentIds.isEmpty) return data;
+    final categories = List.of(data.categories);
+    categories.insert(
+      0,
+      Category(
+        id: _kRecentEmojiCategoryId,
+        emojiIds: recentIds.sublist(0, min(widget.emojiPerLine, recentIds.length)),
+      ),
+    );
+    return EmojiData(categories: categories, emojis: data.emojis);
   }
 
   @override
@@ -68,9 +122,7 @@ class _FlowyEmojiPickerState extends State<FlowyEmojiPicker> {
       return const Center(
         child: SizedBox.square(
           dimension: 24.0,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.0,
-          ),
+          child: CircularProgressIndicator(strokeWidth: 2.0),
         ),
       );
     }
@@ -79,6 +131,7 @@ class _FlowyEmojiPickerState extends State<FlowyEmojiPicker> {
       emojiData: emojiData,
       configuration: EmojiPickerConfiguration(
         showTabs: false,
+        perLine: widget.emojiPerLine,
         defaultSkinTone: lastSelectedEmojiSkinTone ?? EmojiSkinTone.none,
       ),
       onEmojiSelected: (id, emoji) {
@@ -91,20 +144,25 @@ class _FlowyEmojiPickerState extends State<FlowyEmojiPicker> {
       headerBuilder: (_, category) => FlowyEmojiHeader(category: category),
       itemBuilder: (context, emojiId, emoji, callback) {
         final name = emojiData.emojis[emojiId]?.name ?? '';
-        return SizedBox.square(
-          dimension: 36.0,
-          child: FlowyButton(
-            margin: EdgeInsets.zero,
-            radius: Corners.s8Border,
-            text: FlowyTooltip(
-              message: name,
-              preferBelow: false,
-              child: FlowyText.emoji(
-                emoji,
-                fontSize: 24.0,
+        // Lightweight virtualized tile (avoids heavy FlowyButton/FlowyTooltip
+        // overlay overhead per cell across 1,800+ emojis).
+        return RepaintBoundary(
+          child: Tooltip(
+            message: name,
+            waitDuration: const Duration(milliseconds: 500),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => callback(emojiId, emoji),
+              child: SizedBox.square(
+                dimension: 36.0,
+                child: Center(
+                  child: Text(
+                    emoji,
+                    style: const TextStyle(fontSize: 22.0, height: 1.1),
+                  ),
+                ),
               ),
             ),
-            onTap: () => callback(emojiId, emoji),
           ),
         );
       },
@@ -133,21 +191,13 @@ class _FlowyEmojiPickerState extends State<FlowyEmojiPicker> {
   }
 
   void loadEmojis(EmojiData data) {
+    if (RecentIcons.isLoaded) {
+      emojiData = _withRecentCategory(data, RecentIcons.getEmojiIdsSync());
+      if (mounted) setState(() => loaded = true);
+      return;
+    }
     RecentIcons.getEmojiIds().then((v) {
-      if (v.isEmpty) {
-        emojiData = data;
-        if (mounted) setState(() => loaded = true);
-        return;
-      }
-      final categories = List.of(data.categories);
-      categories.insert(
-        0,
-        Category(
-          id: _kRecentEmojiCategoryId,
-          emojiIds: v.sublist(0, min(widget.emojiPerLine, v.length)),
-        ),
-      );
-      emojiData = EmojiData(categories: categories, emojis: data.emojis);
+      emojiData = _withRecentCategory(data, v);
       if (mounted) setState(() => loaded = true);
     });
   }
