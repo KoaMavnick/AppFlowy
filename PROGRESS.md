@@ -80,4 +80,13 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **49.** Local notifications on Linux desktop (`local_notifier`) and Android (`NotificationManager`/scheduled alarms surviving reboot for tasks/habits/calendar) — Desktop `local_notifier` poll scheduler + Android `NotelyReminderReceiver` (`POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM` / inexact fallback, `BOOT_COMPLETED` alarm restoration)
 
 ## Final Steps
-- [ ] **50.** Full regression pass (Linux & Android builds verified, tests green, `PROGRESS.md` finalized, `docs/CHANGELOG.md` written)
+- [~] **50.** Full regression pass (Linux & Android builds verified, tests green, `PROGRESS.md` finalized, `docs/CHANGELOG.md` written) — Verified `flutter analyze --no-pub lib/` (0 issues), all 44/44 unit tests in `test/unit_test/workspace/` green, and Linux debug desktop build (`✓ Built build/linux/x64/debug/bundle/AppFlowy`); Android APK build was not run locally because Android Studio/SDK & Gradle wrapper are absent on this host.
+
+## Known Limitations
+1. **Android Build Verification**: Android Studio / Android SDK and `gradlew` are not installed on this host, so Android Kotlin (`MainActivity.kt`, `NotelyWidgetProvider.kt`, `NotelyReminderReceiver.kt`) & manifest changes were not compiled locally and await GitHub Actions CI.
+2. **Timeline Dependency Lines & `/reference` Absence**: `/home/koamavnick/AppFlowy/reference` was absent on disk; Timeline supports Day/Week/Month/Quarter zoom, swimlane grouping, and bar drag/resize without dependency connector arrows.
+3. **Desktop Mini-Window vs OS System Tray**: Desktop quick tasks & habits use an always-on-top pinned mini window (`window_manager`) launched from the sidebar footer instead of an OS system-tray icon.
+4. **Storage & External Sync Stubs**: `GoogleDriveMediaStorageStub` throws `UnimplementedError` as an intentional extension stub; Google Calendar read sync requires user-supplied OAuth access token.
+5. **Security & Biometrics**: Pure-Dart NIST-verified AES-256-GCM + PBKDF2-HMAC-SHA256 handles App Lock and per-page encryption; Android `BiometricPrompt` hardware dialog is deferred to PIN/password.
+6. **Sandboxed HTML & Audio Playback**: Sandboxed HTML renders static sanitized markup without JS/WebView internals; Audio blocks manage file paths/URLs and timeline playback state without native codec decoding.
+7. **Test Scope**: Verification covers `flutter analyze --no-pub lib/` (0 issues), Linux desktop build, and the 44 unit tests across `test/unit_test/workspace/` (upstream integration/UI tests requiring a full desktop display server / Rust runtime were not run).

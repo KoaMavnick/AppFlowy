@@ -30,7 +30,7 @@ void main() {
       expect(dark.input, const Color(0xFF252525));
       expect(dark.borderColor, const Color(0xFF2F2F2F));
       expect(dark.text, const Color(0xFFEBEBEB));
-      expect(dark.secondaryText, const Color(0xFF9B9A97));
+      expect(dark.secondaryText, const Color(0xFFA1A09D));
     });
 
     test('NotelySemanticThemeBridge synchronizes AppFlowyThemeData tokens', () {

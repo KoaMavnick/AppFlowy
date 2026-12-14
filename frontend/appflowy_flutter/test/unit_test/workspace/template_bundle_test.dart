@@ -15,11 +15,20 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('All 5 built-in templates serialize and deserialize losslessly', () {
+    test('All 8 built-in templates serialize and deserialize losslessly', () {
       final bundles = BuiltInTemplateBundles.all;
       expect(
         bundles.map((b) => b.id).toList(),
-        ['wiki', 'personal_dashboard', 'project_tracker', 'writing_hub', 'blank'],
+        [
+          'wiki',
+          'personal_dashboard',
+          'project_tracker',
+          'finance_tracker',
+          'crm',
+          'habit_tracker',
+          'writing_hub',
+          'blank',
+        ],
       );
 
       for (final b in bundles) {
