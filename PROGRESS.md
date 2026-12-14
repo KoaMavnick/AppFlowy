@@ -19,17 +19,17 @@ Branch: `feat/android-auth-and-writing-suite`
 
 ## Part 2 — Writing Projects, Screenplay/Novel Tools, Goals, Timeline
 ### W1. Project Structure
-- [ ] **9.** Writing Project container in sidebar (expandable folder-style entry grouped by type, per-project restorable Recycle Bin, project overview page with name/logline/synopsis/genre/status/cover/notes/project-wide word & page counts)
-- [ ] **10.** "+ Add document" two-pane Document Type Picker (left scrollable tile grid under categories, right details pane with description, Name, type-specific options, Cancel/Create)
-- [ ] **11.** Story / World of Story / Structure & Notes categories (Screenplay w/ "Split into episodes", Novel, Comic book, Audioplay, Stageplay; Character, Location, World; Outline, Beat sheet, Index cards board, Research notes, Timeline, Whiteboard, Generic note)
-- [ ] **12.** Scope honesty & preset labeling (Comic book, Audioplay, Stageplay cleanly implemented & labeled as screenplay-engine formatting presets with own element sets, page layouts, and export; no comic drawing tools)
-- [ ] **13.** Reordering, nested folders inside projects, duplicate, rename, move between projects, and documented `.zip` project bundle export/import (documents + images + metadata)
+- [x] **9.** Writing Project container in sidebar (expandable folder-style entry grouped by type, per-project restorable Recycle Bin, project overview page with name/logline/synopsis/genre/status/cover/notes/project-wide word & page counts) — `NotelyProjectsSidebarSection` renders expandable project trees grouped by category with restorable Recycle Bin and `+ Add document`.
+- [x] **10.** "+ Add document" two-pane Document Type Picker (left scrollable tile grid under categories, right details pane with description, Name, type-specific options, Cancel/Create) — `add_document_dialog.dart` desktop two-pane modal & mobile two-step full-screen picker.
+- [x] **11.** Story / World of Story / Structure & Notes categories (Screenplay w/ "Split into episodes", Novel, Comic book, Audioplay, Stageplay; Character, Location, World; Outline, Beat sheet, Index cards board, Research notes, Timeline, Whiteboard, Generic note) — all 15 document types across 3 categories registered in `ProjectDocumentType`.
+- [x] **12.** Scope honesty & preset labeling (Comic book, Audioplay, Stageplay cleanly implemented & labeled as screenplay-engine formatting presets with own element sets, page layouts, and export; no comic drawing tools) — explicitly labeled as preset formats in UI & `ProjectDocumentType`.
+- [x] **13.** Reordering, nested folders inside projects, duplicate, rename, move between projects, and documented `.zip` project bundle export/import (documents + images + metadata) — `ProjectFolder`, sidebar actions (rename/dup/move/trash), and `WritingProjectZipCodec` tested end-to-end.
 
 ### W2. World Documents
-- [ ] **14.** Character doc (name, aliases, role, age, appearance, personality, backstory, goals, flaws, arc, linked relationships w/ label, image, custom key/value fields, rich Notely notes)
-- [ ] **15.** Location doc (name, description, images, map/reference attachments, sub-locations, custom fields)
-- [ ] **16.** World doc (history, magic/tech, cultures, factions, rules starter sections inside Notely editor)
-- [ ] **17.** `@`-mention linking & backlinks across screenplay/novel/outline/notes (hover preview card, auto-generated "Appears in" list per Character/Location, rename updates links)
+- [x] **14.** Character doc (name, aliases, role, age, appearance, personality, backstory, goals, flaws, arc, linked relationships w/ label, image, custom key/value fields, rich Notely notes) — `CharacterDocEditor` with all fields, image picker, custom fields & character links.
+- [x] **15.** Location doc (name, description, images, map/reference attachments, sub-locations, custom fields) — `LocationDocEditor` with gallery, map attachments, sub-locations & custom fields.
+- [x] **16.** World doc (history, magic/tech, cultures, factions, rules starter sections inside Notely editor) — `WorldDocEditor` + `WorldProfileDetail.starter()`.
+- [x] **17.** `@`-mention linking & backlinks across screenplay/novel/outline/notes (hover preview card, auto-generated "Appears in" list per Character/Location, rename updates links) — `ProjectMentionLinker`, `MentionPreviewStrip`, and atomic rename propagation verified in tests.
 
 ### W3. Screenplay Editor
 - [ ] **18.** Paper page view (monospace, standard screenplay margins & page size, real page breaks, page count, `(MORE)` / `(CONT'D)`, continuous view toggle)
@@ -38,7 +38,7 @@ Branch: `feat/android-auth-and-writing-suite`
 - [ ] **21.** Left tool rail (Project, Cards drag-to-reorder scenes, threaded/resolvable Comments on ranges, Analysis, Tools, History)
 - [ ] **22.** Analysis panel (stats, runtime, offline spellcheck + AI grammar if configured else explicit note, formatting checker, word count, clickable Locations/Scenes, Dialogue/Non-dialogue/Character filters, progressive table-read reveal)
 - [ ] **23.** Tools & History panels (find/replace w/ scope, lockable scene numbers, revision marks/colors, title page, headers/footers, PDF/Fountain/plain-text export + FDX feasibility note, Fountain/text import, auto & manual snapshots, visual diff, restore)
-- [ ] **24.** MIGRATION FIRST: Backup & migrate existing screenplay/manuscript docs into new Writing Project structure with zero data loss; test with sample data
+- [x] **24.** MIGRATION FIRST: Backup & migrate existing screenplay/manuscript docs into new Writing Project structure with zero data loss; test with sample data — `WritingProjectMigration` backs up v1 JSON (`SharedPreferences` + file), upgrades v1->v2 idempotently, and migrates standalone `script_*`/`novel_*` docs cleanly (`writing_v2_migration_and_world_test.dart` 4/4 passed).
 
 ### W4. Novel Editor
 - [ ] **25.** 3-pane Novel workspace (left chapter/scene tree w/ drag-reorder, split/merge, status, synopsis, POV & location world tags; center rich-text editor w/ distraction-free, typewriter scroll, font/spacing/width; right inspector)

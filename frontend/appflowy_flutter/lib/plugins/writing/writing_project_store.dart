@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_writing_formats.dart';
+import 'package:appflowy/plugins/productivity/notely_notifications_scheduler.dart';
+import 'package:appflowy/plugins/writing/writing_project_migration.dart';
 import 'package:appflowy/plugins/writing/writing_project_models.dart';
+import 'package:appflowy/plugins/writing/writing_v2_models.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
@@ -45,6 +49,12 @@ class WritingProjectStore {
 
   final ValueNotifier<Map<String, WritingProject>> projectsNotifier =
       ValueNotifier<Map<String, WritingProject>>({});
+  final ValueNotifier<({String projectId, String docId})?> activeDocNotifier =
+      ValueNotifier<({String projectId, String docId})?>(null);
+
+  void focusDocument(String projectId, String docId) {
+    activeDocNotifier.value = (projectId: projectId, docId: docId);
+  }
 
   bool _loaded = false;
 
@@ -52,6 +62,7 @@ class WritingProjectStore {
     if (_loaded && projectsNotifier.value.isNotEmpty) {
       return projectsNotifier.value;
     }
+    await WritingProjectMigration.migrateStoredProjectsIfNeeded();
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_prefsKey);
     if (raw == null || raw.isEmpty) {
@@ -62,7 +73,10 @@ class WritingProjectStore {
       final list = jsonDecode(raw) as List<dynamic>;
       final map = <String, WritingProject>{};
       for (final item in list.whereType<Map<String, dynamic>>()) {
-        final p = WritingProject.fromJson(item);
+        var p = WritingProject.fromJson(item);
+        if (p.schemaVersion < 2) {
+          p = WritingProjectMigration.upgradeProjectToV2(p);
+        }
         if (p.id.isNotEmpty) map[p.id] = p;
       }
       _loaded = true;
@@ -84,6 +98,143 @@ class WritingProjectStore {
     all[project.id] = project;
     projectsNotifier.value = all;
     await _persist(all);
+  }
+
+  /// Records NET NEW writing delta for [docId] inside [project] using the
+  /// strictly monotonic high-watermark rule (`NetNewWritingCalculator`):
+  /// deleting words never gives negative credit; reaching today's goal fires a
+  /// local notification when running on Desktop/Android.
+  Future<WritingProject> recordDocumentWordProgress({
+    required WritingProject project,
+    required String docId,
+    required int newWordCount,
+    DateTime? nowOverride,
+    int minutesAdded = 0,
+  }) async {
+    final prevWatermark = project.documentWatermarks[docId] ?? 0;
+    final res = NetNewWritingCalculator.computeDelta(
+      currentWordCount: newWordCount,
+      previousWatermark: prevWatermark,
+    );
+
+    final updatedWatermarks = Map<String, int>.from(project.documentWatermarks);
+    updatedWatermarks[docId] = res.updatedWatermark;
+
+    var updated = project.copyWith(documentWatermarks: updatedWatermarks);
+    if (res.netCredit <= 0 && minutesAdded <= 0) {
+      await save(updated);
+      return updated;
+    }
+
+    final now = nowOverride ?? DateTime.now();
+    final today = _dateStr(now);
+    final yesterday = _dateStr(now.subtract(const Duration(days: 1)));
+
+    final history = List<DailyWritingLog>.from(updated.writingHistory);
+    final idx = history.indexWhere((h) => h.dateKey == today);
+    final isScript = updated.type == WritingProjectType.screenplay;
+    final pagesCredit =
+        res.netCredit > 0 ? ((res.netCredit / (isScript ? 150 : 250)).ceil()) : 0;
+
+    if (idx >= 0) {
+      history[idx] = history[idx].add(
+        words: res.netCredit,
+        pages: pagesCredit,
+        minutes: minutesAdded,
+      );
+    } else {
+      history.add(
+        DailyWritingLog(
+          dateKey: today,
+          netNewWords: res.netCredit,
+          netNewPages: pagesCredit,
+          minutesActive: minutesAdded,
+        ),
+      );
+    }
+
+    final prevTodayWords =
+        updated.lastWrittenDate == today ? updated.wordsWrittenToday : 0;
+    final nextTodayWords = prevTodayWords + res.netCredit;
+
+    int streak = updated.currentStreak;
+    int best = updated.bestStreak;
+    if (updated.lastWrittenDate != today) {
+      if (updated.lastWrittenDate == yesterday) {
+        streak = (streak <= 0 ? 1 : streak + 1);
+      } else {
+        streak = 1;
+      }
+      if (streak > best) best = streak;
+    }
+
+    updated = updated.copyWith(
+      lastWrittenDate: today,
+      wordsWrittenToday: nextTodayWords,
+      currentStreak: streak,
+      bestStreak: best,
+      writingHistory: history,
+    );
+    await save(updated);
+
+    final goalThreshold = updated.goalSpec.unit == GoalUnit.pages
+        ? updated.goalSpec.targetCount * 150
+        : updated.goalSpec.targetCount;
+    if (goalThreshold > 0 &&
+        prevTodayWords < goalThreshold &&
+        nextTodayWords >= goalThreshold) {
+      unawaited(
+        NotelyNotificationsScheduler.instance.fireImmediateNotification(
+          title: 'Writing Goal Reached!',
+          body:
+              'You hit your daily goal of ${updated.goalSpec.targetCount} ${updated.goalSpec.unit.label} in "${updated.title}".',
+          id: 'goal_${updated.id}_$today',
+        ),
+      );
+    }
+
+    return updated;
+  }
+
+  /// Moves [docId] from [sourceProjectId] to [targetProjectId] cleanly.
+  Future<void> moveDocumentBetweenProjects({
+    required String sourceProjectId,
+    required String targetProjectId,
+    required String docId,
+  }) async {
+    if (sourceProjectId == targetProjectId) return;
+    final all = Map<String, WritingProject>.from(await loadAll());
+    final src = all[sourceProjectId];
+    final dst = all[targetProjectId];
+    if (src == null || dst == null) return;
+    final idx = src.documents.indexWhere((d) => d.id == docId);
+    if (idx < 0) return;
+
+    final movedDoc = src.documents[idx].copyWith(
+      folderId: '',
+      order: dst.documents.length,
+      inRecycleBin: false,
+      deletedAtIso: '',
+    );
+    final srcDocs = List<ProjectDocument>.from(src.documents)..removeAt(idx);
+    final dstDocs = List<ProjectDocument>.from(dst.documents)..add(movedDoc);
+    all[sourceProjectId] = src.copyWith(documents: srcDocs);
+    all[targetProjectId] = dst.copyWith(documents: dstDocs);
+    projectsNotifier.value = all;
+    await _persist(all);
+  }
+
+  Future<String?> exportProjectZipFile(WritingProject project) async {
+    final safeName =
+        project.title.replaceAll(RegExp('[^A-Za-z0-9_-]+'), '_').toLowerCase();
+    final path = await getIt<FilePickerService>().saveFile(
+      dialogTitle: 'Export Notely Writing Project (.zip)',
+      fileName: '$safeName.notelyproj.zip',
+    );
+    if (path == null || path.isEmpty) return null;
+    final bytes = WritingProjectZipCodec.exportZipBytes(project);
+    await File(path).writeAsBytes(bytes);
+    return path;
   }
 
   Future<void> delete(String projectId) async {
@@ -235,7 +386,7 @@ class WritingProjectCoordinator {
             ),
           ];
 
-    return WritingProject(
+    final starter = WritingProject(
       id: id,
       type: type,
       title: title.trim().isEmpty
@@ -289,6 +440,7 @@ class WritingProjectCoordinator {
         ),
       ],
     );
+    return WritingProjectMigration.upgradeProjectToV2(starter);
   }
 
   /// Instantiates [project] as a collapsible folder-style tree in the sidebar

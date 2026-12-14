@@ -88,6 +88,19 @@ class MainActivity : FlutterActivity() {
             NotelyReminderReceiver.scheduleAlarm(this, id, title, body, triggerAtMs)
             result.success(null)
           }
+          "showImmediateNotification" -> {
+            val id = call.argument<Int>("id") ?: 1
+            val title = call.argument<String>("title") ?: "Notely"
+            val body = call.argument<String>("body") ?: ""
+            NotelyReminderReceiver.scheduleAlarm(
+              this,
+              id,
+              title,
+              body,
+              System.currentTimeMillis() + 250L
+            )
+            result.success(null)
+          }
           else -> result.notImplemented()
         }
       }

@@ -116,4 +116,28 @@ class NotelyNotificationsScheduler {
       await _channel.invokeMethod<void>('requestPermission');
     } catch (_) {}
   }
+
+  /// Fires an immediate goal-reached / reminder local notification on Linux
+  /// Desktop (`local_notifier`) or Android (`NotificationManager` via
+  /// `MainActivity` channel, requesting Android 13+ permission when needed).
+  Future<void> fireImmediateNotification({
+    required String title,
+    required String body,
+    required String id,
+  }) async {
+    if (Platform.isLinux || Platform.isMacOS || Platform.isWindows) {
+      _showDesktopNotification(title, body, id);
+      return;
+    }
+    if (Platform.isAndroid) {
+      try {
+        await requestAndroidPermissionIfNeeded();
+        await _channel.invokeMethod<void>('showImmediateNotification', {
+          'id': id.hashCode & 0x7FFFFFFF,
+          'title': title,
+          'body': body,
+        });
+      } catch (_) {}
+    }
+  }
 }

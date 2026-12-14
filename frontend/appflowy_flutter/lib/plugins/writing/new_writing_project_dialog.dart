@@ -4,11 +4,13 @@ import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/plugins/writing/writing_project_models.dart';
 import 'package:appflowy/plugins/writing/writing_project_store.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/startup/tasks/rust_sdk.dart';
 import 'package:appflowy/workspace/presentation/home/toast.dart';
 import 'package:flowy_infra/file_picker/file_picker_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:nanoid/nanoid.dart';
+import 'package:path/path.dart' as p;
 
 /// Shows the New Writing Project dialog (Novel or Screenplay + Beat Sheet /
 /// Import Fountain / Import `.notelyproj.json` bundle).
@@ -130,8 +132,19 @@ class _NewWritingProjectDialogState extends State<_NewWritingProjectDialog> {
     if (path == null) return;
 
     setState(() => _creating = true);
-    final raw = await File(path).readAsString();
-    final parsed = WritingProjectStore.instance.parseBundleJson(raw);
+    WritingProject parsed;
+    if (path.toLowerCase().endsWith('.zip')) {
+      final bytes = await File(path).readAsBytes();
+      final appDir = await appFlowyApplicationDataDirectory();
+      parsed = WritingProjectZipCodec.importZipBytes(
+        bytes,
+        assetsTargetDirPath:
+            p.join(appDir.path, 'writing_assets', 'import_${nanoid(6)}'),
+      );
+    } else {
+      final raw = await File(path).readAsString();
+      parsed = WritingProjectStore.instance.parseBundleJson(raw);
+    }
     final fresh = WritingProject.fromJson({
       ...parsed.toJson(),
       'id': 'proj_${nanoid(10)}',

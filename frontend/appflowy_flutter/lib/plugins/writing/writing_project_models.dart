@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:appflowy/plugins/writing/writing_v2_models.dart';
 import 'package:archive/archive.dart';
 // ignore: depend_on_referenced_packages
 import 'package:pdf/pdf.dart';
@@ -539,6 +541,8 @@ class WritingProject {
     required this.id,
     required this.type,
     required this.title,
+    this.schemaVersion = 2,
+    this.coverImage = '',
     this.logline = '',
     this.synopsis = '',
     this.genre = 'Drama',
@@ -562,12 +566,19 @@ class WritingProject {
     this.timeline = const [],
     this.notesText = '',
     this.revisionLog = const [],
+    this.folders = const [],
+    this.documents = const [],
+    this.goalSpec = const WritingGoalSpec(),
+    this.writingHistory = const [],
+    this.documentWatermarks = const {},
   });
 
   factory WritingProject.fromJson(Map<String, dynamic> json) => WritingProject(
         id: json['id'] as String? ?? '',
+        schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,
         type: WritingProjectType.fromId(json['type'] as String?),
         title: json['title'] as String? ?? 'Untitled Project',
+        coverImage: json['coverImage'] as String? ?? '',
         logline: json['logline'] as String? ?? '',
         synopsis: json['synopsis'] as String? ?? '',
         genre: json['genre'] as String? ?? 'Drama',
@@ -617,11 +628,31 @@ class WritingProject {
             .whereType<Map<String, dynamic>>()
             .map(LocalRevisionChange.fromJson)
             .toList(),
+        folders: (json['folders'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(ProjectFolder.fromJson)
+            .toList(),
+        documents: (json['documents'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(ProjectDocument.fromJson)
+            .toList(),
+        goalSpec: json['goalSpec'] is Map<String, dynamic>
+            ? WritingGoalSpec.fromJson(json['goalSpec'] as Map<String, dynamic>)
+            : const WritingGoalSpec(),
+        writingHistory: (json['writingHistory'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(DailyWritingLog.fromJson)
+            .toList(),
+        documentWatermarks:
+            (json['documentWatermarks'] as Map<String, dynamic>? ?? const {})
+                .map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0)),
       );
 
   final String id;
+  final int schemaVersion;
   final WritingProjectType type;
   final String title;
+  final String coverImage;
   final String logline;
   final String synopsis;
   final String genre;
@@ -645,9 +676,25 @@ class WritingProject {
   final List<WritingTimelineEvent> timeline;
   final String notesText;
   final List<LocalRevisionChange> revisionLog;
+  final List<ProjectFolder> folders;
+  final List<ProjectDocument> documents;
+  final WritingGoalSpec goalSpec;
+  final List<DailyWritingLog> writingHistory;
+  final Map<String, int> documentWatermarks;
 
-  int get totalWords =>
-      scenes.fold<int>(0, (acc, s) => acc + s.wordCount);
+  List<ProjectDocument> get activeDocuments =>
+      documents.where((d) => !d.inRecycleBin).toList();
+
+  List<ProjectDocument> get recycledDocuments =>
+      documents.where((d) => d.inRecycleBin).toList();
+
+  int get totalWords {
+    if (documents.isNotEmpty) {
+      final v2Words = activeDocuments.fold<int>(0, (acc, d) => acc + d.wordCount);
+      if (v2Words > 0) return v2Words;
+    }
+    return scenes.fold<int>(0, (acc, s) => acc + s.wordCount);
+  }
 
   /// Standard manuscript (~250 words/page) or screenplay (~150 words/page).
   int get estimatedPages {
@@ -656,8 +703,10 @@ class WritingProject {
   }
 
   WritingProject copyWith({
+    int? schemaVersion,
     WritingProjectType? type,
     String? title,
+    String? coverImage,
     String? logline,
     String? synopsis,
     String? genre,
@@ -681,11 +730,18 @@ class WritingProject {
     List<WritingTimelineEvent>? timeline,
     String? notesText,
     List<LocalRevisionChange>? revisionLog,
+    List<ProjectFolder>? folders,
+    List<ProjectDocument>? documents,
+    WritingGoalSpec? goalSpec,
+    List<DailyWritingLog>? writingHistory,
+    Map<String, int>? documentWatermarks,
   }) =>
       WritingProject(
         id: id,
+        schemaVersion: schemaVersion ?? this.schemaVersion,
         type: type ?? this.type,
         title: title ?? this.title,
+        coverImage: coverImage ?? this.coverImage,
         logline: logline ?? this.logline,
         synopsis: synopsis ?? this.synopsis,
         genre: genre ?? this.genre,
@@ -709,13 +765,20 @@ class WritingProject {
         timeline: timeline ?? this.timeline,
         notesText: notesText ?? this.notesText,
         revisionLog: revisionLog ?? this.revisionLog,
+        folders: folders ?? this.folders,
+        documents: documents ?? this.documents,
+        goalSpec: goalSpec ?? this.goalSpec,
+        writingHistory: writingHistory ?? this.writingHistory,
+        documentWatermarks: documentWatermarks ?? this.documentWatermarks,
       );
 
   Map<String, dynamic> toJson() => {
-        'format': 'notely-writing-project/v1',
+        'format': 'notely-writing-project/v2',
+        'schemaVersion': schemaVersion,
         'id': id,
         'type': type.id,
         'title': title,
+        'coverImage': coverImage,
         'logline': logline,
         'synopsis': synopsis,
         'genre': genre,
@@ -739,7 +802,192 @@ class WritingProject {
         'timeline': timeline.map((t) => t.toJson()).toList(),
         'notesText': notesText,
         'revisionLog': revisionLog.map((r) => r.toJson()).toList(),
+        'folders': folders.map((f) => f.toJson()).toList(),
+        'documents': documents.map((d) => d.toJson()).toList(),
+        'goalSpec': goalSpec.toJson(),
+        'writingHistory': writingHistory.map((h) => h.toJson()).toList(),
+        'documentWatermarks': documentWatermarks,
       };
+}
+
+/// Unified `.notelyproj.zip` project bundle codec (Item 13):
+/// Bundle layout:
+/// - `manifest.json`: bundle version, project metadata summary, asset mapping
+/// - `project.json`: full serialized WritingProject (folders, goals, history, metadata)
+/// - `documents/<docId>.json`: individual typed ProjectDocument JSON files
+/// - `assets/<filename>`: embedded cover, character, and location image files
+class WritingProjectZipCodec {
+  const WritingProjectZipCodec._();
+
+  static Uint8List exportZipBytes(WritingProject project) {
+    final archive = Archive();
+    final assetMap = <String, String>{};
+
+    void maybePackAsset(String localPath) {
+      if (localPath.isEmpty || localPath.startsWith('http')) return;
+      final file = File(localPath);
+      if (!file.existsSync()) return;
+      final fileName =
+          'assets/${assetMap.length}_${localPath.split('/').last}';
+      final bytes = file.readAsBytesSync();
+      archive.addFile(ArchiveFile(fileName, bytes.length, bytes));
+      assetMap[localPath] = fileName;
+    }
+
+    maybePackAsset(project.coverImage);
+    for (final doc in project.documents) {
+      if (doc.characterDetail?.imagePath.isNotEmpty ?? false) {
+        maybePackAsset(doc.characterDetail!.imagePath);
+      }
+      for (final img in doc.locationDetail?.imagePaths ?? const <String>[]) {
+        maybePackAsset(img);
+      }
+      for (final mapPath
+          in doc.locationDetail?.mapAttachments ?? const <String>[]) {
+        maybePackAsset(mapPath);
+      }
+    }
+
+    final manifestBytes = utf8.encode(
+      const JsonEncoder.withIndent('  ').convert({
+        'format': 'notely-writing-zip/v2',
+        'projectId': project.id,
+        'title': project.title,
+        'type': project.type.id,
+        'documentCount': project.documents.length,
+        'exportedAtIso': DateTime.now().toIso8601String(),
+        'assets': assetMap,
+      }),
+    );
+    archive.addFile(
+      ArchiveFile('manifest.json', manifestBytes.length, manifestBytes),
+    );
+
+    final projectBytes = utf8.encode(
+      const JsonEncoder.withIndent('  ').convert(project.toJson()),
+    );
+    archive.addFile(
+      ArchiveFile('project.json', projectBytes.length, projectBytes),
+    );
+
+    for (final doc in project.documents) {
+      final docBytes = utf8.encode(
+        const JsonEncoder.withIndent('  ').convert(doc.toJson()),
+      );
+      archive.addFile(
+        ArchiveFile('documents/${doc.id}.json', docBytes.length, docBytes),
+      );
+    }
+
+    return Uint8List.fromList(ZipEncoder().encode(archive)!);
+  }
+
+  static WritingProject importZipBytes(
+    Uint8List zipBytes, {
+    String? assetsTargetDirPath,
+  }) {
+    final archive = ZipDecoder().decodeBytes(zipBytes);
+    ArchiveFile? projectEntry;
+    ArchiveFile? manifestEntry;
+    final docEntries = <ArchiveFile>[];
+    final assetEntries = <String, ArchiveFile>{};
+
+    for (final file in archive.files) {
+      if (!file.isFile) continue;
+      if (file.name == 'project.json') {
+        projectEntry = file;
+      } else if (file.name == 'manifest.json') {
+        manifestEntry = file;
+      } else if (file.name.startsWith('documents/') &&
+          file.name.endsWith('.json')) {
+        docEntries.add(file);
+      } else if (file.name.startsWith('assets/')) {
+        assetEntries[file.name] = file;
+      }
+    }
+
+    if (projectEntry == null) {
+      throw const FormatException('Invalid Notely bundle: missing project.json');
+    }
+
+    final projectJson =
+        jsonDecode(utf8.decode(projectEntry.content as List<int>))
+            as Map<String, dynamic>;
+    var project = WritingProject.fromJson(projectJson);
+
+    // Restore embedded documents if any were edited separately inside the zip.
+    if (docEntries.isNotEmpty) {
+      final docsById = <String, ProjectDocument>{
+        for (final d in project.documents) d.id: d,
+      };
+      for (final f in docEntries) {
+        final dJson =
+            jsonDecode(utf8.decode(f.content as List<int>))
+                as Map<String, dynamic>;
+        final doc = ProjectDocument.fromJson(dJson);
+        if (doc.id.isNotEmpty) docsById[doc.id] = doc;
+      }
+      project = project.copyWith(documents: docsById.values.toList());
+    }
+
+    // Restore packed assets into local directory if provided.
+    if (assetsTargetDirPath != null &&
+        manifestEntry != null &&
+        assetEntries.isNotEmpty) {
+      final manifest =
+          jsonDecode(utf8.decode(manifestEntry.content as List<int>))
+              as Map<String, dynamic>;
+      final rawMap = (manifest['assets'] as Map<String, dynamic>? ?? const {})
+          .map((k, v) => MapEntry(k, v.toString()));
+      final restoredDir = Directory(assetsTargetDirPath);
+      if (!restoredDir.existsSync()) restoredDir.createSync(recursive: true);
+
+      final pathRemap = <String, String>{};
+      for (final entry in rawMap.entries) {
+        final assetFile = assetEntries[entry.value];
+        if (assetFile == null) continue;
+        final outName = entry.value.replaceFirst('assets/', '');
+        final outFile = File('${restoredDir.path}/$outName');
+        outFile.writeAsBytesSync(assetFile.content as List<int>);
+        pathRemap[entry.key] = outFile.path;
+      }
+
+      if (pathRemap.isNotEmpty) {
+        project = project.copyWith(
+          coverImage: pathRemap[project.coverImage] ?? project.coverImage,
+          documents: project.documents.map((doc) {
+            var updated = doc;
+            if (doc.characterDetail != null) {
+              final img = doc.characterDetail!.imagePath;
+              if (pathRemap.containsKey(img)) {
+                updated = updated.copyWith(
+                  characterDetail: doc.characterDetail!
+                      .copyWith(imagePath: pathRemap[img]),
+                );
+              }
+            }
+            if (doc.locationDetail != null) {
+              final imgs = doc.locationDetail!.imagePaths
+                  .map((p) => pathRemap[p] ?? p)
+                  .toList();
+              final maps = doc.locationDetail!.mapAttachments
+                  .map((p) => pathRemap[p] ?? p)
+                  .toList();
+              updated = updated.copyWith(
+                locationDetail: doc.locationDetail!.copyWith(
+                  imagePaths: imgs,
+                  mapAttachments: maps,
+                ),
+              );
+            }
+            return updated;
+          }).toList(),
+        );
+      }
+    }
+
+    return project;
+  }
 }
 
 int countWords(String text) {
