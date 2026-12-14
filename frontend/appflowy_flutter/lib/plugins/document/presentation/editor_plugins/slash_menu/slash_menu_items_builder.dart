@@ -153,6 +153,11 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
 
     // sub page
     subPageSlashMenuItem,
+
+    // dashboard & layout blocks
+    breadcrumbsSlashMenuItem,
+    actionButtonSlashMenuItem,
+    syncedBlockSlashMenuItem,
   ];
 }
 
@@ -214,5 +219,10 @@ List<SelectionMenuItem> _simpleTableSlashMenuItems() {
 
     // sub page
     subPageSlashMenuItem,
+
+    // dashboard & layout blocks
+    breadcrumbsSlashMenuItem,
+    actionButtonSlashMenuItem,
+    syncedBlockSlashMenuItem,
   ];
 }

@@ -445,6 +445,15 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
     VisualWikiBoardBlockKeys.type: VisualWikiBoardBlockComponentBuilder(
       configuration: configuration,
     ),
+    BreadcrumbsBlockKeys.type: BreadcrumbsBlockComponentBuilder(
+      configuration: configuration,
+    ),
+    ActionButtonBlockKeys.type: ActionButtonBlockComponentBuilder(
+      configuration: configuration,
+    ),
+    SyncedBlockKeys.type: SyncedBlockComponentBuilder(
+      configuration: configuration,
+    ),
     ...NotelyWritingFormats.buildBlockBuilders(configuration),
   };
 

@@ -4,6 +4,7 @@ import 'package:appflowy/core/config/kv.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
+import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_page_templates.dart';
 import 'package:appflowy/startup/startup.dart';
@@ -154,16 +155,59 @@ class DatabaseRowTemplateService {
         .where((f) => f.isPrimary)
         .firstOrNull;
 
-    final result = await RowBackendService.createRow(
+    return _createAndPopulateRow(
       viewId: databaseController.viewId,
+      primaryFieldId: primaryField?.id,
+      template: template,
+      position: position,
+      targetRowId: targetRowId,
+      groupId: groupId,
+    );
+  }
+
+  /// Creates a row directly inside [databaseViewId] offline even when no UI
+  /// [DatabaseController] is mounted (used by dashboard Action Buttons).
+  static Future<RowMetaPB?> createRowInDatabaseView({
+    required String databaseViewId,
+    String? titleOverride,
+    DatabaseRowTemplate? template,
+  }) async {
+    final fields = await FieldBackendService.getFields(viewId: databaseViewId);
+    final primaryFieldId = fields.fold<String?>(
+      (list) => list.where((f) => f.isPrimary).firstOrNull?.id,
+      (_) => null,
+    );
+    return _createAndPopulateRow(
+      viewId: databaseViewId,
+      primaryFieldId: primaryFieldId,
+      titleOverride: titleOverride,
+      template: template,
+    );
+  }
+
+  static Future<RowMetaPB?> _createAndPopulateRow({
+    required String viewId,
+    required String? primaryFieldId,
+    String? titleOverride,
+    DatabaseRowTemplate? template,
+    OrderObjectPositionTypePB? position,
+    String? targetRowId,
+    String? groupId,
+  }) async {
+    final effectiveTitle = (titleOverride != null && titleOverride.isNotEmpty)
+        ? titleOverride
+        : (template?.defaultTitle ?? '');
+
+    final result = await RowBackendService.createRow(
+      viewId: viewId,
       groupId: groupId,
       position: position,
       targetRowId: targetRowId,
       withCells: (builder) {
-        if (template == null) return;
-        if (primaryField != null && template.defaultTitle.isNotEmpty) {
-          builder.build()[primaryField.id] = template.defaultTitle;
+        if (primaryFieldId != null && effectiveTitle.isNotEmpty) {
+          builder.build()[primaryFieldId] = effectiveTitle;
         }
+        if (template == null) return;
         for (final entry in template.cellValues.entries) {
           if (entry.value.isNotEmpty) {
             builder.build()[entry.key] = entry.value;
@@ -186,16 +230,14 @@ class DatabaseRowTemplateService {
       await ViewBackendService.createOrphanView(
         viewId: createdRow.documentId,
         layoutType: ViewLayoutPB.Document,
-        name: template.defaultTitle.isNotEmpty
-            ? template.defaultTitle
-            : template.name,
+        name: effectiveTitle.isNotEmpty ? effectiveTitle : template.name,
         desc: '',
         initialDataBytes: bytes,
       );
     }
 
     if (template.icon.isNotEmpty || hasBody) {
-      await RowBackendService(viewId: databaseController.viewId).updateMeta(
+      await RowBackendService(viewId: viewId).updateMeta(
         rowId: createdRow.id,
         iconURL: template.icon.isNotEmpty ? template.icon : null,
         isDocumentEmpty: hasBody ? false : null,
@@ -203,6 +245,30 @@ class DatabaseRowTemplateService {
     }
 
     return createdRow;
+  }
+
+  static List<Node> parseMarkdownLinesToNodes(String text) {
+    final lines = text.split('\n');
+    final nodes = <Node>[];
+    for (final rawLine in lines) {
+      final line = rawLine.trimRight();
+      if (line.startsWith('### ')) {
+        nodes.add(headingNode(level: 3, text: line.substring(4)));
+      } else if (line.startsWith('## ')) {
+        nodes.add(headingNode(level: 2, text: line.substring(3)));
+      } else if (line.startsWith('# ')) {
+        nodes.add(headingNode(level: 1, text: line.substring(2)));
+      } else if (line.startsWith('- [ ] ')) {
+        nodes.add(todoListNode(checked: false, text: line.substring(6)));
+      } else if (line.startsWith('- [x] ')) {
+        nodes.add(todoListNode(checked: true, text: line.substring(6)));
+      } else if (line.startsWith('- ')) {
+        nodes.add(bulletedListNode(text: line.substring(2)));
+      } else {
+        nodes.add(paragraphNode(text: line));
+      }
+    }
+    return nodes;
   }
 
   static Document _buildDocumentForTemplate(DatabaseRowTemplate template) {
@@ -215,36 +281,7 @@ class DatabaseRowTemplateService {
         return NotelyPageTemplates.documentFor(NotelyPageKind.mindMap);
       case DatabaseRowBodyKind.custom:
         final doc = Document.blank();
-        final lines = template.bodyText.split('\n');
-        final nodes = <Node>[];
-        for (final rawLine in lines) {
-          final line = rawLine.trimRight();
-          if (line.startsWith('### ')) {
-            nodes.add(
-              headingNode(level: 3, text: line.substring(4)),
-            );
-          } else if (line.startsWith('## ')) {
-            nodes.add(
-              headingNode(level: 2, text: line.substring(3)),
-            );
-          } else if (line.startsWith('# ')) {
-            nodes.add(
-              headingNode(level: 1, text: line.substring(2)),
-            );
-          } else if (line.startsWith('- [ ] ')) {
-            nodes.add(
-              todoListNode(checked: false, text: line.substring(6)),
-            );
-          } else if (line.startsWith('- [x] ')) {
-            nodes.add(
-              todoListNode(checked: true, text: line.substring(6)),
-            );
-          } else if (line.startsWith('- ')) {
-            nodes.add(bulletedListNode(text: line.substring(2)));
-          } else {
-            nodes.add(paragraphNode(text: line));
-          }
-        }
+        final nodes = parseMarkdownLinesToNodes(template.bodyText);
         if (nodes.isNotEmpty) {
           doc.insert([0], nodes);
         }

@@ -82,3 +82,7 @@ export 'todo_list/todo_list_icon.dart';
 export 'toggle/toggle_block_component.dart';
 export 'toggle/toggle_block_shortcuts.dart';
 export 'video/video_block_component.dart';
+export 'action_button/action_button_block_component.dart';
+export 'breadcrumbs/breadcrumbs_block_component.dart';
+export 'synced_block/synced_block_component.dart';
+export 'synced_block/synced_block_store.dart';
