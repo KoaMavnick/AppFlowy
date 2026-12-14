@@ -25,14 +25,14 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **14.** WriterDuet-style local-first features (revision marks, scene numbering, outline sidebar, local-first diff/actor attribution metadata structure without fake collab) (done — scene numbers, revision draft colors, collapsible outline navigator, `LocalRevisionChange` attribution log)
 
 ## C. Whiteboard (renamed from "Mind Map")
-- [ ] **15.** Infinite canvas upgrade + full rename (`Mind Map` -> `Whiteboard` everywhere): snap/align guides, multi-select, group/ungroup, lock, z-order, copy/paste/duplicate, undo/redo, keyboard shortcuts
-- [ ] **16.** Shapes (rectangle, rounded rect, ellipse, diamond, triangle, line, arrow, star) with move, resize handles, rotate, fill/stroke/opacity/corner radius, centered text
-- [ ] **17.** Connectors attached to shapes/cards that follow moves, with labels, arrow styles, and curved/straight/elbow routing
-- [ ] **18.** Freehand drawing (pen, highlighter, eraser) and sticky notes
-- [ ] **19.** In-place editable & freely resizable cards with working `/` slash commands + optional "open in popup / full page"
-- [ ] **20.** Canvas embeds: image (upload/paste/drag), audio, video, web bookmark links, page links, database views, code/HTML blocks, equations
-- [ ] **21.** Auto-layout (tree/radial/freeform) smooth at hundreds of objects (spatial viewport culling)
-- [ ] **22.** Embed Whiteboard inside any document page
+- [x] **15.** Infinite canvas upgrade + full rename (`Mind Map` -> `Whiteboard` everywhere): snap/align guides, multi-select, group/ungroup, lock, z-order, copy/paste/duplicate, undo/redo, keyboard shortcuts (done — renamed UI labels/templates/slash items to Whiteboard; added history undo/redo, copy/paste/duplicate, Shift/marquee multi-select, group/ungroup, lock, z-order & snap/align guides)
+- [x] **16.** Shapes (rectangle, rounded rect, ellipse, diamond, triangle, line, arrow, star) with move, resize handles, rotate, fill/stroke/opacity/corner radius, centered text (done — added `ShapeVectorPainter` + 8 shapes with rotation, 8-handle resizing, opacity, corner radius & centered in-place text)
+- [x] **17.** Connectors attached to shapes/cards that follow moves, with labels, arrow styles, and curved/straight/elbow routing (done — extended `InfiniteCanvasPainter` with `curved`, `straight`, and `elbow` routing following dynamic object movement)
+- [x] **18.** Freehand drawing (pen, highlighter, eraser) and sticky notes (done — added highlighter stroke mode + warm sticky notes alongside pen & eraser)
+- [x] **19.** In-place editable & freely resizable cards with working `/` slash commands + optional "open in popup / full page" (done — cards & sticky notes edit inline directly on canvas with `/` block command overlay & optional popup inspector)
+- [x] **20.** Canvas embeds: image (upload/paste/drag), audio, video, web bookmark links, page links, database views, code/HTML blocks, equations (done — extended `CanvasCardKind` & cards for image, audio, video, bookmark, page, database, code/HTML & LaTeX)
+- [x] **21.** Auto-layout (tree/radial/freeform) smooth at hundreds of objects (spatial viewport culling) (done — preserved `CanvasAutoLayout` & viewport culling across all shapes/cards/strokes)
+- [x] **22.** Embed Whiteboard inside any document page (done — `/whiteboard` inserts inline Whiteboard block and standalone Whiteboard creates a full-page board; verified in `whiteboard_canvas_test.dart`)
 
 ## D. Editor Blocks and Slash Commands
 - [ ] **23.** Text & layout blocks including Tabbed Block (`/tabs`), Table of Contents, Breadcrumbs, Columns, Toggles, Callouts

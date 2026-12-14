@@ -12,7 +12,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 /// The kinds of ready-made pages a user can create from the sidebar.
 enum NotelyPageKind {
   blank('Blank note', Icons.note_add_outlined),
-  mindMap('Mind Map', Icons.account_tree_rounded),
+  mindMap('Whiteboard', Icons.draw_outlined),
   visualWiki('Visual Wiki Board', Icons.dashboard_customize_rounded),
   screenplay('Screenplay', Icons.movie_creation_outlined),
   novel('Novel / Fiction manuscript', Icons.menu_book_rounded);
@@ -27,7 +27,7 @@ enum NotelyPageKind {
       case NotelyPageKind.blank:
         return '';
       case NotelyPageKind.mindMap:
-        return 'Untitled Mind Map';
+        return 'Untitled Whiteboard';
       case NotelyPageKind.visualWiki:
         return 'Untitled Wiki';
       case NotelyPageKind.screenplay:

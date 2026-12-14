@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/infinite_canvas/infinite_canvas_model.dart';
@@ -12,14 +13,17 @@ import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_result/appflowy_result.dart';
+import 'package:flowy_infra/file_picker/file_picker_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
-/// Semantic theme-aware card widget for every node on the Infinite Canvas,
-/// supporting inline quick-branch `+` handles on selected nodes without leaving
-/// the card.
-class CanvasNodeCard extends StatelessWidget {
+/// Card / Shape / Embed rendered on the Infinite Whiteboard supporting:
+/// - Direct in-place text editing without a popup dialog
+/// - Working `/` slash commands inside card bodies
+/// - Free corner/edge resizing & rotation handle
+/// - Optional "Open in Popup / Full Page" button
+class CanvasNodeCard extends StatefulWidget {
   const CanvasNodeCard({
     super.key,
     required this.node,
@@ -27,11 +31,16 @@ class CanvasNodeCard extends StatelessWidget {
     required this.connectSource,
     required this.editorState,
     required this.onTap,
-    required this.onDoubleTap,
+    required this.onOpenPopup,
+    required this.onNodeChanged,
     required this.onDragDelta,
     required this.onDragEnd,
+    required this.onResizeDelta,
+    required this.onRotateRad,
     required this.onAddChildInDirection,
     required this.onStartConnect,
+    required this.onToggleLock,
+    required this.onBringToFront,
     required this.onDelete,
   });
 
@@ -40,126 +49,416 @@ class CanvasNodeCard extends StatelessWidget {
   final bool connectSource;
   final EditorState editorState;
   final VoidCallback onTap;
-  final VoidCallback onDoubleTap;
+  final VoidCallback onOpenPopup;
+  final VoidCallback onNodeChanged;
   final ValueChanged<Offset> onDragDelta;
   final VoidCallback onDragEnd;
-
-  /// Direction is an offset factor like `(1, 0)` right, `(-1, 0)` left,
-  /// `(0, -1)` up, `(0, 1)` down.
+  final void Function(Alignment handle, Offset delta) onResizeDelta;
+  final ValueChanged<double> onRotateRad;
   final ValueChanged<Offset> onAddChildInDirection;
   final VoidCallback onStartConnect;
+  final VoidCallback onToggleLock;
+  final VoidCallback onBringToFront;
   final VoidCallback onDelete;
 
   @override
+  State<CanvasNodeCard> createState() => _CanvasNodeCardState();
+}
+
+class _CanvasNodeCardState extends State<CanvasNodeCard> {
+  late final TextEditingController _titleCtrl =
+      TextEditingController(text: widget.node.title);
+  late final TextEditingController _bodyCtrl =
+      TextEditingController(text: widget.node.body);
+
+  bool _slashMenuOpen = false;
+  String _slashQuery = '';
+  int _slashStartOffset = -1;
+
+  @override
+  void didUpdateWidget(covariant CanvasNodeCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.node.title != _titleCtrl.text) {
+      _titleCtrl.text = widget.node.title;
+    }
+    if (widget.node.body != _bodyCtrl.text) {
+      _bodyCtrl.text = widget.node.body;
+    }
+    if (!widget.selected && _slashMenuOpen) {
+      _slashMenuOpen = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _bodyCtrl.dispose();
+    super.dispose();
+  }
+
+  static const List<({String cmd, String label, String snippet, IconData icon})>
+      _cardSlashCommands = [
+    (cmd: 'h1', label: 'Heading 1', snippet: '# ', icon: Icons.title),
+    (cmd: 'h2', label: 'Heading 2', snippet: '## ', icon: Icons.text_fields),
+    (
+      cmd: 'bullet',
+      label: 'Bulleted List',
+      snippet: '• ',
+      icon: Icons.format_list_bulleted,
+    ),
+    (cmd: 'todo', label: 'To-Do Checkbox', snippet: '[ ] ', icon: Icons.check_box_outlined),
+    (cmd: 'quote', label: 'Quote', snippet: '> ', icon: Icons.format_quote),
+    (cmd: 'divider', label: 'Divider', snippet: '\n---\n', icon: Icons.horizontal_rule),
+    (cmd: 'code', label: 'Code Snippet', snippet: '```\ncode\n```', icon: Icons.code),
+    (cmd: 'math', label: 'Inline Equation', snippet: r'$E = mc^2$', icon: Icons.functions),
+  ];
+
+  void _onBodyChanged(String value) {
+    widget.node.body = value;
+    widget.onNodeChanged();
+
+    final sel = _bodyCtrl.selection;
+    final cursor = sel.isValid ? sel.baseOffset : value.length;
+    if (cursor > 0 && cursor <= value.length) {
+      final before = value.substring(0, cursor);
+      final slashIdx = before.lastIndexOf('/');
+      final validTrigger = slashIdx >= 0 &&
+          (slashIdx == 0 ||
+              before[slashIdx - 1] == '\n' ||
+              before[slashIdx - 1] == ' ') &&
+          !before.substring(slashIdx + 1).contains(' ') &&
+          !before.substring(slashIdx + 1).contains('\n');
+      if (validTrigger) {
+        setState(() {
+          _slashMenuOpen = true;
+          _slashStartOffset = slashIdx;
+          _slashQuery = before.substring(slashIdx + 1).toLowerCase();
+        });
+        return;
+      }
+    }
+    if (_slashMenuOpen) {
+      setState(() => _slashMenuOpen = false);
+    }
+  }
+
+  void _applySlashSnippet(String snippet) {
+    final text = _bodyCtrl.text;
+    final sel = _bodyCtrl.selection;
+    final cursor = sel.isValid ? sel.baseOffset : text.length;
+    final start =
+        (_slashStartOffset >= 0 && _slashStartOffset <= cursor) ? _slashStartOffset : cursor;
+    final nextText = text.replaceRange(start, cursor, snippet);
+    final nextCursor = start + snippet.length;
+    _bodyCtrl.value = TextEditingValue(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: nextCursor),
+    );
+    widget.node.body = nextText;
+    widget.onNodeChanged();
+    setState(() => _slashMenuOpen = false);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final node = widget.node;
     final theme = Theme.of(context);
     final accent = parseCanvasHexColor(
       node.colorHex,
       theme.colorScheme.primary,
     );
     final isPill = node.shape == 'pill';
-    final borderRadius = BorderRadius.circular(isPill ? 24 : 10);
+    final isSticky = node.kind == CanvasCardKind.sticky;
+    final isShape = node.kind == CanvasCardKind.shape;
+    final borderRadius = BorderRadius.circular(
+      isPill ? 24 : node.cornerRadius,
+    );
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      onDoubleTap: onDoubleTap,
-      onPanUpdate: (details) => onDragDelta(details.delta),
-      onPanEnd: (_) => onDragEnd(),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            width: node.width,
-            height: node.height,
-            decoration: BoxDecoration(
-              color: theme.cardColor,
-              borderRadius: borderRadius,
-              border: Border.all(
-                color: connectSource
-                    ? Colors.amber
-                    : selected
-                        ? accent
-                        : theme.dividerColor.withValues(alpha: 0.8),
-                width: selected || connectSource ? 2.0 : 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(
-                    alpha: theme.brightness == Brightness.dark ? 0.35 : 0.08,
-                  ),
-                  blurRadius: selected ? 14 : 6,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+    final bgColor = node.fillColorHex.isNotEmpty
+        ? parseCanvasHexColor(node.fillColorHex, theme.cardColor)
+        : isSticky
+            ? (theme.brightness == Brightness.dark
+                ? const Color(0xFF332D1B)
+                : const Color(0xFFFEF9E7))
+            : theme.cardColor;
+
+    final filteredSlash = _cardSlashCommands
+        .where(
+          (c) =>
+              _slashQuery.isEmpty ||
+              c.cmd.contains(_slashQuery) ||
+              c.label.toLowerCase().contains(_slashQuery),
+        )
+        .toList();
+
+    Widget cardSurface;
+    if (isShape) {
+      final strokeColor = node.strokeColorHex.isNotEmpty
+          ? parseCanvasHexColor(node.strokeColorHex, accent)
+          : accent;
+      cardSurface = Opacity(
+        opacity: node.opacity,
+        child: SizedBox(
+          width: node.width,
+          height: node.height,
+          child: CustomPaint(
+            painter: ShapeVectorPainter(
+              shapeType: node.shapeType,
+              fillColor: node.fillColorHex.isNotEmpty
+                  ? bgColor
+                  : strokeColor.withValues(alpha: 0.12),
+              strokeColor: strokeColor,
+              strokeWidth: node.strokeWidth,
+              cornerRadius: node.cornerRadius,
             ),
-            child: ClipRRect(
-              borderRadius: borderRadius,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(height: 3.5, color: accent),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
-                      child: _buildBodyByKind(context, theme, accent),
-                    ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Center(
+                child: TextField(
+                  controller: _titleCtrl,
+                  textAlign: TextAlign.center,
+                  maxLines: null,
+                  readOnly: node.locked,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
                   ),
-                ],
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    hintText: 'Shape text...',
+                  ),
+                  onTap: widget.onTap,
+                  onChanged: (v) {
+                    node.title = v;
+                    widget.onNodeChanged();
+                  },
+                ),
               ),
             ),
           ),
-          if (selected) ...[
-            Positioned(
-              top: -32,
-              right: 0,
-              child: _SelectionFloatingBar(
-                accent: accent,
-                onEdit: onDoubleTap,
-                onConnect: onStartConnect,
-                onDelete: onDelete,
-              ),
+        ),
+      );
+    } else {
+      cardSurface = Opacity(
+        opacity: node.opacity,
+        child: Container(
+          width: node.width,
+          height: node.height,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: borderRadius,
+            border: Border.all(
+              color: widget.connectSource
+                  ? Colors.amber
+                  : widget.selected
+                      ? accent
+                      : theme.dividerColor.withValues(alpha: 0.85),
+              width: widget.selected || widget.connectSource ? 2.0 : 1.0,
             ),
-            Positioned(
-              right: -12,
-              top: node.height / 2 - 11,
-              child: _BranchPortHandle(
-                tooltip: 'Add connected node right',
-                accent: accent,
-                onTap: () => onAddChildInDirection(const Offset(1, 0)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: theme.brightness == Brightness.dark ? 0.35 : 0.08,
+                ),
+                blurRadius: widget.selected ? 14 : 6,
+                offset: const Offset(0, 3),
               ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: borderRadius,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!isSticky) Container(height: 3.5, color: accent),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+                    child: _buildBodyByKind(context, theme, accent),
+                  ),
+                ),
+              ],
             ),
-            Positioned(
-              bottom: -12,
-              left: node.width / 2 - 11,
-              child: _BranchPortHandle(
-                tooltip: 'Add connected node below',
-                accent: accent,
-                onTap: () => onAddChildInDirection(const Offset(0, 1)),
+          ),
+        ),
+      );
+    }
+
+    return Transform.rotate(
+      angle: node.rotationRad,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onPanUpdate:
+            node.locked ? null : (details) => widget.onDragDelta(details.delta),
+        onPanEnd: node.locked ? null : (_) => widget.onDragEnd(),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            cardSurface,
+            if (widget.selected) ...[
+              Positioned(
+                top: -36,
+                right: 0,
+                child: _SelectionFloatingBar(
+                  accent: accent,
+                  locked: node.locked,
+                  onOpenPopup: widget.onOpenPopup,
+                  onConnect: widget.onStartConnect,
+                  onToggleLock: widget.onToggleLock,
+                  onBringToFront: widget.onBringToFront,
+                  onDelete: widget.onDelete,
+                ),
               ),
-            ),
-            Positioned(
-              left: -12,
-              top: node.height / 2 - 11,
-              child: _BranchPortHandle(
-                tooltip: 'Add connected node left',
-                accent: accent,
-                onTap: () => onAddChildInDirection(const Offset(-1, 0)),
+              if (!node.locked) ...[
+                // Rotation handle above top center
+                Positioned(
+                  top: -28,
+                  left: node.width / 2 - 9,
+                  child: GestureDetector(
+                    onPanUpdate: (d) =>
+                        widget.onRotateRad(d.delta.dx * 0.015),
+                    child: Container(
+                      width: 18,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: theme.cardColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: accent, width: 1.5),
+                      ),
+                      child: Icon(Icons.rotate_right, size: 12, color: accent),
+                    ),
+                  ),
+                ),
+                // Corner + Edge resize handles
+                ..._buildResizeHandles(accent, theme),
+              ],
+              // 4-way quick-branch + handles
+              Positioned(
+                right: -12,
+                top: node.height / 2 - 11,
+                child: _BranchPortHandle(
+                  tooltip: 'Add connected card right',
+                  accent: accent,
+                  onTap: () => widget.onAddChildInDirection(const Offset(1, 0)),
+                ),
               ),
-            ),
-            Positioned(
-              top: -12,
-              left: node.width / 2 - 11,
-              child: _BranchPortHandle(
-                tooltip: 'Add connected node above',
-                accent: accent,
-                onTap: () => onAddChildInDirection(const Offset(0, -1)),
+              Positioned(
+                bottom: -12,
+                left: node.width / 2 - 11,
+                child: _BranchPortHandle(
+                  tooltip: 'Add connected card below',
+                  accent: accent,
+                  onTap: () => widget.onAddChildInDirection(const Offset(0, 1)),
+                ),
               ),
-            ),
+              Positioned(
+                left: -12,
+                top: node.height / 2 - 11,
+                child: _BranchPortHandle(
+                  tooltip: 'Add connected card left',
+                  accent: accent,
+                  onTap: () => widget.onAddChildInDirection(const Offset(-1, 0)),
+                ),
+              ),
+              Positioned(
+                top: -12,
+                left: node.width / 2 - 11,
+                child: _BranchPortHandle(
+                  tooltip: 'Add connected card above',
+                  accent: accent,
+                  onTap: () => widget.onAddChildInDirection(const Offset(0, -1)),
+                ),
+              ),
+            ],
+            if (_slashMenuOpen && filteredSlash.isNotEmpty)
+              Positioned(
+                left: 0,
+                top: node.height + 6,
+                width: 215,
+                child: Material(
+                  elevation: 8,
+                  borderRadius: BorderRadius.circular(10),
+                  color: theme.cardColor,
+                  child: Container(
+                    constraints: const BoxConstraints(maxHeight: 220),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: theme.dividerColor),
+                    ),
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      children: [
+                        for (final item in filteredSlash)
+                          InkWell(
+                            onTap: () => _applySlashSnippet(item.snippet),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(item.icon, size: 15, color: accent),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      item.label,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
           ],
-        ],
+        ),
       ),
     );
+  }
+
+  List<Widget> _buildResizeHandles(Color accent, ThemeData theme) {
+    final node = widget.node;
+    Widget dot(Alignment align, double? left, double? top, double? right, double? bottom, SystemMouseCursor cursor) {
+      return Positioned(
+        left: left,
+        top: top,
+        right: right,
+        bottom: bottom,
+        child: MouseRegion(
+          cursor: cursor,
+          child: GestureDetector(
+            onPanUpdate: (d) => widget.onResizeDelta(align, d.delta),
+            child: Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: theme.cardColor,
+                borderRadius: BorderRadius.circular(2),
+                border: Border.all(color: accent, width: 1.5),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return [
+      dot(Alignment.topLeft, -5, -5, null, null, SystemMouseCursors.resizeUpLeft),
+      dot(Alignment.topRight, null, -5, -5, null, SystemMouseCursors.resizeUpRight),
+      dot(Alignment.bottomLeft, -5, null, null, -5, SystemMouseCursors.resizeDownLeft),
+      dot(Alignment.bottomRight, null, null, -5, -5, SystemMouseCursors.resizeDownRight),
+      dot(Alignment.centerRight, null, node.height / 2 - 22, -5, null, SystemMouseCursors.resizeLeftRight),
+      dot(Alignment.bottomCenter, node.width / 2 - 22, null, null, -5, SystemMouseCursors.resizeUpDown),
+    ];
   }
 
   Widget _buildBodyByKind(
@@ -167,15 +466,24 @@ class CanvasNodeCard extends StatelessWidget {
     ThemeData theme,
     Color accent,
   ) {
-    switch (node.kind) {
+    switch (widget.node.kind) {
       case CanvasCardKind.note:
-        return _buildNoteContent(context, theme, accent);
+      case CanvasCardKind.sticky:
+        return _buildInPlaceNoteContent(context, theme, accent);
+      case CanvasCardKind.shape:
+        return const SizedBox.shrink();
       case CanvasCardKind.pageLink:
         return _buildPageLinkContent(context, theme, accent);
       case CanvasCardKind.databaseView:
-        return _DatabaseCardContent(node: node, accent: accent);
+        return _DatabaseCardContent(node: widget.node, accent: accent);
       case CanvasCardKind.image:
-        return _buildImageContent(theme);
+        return _buildImageContent(theme, accent);
+      case CanvasCardKind.audio:
+        return _buildAudioContent(theme, accent);
+      case CanvasCardKind.video:
+        return _buildVideoContent(theme, accent);
+      case CanvasCardKind.bookmark:
+        return _buildBookmarkContent(theme, accent);
       case CanvasCardKind.code:
         return _buildCodeContent(context, theme, accent);
       case CanvasCardKind.equation:
@@ -183,54 +491,93 @@ class CanvasNodeCard extends StatelessWidget {
     }
   }
 
-  Widget _buildNoteContent(
+  Widget _buildInPlaceNoteContent(
     BuildContext context,
     ThemeData theme,
     Color accent,
   ) {
+    final node = widget.node;
+    final hasTodoLine = node.body.contains('[ ] ') || node.body.contains('[x] ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             Expanded(
-              child: Text(
-                node.title.isEmpty ? 'Untitled Idea' : node.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: TextField(
+                controller: _titleCtrl,
+                readOnly: node.locked,
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: theme.textTheme.bodyMedium?.color,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
                 ),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                  hintText: 'Card title...',
+                ),
+                onTap: widget.onTap,
+                onChanged: (v) {
+                  node.title = v;
+                  widget.onNodeChanged();
+                },
               ),
             ),
-            if (node.linkedPageId.isNotEmpty)
-              InkWell(
-                onTap: () => NotelyNoteLinker.openLinkedNote(
-                  context,
-                  editorState,
-                  node.linkedPageId,
+            if (hasTodoLine)
+              Tooltip(
+                message: 'Toggle first checkbox',
+                child: InkWell(
+                  onTap: () {
+                    final next = node.body.contains('[ ] ')
+                        ? node.body.replaceFirst('[ ] ', '[x] ')
+                        : node.body.replaceFirst('[x] ', '[ ] ');
+                    _bodyCtrl.text = next;
+                    node.body = next;
+                    widget.onNodeChanged();
+                  },
+                  child: Icon(Icons.check_box_outlined, size: 13, color: accent),
                 ),
-                child: Icon(Icons.open_in_new_rounded, size: 13, color: accent),
+              ),
+            if (node.linkedPageId.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: InkWell(
+                  onTap: () => NotelyNoteLinker.openLinkedNote(
+                    context,
+                    widget.editorState,
+                    node.linkedPageId,
+                  ),
+                  child: Icon(Icons.open_in_new_rounded, size: 13, color: accent),
+                ),
               ),
           ],
         ),
-        if (node.body.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Expanded(
-            child: Text(
-              node.body,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                height: 1.35,
-                color: theme.hintColor,
-              ),
+        const SizedBox(height: 4),
+        Expanded(
+          child: TextField(
+            controller: _bodyCtrl,
+            readOnly: node.locked,
+            maxLines: null,
+            expands: true,
+            textAlignVertical: TextAlignVertical.top,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.88),
             ),
+            decoration: InputDecoration(
+              isDense: true,
+              contentPadding: EdgeInsets.zero,
+              border: InputBorder.none,
+              hintText: 'Write here... type / for commands',
+              hintStyle: TextStyle(fontSize: 11.5, color: theme.hintColor),
+            ),
+            onTap: widget.onTap,
+            onChanged: _onBodyChanged,
           ),
-        ],
+        ),
       ],
     );
   }
@@ -240,6 +587,7 @@ class CanvasNodeCard extends StatelessWidget {
     ThemeData theme,
     Color accent,
   ) {
+    final node = widget.node;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -256,17 +604,14 @@ class CanvasNodeCard extends StatelessWidget {
                     : node.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ),
           ],
         ),
         const SizedBox(height: 4),
         Text(
-          node.body.isEmpty ? 'Open linked note, screenplay, or novel' : node.body,
+          node.body.isEmpty ? 'Open linked note, project, or whiteboard' : node.body,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 11.5, color: theme.hintColor),
@@ -282,31 +627,49 @@ class CanvasNodeCard extends StatelessWidget {
               ),
               onPressed: () => NotelyNoteLinker.openLinkedNote(
                 context,
-                editorState,
+                widget.editorState,
                 node.linkedPageId,
               ),
               icon: Icon(Icons.open_in_new_rounded, size: 12, color: accent),
-              label: Text(
-                'Open Page',
-                style: TextStyle(fontSize: 11, color: accent),
-              ),
+              label: Text('Open Page', style: TextStyle(fontSize: 11, color: accent)),
             ),
           ),
       ],
     );
   }
 
-  Widget _buildImageContent(ThemeData theme) {
+  Widget _buildImageContent(ThemeData theme, Color accent) {
+    final node = widget.node;
     final file = node.imagePath.isNotEmpty ? File(node.imagePath) : null;
     final hasFile = file != null && file.existsSync();
+    final hasUrl = node.mediaUrl.trim().startsWith('http');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          node.title.isEmpty ? 'Image Card' : node.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _titleCtrl,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                  hintText: 'Image caption...',
+                ),
+                onChanged: (v) {
+                  node.title = v;
+                  widget.onNodeChanged();
+                },
+              ),
+            ),
+            InkWell(
+              onTap: widget.onOpenPopup,
+              child: Icon(Icons.add_photo_alternate_outlined, size: 14, color: accent),
+            ),
+          ],
         ),
         const SizedBox(height: 4),
         Expanded(
@@ -315,22 +678,186 @@ class CanvasNodeCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                   child: Image.file(file, fit: BoxFit.cover),
                 )
-              : DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: theme.dividerColor.withValues(alpha: 0.4),
+              : hasUrl
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.network(node.mediaUrl.trim(), fit: BoxFit.cover),
+                    )
+                  : InkWell(
+                      onTap: widget.onOpenPopup,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: theme.dividerColor.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            'Click to attach local image or URL',
+                            style: TextStyle(fontSize: 11, color: theme.hintColor),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  child: Center(
-                    child: Text(
-                      'Double-click to pick local image',
-                      style: TextStyle(fontSize: 11, color: theme.hintColor),
-                    ),
-                  ),
-                ),
         ),
       ],
+    );
+  }
+
+  Widget _buildAudioContent(ThemeData theme, Color accent) {
+    final node = widget.node;
+    final src = node.mediaUrl.isNotEmpty ? node.mediaUrl : node.imagePath;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.audiotrack_rounded, size: 15, color: accent),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                node.title.isEmpty ? 'Audio Embed' : node.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          src.isEmpty ? 'Attach audio URL or file via Popup button' : src,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 11, color: theme.hintColor),
+        ),
+        const Spacer(),
+        if (src.isNotEmpty)
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+              onPressed: () {
+                if (src.startsWith('http')) {
+                  afLaunchUrlString(src);
+                }
+              },
+              icon: Icon(Icons.play_arrow_rounded, size: 15, color: accent),
+              label: const Text('Play Audio', style: TextStyle(fontSize: 11)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildVideoContent(ThemeData theme, Color accent) {
+    final node = widget.node;
+    final url = node.mediaUrl;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.ondemand_video_rounded, size: 15, color: accent),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                node.title.isEmpty ? 'Video Embed' : node.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: theme.scaffoldBackgroundColor.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: theme.dividerColor.withValues(alpha: 0.5)),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.play_circle_outline, size: 28, color: accent),
+                const SizedBox(height: 4),
+                Text(
+                  url.isEmpty ? 'Set video/YouTube URL' : url,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 10.5, color: theme.hintColor),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (url.startsWith('http'))
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => afLaunchUrlString(url),
+              child: const Text('Open Video', style: TextStyle(fontSize: 11)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBookmarkContent(ThemeData theme, Color accent) {
+    final node = widget.node;
+    final uri = Uri.tryParse(node.mediaUrl.trim());
+    final domain = (uri != null && uri.host.isNotEmpty) ? uri.host : 'Bookmark';
+    return InkWell(
+      onTap: () {
+        if (node.mediaUrl.startsWith('http')) {
+          afLaunchUrlString(node.mediaUrl.trim());
+        } else {
+          widget.onOpenPopup();
+        }
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.public, size: 13, color: accent),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  domain,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, color: accent, fontWeight: FontWeight.w600),
+                ),
+              ),
+              const Icon(Icons.open_in_new, size: 12),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            node.title.isEmpty ? 'Web Bookmark' : node.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 3),
+          Expanded(
+            child: Text(
+              node.bookmarkDescription.isNotEmpty
+                  ? node.bookmarkDescription
+                  : (node.body.isNotEmpty ? node.body : node.mediaUrl),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: theme.hintColor),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -339,6 +866,7 @@ class CanvasNodeCard extends StatelessWidget {
     ThemeData theme,
     Color accent,
   ) {
+    final node = widget.node;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -361,11 +889,18 @@ class CanvasNodeCard extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             Expanded(
-              child: Text(
-                node.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: TextField(
+                controller: _titleCtrl,
                 style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                ),
+                onChanged: (v) {
+                  node.title = v;
+                  widget.onNodeChanged();
+                },
               ),
             ),
             InkWell(
@@ -382,15 +917,26 @@ class CanvasNodeCard extends StatelessWidget {
               color: theme.scaffoldBackgroundColor.withValues(alpha: 0.65),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: SingleChildScrollView(
-              child: Text(
-                node.body,
-                style: const TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 10.5,
-                  height: 1.35,
-                ),
+            child: TextField(
+              controller: _bodyCtrl,
+              readOnly: node.locked,
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 10.5,
+                height: 1.35,
               ),
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
+                border: InputBorder.none,
+              ),
+              onChanged: (v) {
+                node.body = v;
+                widget.onNodeChanged();
+              },
             ),
           ),
         ),
@@ -399,7 +945,9 @@ class CanvasNodeCard extends StatelessWidget {
   }
 
   Widget _buildEquationContent(ThemeData theme, Color accent) {
-    final tex = node.equationTex.trim().isEmpty ? 'x^2 + y^2 = r^2' : node.equationTex;
+    final node = widget.node;
+    final tex =
+        node.equationTex.trim().isEmpty ? 'x^2 + y^2 = r^2' : node.equationTex;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -531,7 +1079,7 @@ class _DatabaseCardContentState extends State<_DatabaseCardContent> {
           )
         else if (widget.node.linkedDbViewId.isEmpty)
           Text(
-            'Double-click to link a local database',
+            'Open popup to link a local database',
             style: TextStyle(fontSize: 11, color: theme.hintColor),
           )
         else
@@ -568,14 +1116,20 @@ class _DatabaseCardContentState extends State<_DatabaseCardContent> {
 class _SelectionFloatingBar extends StatelessWidget {
   const _SelectionFloatingBar({
     required this.accent,
-    required this.onEdit,
+    required this.locked,
+    required this.onOpenPopup,
     required this.onConnect,
+    required this.onToggleLock,
+    required this.onBringToFront,
     required this.onDelete,
   });
 
   final Color accent;
-  final VoidCallback onEdit;
+  final bool locked;
+  final VoidCallback onOpenPopup;
   final VoidCallback onConnect;
+  final VoidCallback onToggleLock;
+  final VoidCallback onBringToFront;
   final VoidCallback onDelete;
 
   @override
@@ -594,21 +1148,38 @@ class _SelectionFloatingBar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              tooltip: 'Edit card',
+              tooltip: 'Open in popup / configure',
               visualDensity: VisualDensity.compact,
               constraints: const BoxConstraints(minWidth: 28, minHeight: 26),
-              icon: Icon(Icons.edit_outlined, size: 14, color: accent),
-              onPressed: onEdit,
+              icon: Icon(Icons.open_in_new_rounded, size: 14, color: accent),
+              onPressed: onOpenPopup,
             ),
             IconButton(
-              tooltip: 'Connect to another card',
+              tooltip: 'Connect to another object',
               visualDensity: VisualDensity.compact,
               constraints: const BoxConstraints(minWidth: 28, minHeight: 26),
               icon: const Icon(Icons.polyline_outlined, size: 14),
               onPressed: onConnect,
             ),
             IconButton(
-              tooltip: 'Delete card',
+              tooltip: locked ? 'Unlock' : 'Lock position/size',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 26),
+              icon: Icon(
+                locked ? Icons.lock_outline : Icons.lock_open_outlined,
+                size: 14,
+              ),
+              onPressed: onToggleLock,
+            ),
+            IconButton(
+              tooltip: 'Bring to front',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 26),
+              icon: const Icon(Icons.flip_to_front_outlined, size: 14),
+              onPressed: onBringToFront,
+            ),
+            IconButton(
+              tooltip: 'Delete',
               visualDensity: VisualDensity.compact,
               constraints: const BoxConstraints(minWidth: 28, minHeight: 26),
               icon: Icon(
@@ -640,23 +1211,229 @@ class _BranchPortHandle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          width: 22,
-          height: 22,
-          decoration: BoxDecoration(
-            color: accent,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: Theme.of(context).cardColor,
-              width: 2,
-            ),
+      child: Material(
+        color: accent,
+        shape: const CircleBorder(),
+        elevation: 2,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: const SizedBox(
+            width: 22,
+            height: 22,
+            child: Icon(Icons.add_rounded, size: 15, color: Colors.white),
           ),
-          child: const Icon(Icons.add_rounded, size: 14, color: Colors.white),
         ),
       ),
     );
+  }
+}
+
+/// Optional popup inspector for rich card/shape/embed configuration
+/// (URL, local file picker, shape style, opacity, rotation, equation, linked DB).
+Future<void> showCanvasCardPopupEditor(
+  BuildContext context, {
+  required CanvasNodeItem node,
+  required VoidCallback onSave,
+}) async {
+  final titleCtrl = TextEditingController(text: node.title);
+  final bodyCtrl = TextEditingController(text: node.body);
+  final mediaCtrl = TextEditingController(
+    text: node.mediaUrl.isNotEmpty ? node.mediaUrl : node.imagePath,
+  );
+  final descCtrl = TextEditingController(text: node.bookmarkDescription);
+  final eqCtrl = TextEditingController(text: node.equationTex);
+  final codeLangCtrl = TextEditingController(text: node.codeLanguage);
+
+  var opacity = node.opacity;
+  var cornerRadius = node.cornerRadius;
+  var shapeType = node.shapeType;
+  var accentHex = node.colorHex;
+
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) => AlertDialog(
+        title: Text('Configure ${node.kind.label}'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Title / Shape Text',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (node.kind == CanvasCardKind.note ||
+                    node.kind == CanvasCardKind.sticky ||
+                    node.kind == CanvasCardKind.code)
+                  TextField(
+                    controller: bodyCtrl,
+                    minLines: 3,
+                    maxLines: 6,
+                    decoration: const InputDecoration(
+                      labelText: 'Content',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                if (node.kind == CanvasCardKind.code) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: codeLangCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Language (e.g. dart, html, sql)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                if (node.kind == CanvasCardKind.equation) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: eqCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'LaTeX Equation',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                if (node.kind == CanvasCardKind.shape) ...[
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<CanvasShapeType>(
+                    value: shapeType,
+                    decoration: const InputDecoration(
+                      labelText: 'Geometry',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final s in CanvasShapeType.values)
+                        DropdownMenuItem(value: s, child: Text(s.label)),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setModalState(() => shapeType = v);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text('Corner Radius: ${cornerRadius.round()} px'),
+                  Slider(
+                    value: cornerRadius,
+                    max: 36,
+                    onChanged: (v) => setModalState(() => cornerRadius = v),
+                  ),
+                ],
+                if (node.kind == CanvasCardKind.image ||
+                    node.kind == CanvasCardKind.audio ||
+                    node.kind == CanvasCardKind.video ||
+                    node.kind == CanvasCardKind.bookmark) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: mediaCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'URL or local file path',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      if (node.kind == CanvasCardKind.image ||
+                          node.kind == CanvasCardKind.audio ||
+                          node.kind == CanvasCardKind.video)
+                        IconButton(
+                          tooltip: 'Pick local file',
+                          icon: const Icon(Icons.folder_open),
+                          onPressed: () async {
+                            final res = await getIt<FilePickerService>().pickFiles();
+                            if (res != null && res.files.isNotEmpty) {
+                              mediaCtrl.text = res.files.first.path ?? '';
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+                if (node.kind == CanvasCardKind.bookmark) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: descCtrl,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Description',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Text('Opacity: ${(opacity * 100).round()}%'),
+                Slider(
+                  value: opacity,
+                  min: 0.2,
+                  onChanged: (v) => setModalState(() => opacity = v),
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final hex in const [
+                      '#1A6DC4',
+                      '#4B5563',
+                      '#1B7A43',
+                      '#C28E0E',
+                      '#C43838',
+                      '#6D597A',
+                    ])
+                      GestureDetector(
+                        onTap: () => setModalState(() => accentHex = hex),
+                        child: CircleAvatar(
+                          radius: 12,
+                          backgroundColor: parseCanvasHexColor(hex, Colors.blue),
+                          child: accentHex == hex
+                              ? const Icon(Icons.check, size: 14, color: Colors.white)
+                              : null,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  if (ok == true) {
+    node.title = titleCtrl.text;
+    node.body = bodyCtrl.text;
+    node.opacity = opacity;
+    node.cornerRadius = cornerRadius;
+    node.shapeType = shapeType;
+    node.colorHex = accentHex;
+    node.codeLanguage = codeLangCtrl.text;
+    node.equationTex = eqCtrl.text;
+    node.bookmarkDescription = descCtrl.text;
+    final src = mediaCtrl.text.trim();
+    if (src.startsWith('http')) {
+      node.mediaUrl = src;
+    } else if (src.isNotEmpty) {
+      node.imagePath = src;
+      node.mediaUrl = src;
+    }
+    onSave();
   }
 }

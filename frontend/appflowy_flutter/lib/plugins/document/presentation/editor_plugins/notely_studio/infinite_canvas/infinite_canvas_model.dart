@@ -3,10 +3,15 @@ import 'dart:math' as math;
 
 enum CanvasCardKind {
   note('note', 'Note Card'),
+  sticky('sticky', 'Sticky Note'),
+  shape('shape', 'Shape'),
   pageLink('pageLink', 'Page Link'),
   databaseView('databaseView', 'Database View'),
   image('image', 'Image'),
-  code('code', 'Code'),
+  audio('audio', 'Audio'),
+  video('video', 'Video'),
+  bookmark('bookmark', 'Web Bookmark'),
+  code('code', 'Code / HTML'),
   equation('equation', 'Equation');
 
   const CanvasCardKind(this.key, this.label);
@@ -17,6 +22,28 @@ enum CanvasCardKind {
     return CanvasCardKind.values.firstWhere(
       (k) => k.key == raw,
       orElse: () => CanvasCardKind.note,
+    );
+  }
+}
+
+enum CanvasShapeType {
+  rectangle('rectangle', 'Rectangle'),
+  roundedRect('roundedRect', 'Rounded Rect'),
+  ellipse('ellipse', 'Circle / Ellipse'),
+  diamond('diamond', 'Diamond'),
+  triangle('triangle', 'Triangle'),
+  line('line', 'Line'),
+  arrow('arrow', 'Arrow'),
+  star('star', 'Star');
+
+  const CanvasShapeType(this.key, this.label);
+  final String key;
+  final String label;
+
+  static CanvasShapeType fromKey(String? raw) {
+    return CanvasShapeType.values.firstWhere(
+      (s) => s.key == raw,
+      orElse: () => CanvasShapeType.roundedRect,
     );
   }
 }
@@ -35,6 +62,23 @@ enum CanvasConnectorArrow {
     return CanvasConnectorArrow.values.firstWhere(
       (k) => k.key == raw,
       orElse: () => CanvasConnectorArrow.arrow,
+    );
+  }
+}
+
+enum CanvasEdgeRouting {
+  curved('curved', 'Curved'),
+  straight('straight', 'Straight'),
+  elbow('elbow', 'Elbow');
+
+  const CanvasEdgeRouting(this.key, this.label);
+  final String key;
+  final String label;
+
+  static CanvasEdgeRouting fromKey(String? raw) {
+    return CanvasEdgeRouting.values.firstWhere(
+      (r) => r.key == raw,
+      orElse: () => CanvasEdgeRouting.curved,
     );
   }
 }
@@ -75,8 +119,9 @@ class CanvasStrokeItem {
   CanvasStrokeItem({
     required this.id,
     required this.points,
-    this.colorHex = '#2383E2',
+    this.colorHex = '#1A6DC4',
     this.strokeWidth = 2.5,
+    this.isHighlighter = false,
   });
 
   factory CanvasStrokeItem.fromJson(Map<String, dynamic> json) {
@@ -87,8 +132,9 @@ class CanvasStrokeItem {
     return CanvasStrokeItem(
       id: json['id']?.toString() ?? '',
       points: pts,
-      colorHex: json['colorHex']?.toString() ?? '#2383E2',
+      colorHex: json['colorHex']?.toString() ?? '#1A6DC4',
       strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 2.5,
+      isHighlighter: json['isHighlighter'] == true,
     );
   }
 
@@ -96,6 +142,7 @@ class CanvasStrokeItem {
   final List<CanvasPoint> points;
   String colorHex;
   double strokeWidth;
+  bool isHighlighter;
 
   (double minX, double minY, double maxX, double maxY) get bounds {
     if (points.isEmpty) return (0, 0, 0, 0);
@@ -117,6 +164,7 @@ class CanvasStrokeItem {
         'points': points.map((p) => p.toJson()).toList(),
         'colorHex': colorHex,
         'strokeWidth': strokeWidth,
+        if (isHighlighter) 'isHighlighter': isHighlighter,
       };
 }
 
@@ -130,15 +178,28 @@ class CanvasNodeItem {
     required this.x,
     required this.y,
     this.width = 236,
-    this.height = 112,
-    this.colorHex = '#2383E2',
+    this.height = 128,
+    this.colorHex = '#1A6DC4',
     this.shape = 'card',
+    this.shapeType = CanvasShapeType.roundedRect,
+    this.rotationRad = 0.0,
+    this.fillColorHex = '',
+    this.strokeColorHex = '',
+    this.opacity = 1.0,
+    this.cornerRadius = 10.0,
+    this.strokeWidth = 1.6,
+    this.locked = false,
+    this.groupId = '',
+    this.zIndex = 0,
     this.linkedPageId = '',
     this.linkedPageName = '',
     this.linkedDbViewId = '',
     this.linkedDbName = '',
     this.imagePath = '',
+    this.mediaUrl = '',
+    this.bookmarkDescription = '',
     this.codeLanguage = 'dart',
+    this.htmlPreview = false,
     this.equationTex = 'E = mc^2',
     this.collapsed = false,
   });
@@ -171,17 +232,32 @@ class CanvasNodeItem {
       doc: rawDoc,
       x: (json['x'] as num?)?.toDouble() ?? 0.0,
       y: (json['y'] as num?)?.toDouble() ?? 0.0,
-      width: ((json['width'] as num?)?.toDouble() ?? 236.0).clamp(140.0, 900.0),
+      width: ((json['width'] as num?)?.toDouble() ?? 236.0).clamp(80.0, 1200.0),
       height:
-          ((json['height'] as num?)?.toDouble() ?? 112.0).clamp(64.0, 900.0),
-      colorHex: json['colorHex']?.toString() ?? '#2383E2',
+          ((json['height'] as num?)?.toDouble() ?? 128.0).clamp(48.0, 1200.0),
+      colorHex: json['colorHex']?.toString() ?? '#1A6DC4',
       shape: json['shape']?.toString() ?? 'card',
+      shapeType: CanvasShapeType.fromKey(json['shapeType']?.toString()),
+      rotationRad: (json['rotationRad'] as num?)?.toDouble() ?? 0.0,
+      fillColorHex: json['fillColorHex']?.toString() ?? '',
+      strokeColorHex: json['strokeColorHex']?.toString() ?? '',
+      opacity: ((json['opacity'] as num?)?.toDouble() ?? 1.0).clamp(0.1, 1.0),
+      cornerRadius:
+          ((json['cornerRadius'] as num?)?.toDouble() ?? 10.0).clamp(0.0, 48.0),
+      strokeWidth:
+          ((json['strokeWidth'] as num?)?.toDouble() ?? 1.6).clamp(0.5, 10.0),
+      locked: json['locked'] == true,
+      groupId: json['groupId']?.toString() ?? '',
+      zIndex: (json['zIndex'] as num?)?.toInt() ?? 0,
       linkedPageId: linkedPageId,
       linkedPageName: json['linkedPageName']?.toString() ?? '',
       linkedDbViewId: json['linkedDbViewId']?.toString() ?? '',
       linkedDbName: json['linkedDbName']?.toString() ?? '',
       imagePath: json['imagePath']?.toString() ?? '',
+      mediaUrl: json['mediaUrl']?.toString() ?? '',
+      bookmarkDescription: json['bookmarkDescription']?.toString() ?? '',
       codeLanguage: json['codeLanguage']?.toString() ?? 'dart',
+      htmlPreview: json['htmlPreview'] == true,
       equationTex: json['equationTex']?.toString() ?? 'E = mc^2',
       collapsed: json['collapsed'] == true,
     );
@@ -231,14 +307,37 @@ class CanvasNodeItem {
   double height;
   String colorHex;
   String shape;
+  CanvasShapeType shapeType;
+  double rotationRad;
+  String fillColorHex;
+  String strokeColorHex;
+  double opacity;
+  double cornerRadius;
+  double strokeWidth;
+  bool locked;
+  String groupId;
+  int zIndex;
   String linkedPageId;
   String linkedPageName;
   String linkedDbViewId;
   String linkedDbName;
   String imagePath;
+  String mediaUrl;
+  String bookmarkDescription;
   String codeLanguage;
+  bool htmlPreview;
   String equationTex;
   bool collapsed;
+
+  CanvasNodeItem cloneWithId(String newId, {double offsetX = 24, double offsetY = 24}) {
+    return CanvasNodeItem.fromJson({
+      ...toJson(),
+      'id': newId,
+      'x': x + offsetX,
+      'y': y + offsetY,
+      'groupId': '',
+    });
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -252,12 +351,26 @@ class CanvasNodeItem {
         'height': height,
         'colorHex': colorHex,
         'shape': shape,
+        if (kind == CanvasCardKind.shape) 'shapeType': shapeType.key,
+        if (rotationRad != 0.0) 'rotationRad': rotationRad,
+        if (fillColorHex.isNotEmpty) 'fillColorHex': fillColorHex,
+        if (strokeColorHex.isNotEmpty) 'strokeColorHex': strokeColorHex,
+        if (opacity != 1.0) 'opacity': opacity,
+        if (cornerRadius != 10.0) 'cornerRadius': cornerRadius,
+        if (strokeWidth != 1.6) 'strokeWidth': strokeWidth,
+        if (locked) 'locked': locked,
+        if (groupId.isNotEmpty) 'groupId': groupId,
+        if (zIndex != 0) 'zIndex': zIndex,
         if (linkedPageId.isNotEmpty) 'linkedPageId': linkedPageId,
         if (linkedPageName.isNotEmpty) 'linkedPageName': linkedPageName,
         if (linkedDbViewId.isNotEmpty) 'linkedDbViewId': linkedDbViewId,
         if (linkedDbName.isNotEmpty) 'linkedDbName': linkedDbName,
         if (imagePath.isNotEmpty) 'imagePath': imagePath,
+        if (mediaUrl.isNotEmpty) 'mediaUrl': mediaUrl,
+        if (bookmarkDescription.isNotEmpty)
+          'bookmarkDescription': bookmarkDescription,
         if (kind == CanvasCardKind.code) 'codeLanguage': codeLanguage,
+        if (htmlPreview) 'htmlPreview': htmlPreview,
         if (kind == CanvasCardKind.equation) 'equationTex': equationTex,
         if (collapsed) 'collapsed': collapsed,
       };
@@ -270,6 +383,7 @@ class CanvasEdgeItem {
     required this.toId,
     this.label = '',
     this.arrowStyle = CanvasConnectorArrow.arrow,
+    this.routing = CanvasEdgeRouting.curved,
     this.colorHex = '',
   });
 
@@ -280,6 +394,7 @@ class CanvasEdgeItem {
       toId: json['toId']?.toString() ?? '',
       label: json['label']?.toString() ?? '',
       arrowStyle: CanvasConnectorArrow.fromKey(json['arrowStyle']?.toString()),
+      routing: CanvasEdgeRouting.fromKey(json['routing']?.toString()),
       colorHex: json['colorHex']?.toString() ?? '',
     );
   }
@@ -289,6 +404,7 @@ class CanvasEdgeItem {
   final String toId;
   String label;
   CanvasConnectorArrow arrowStyle;
+  CanvasEdgeRouting routing;
   String colorHex;
 
   Map<String, dynamic> toJson() => {
@@ -297,15 +413,30 @@ class CanvasEdgeItem {
         'toId': toId,
         if (label.isNotEmpty) 'label': label,
         'arrowStyle': arrowStyle.key,
+        if (routing != CanvasEdgeRouting.curved) 'routing': routing.key,
         if (colorHex.isNotEmpty) 'colorHex': colorHex,
       };
 }
 
-/// Complete Infinite Canvas + Mind Map document payload, backwards-compatible
-/// with legacy v1 [MindMapData] blocks (`{title, nodes, edges}`).
+class SnapAlignResult {
+  const SnapAlignResult({
+    required this.x,
+    required this.y,
+    this.verticalGuides = const [],
+    this.horizontalGuides = const [],
+  });
+
+  final double x;
+  final double y;
+  final List<double> verticalGuides;
+  final List<double> horizontalGuides;
+}
+
+/// Complete Infinite Whiteboard payload, backwards-compatible with legacy
+/// v1/v2 `notely_mind_map` blocks (`{title, nodes, edges}`).
 class InfiniteCanvasData {
   InfiniteCanvasData({
-    this.version = 2,
+    this.version = 3,
     required this.title,
     this.layoutMode = CanvasLayoutMode.freeform,
     this.panX = 0.0,
@@ -320,52 +451,44 @@ class InfiniteCanvasData {
 
   factory InfiniteCanvasData.starter() {
     return InfiniteCanvasData(
-      title: 'Infinite Mind Map & Canvas',
+      title: 'Whiteboard',
       nodes: [
         CanvasNodeItem(
           id: 'root',
           title: 'Central Topic',
-          body: 'Double-click to edit, pan anywhere, or use + handles on any card to branch.',
+          body:
+              'Click anywhere on this card to edit in-place, type / for block shortcuts, or drag + handles.',
           x: -118,
-          y: -56,
+          y: -60,
           shape: 'pill',
         ),
         CanvasNodeItem(
           id: 'b1',
-          title: 'Key Concept',
-          body: 'Auto-layout organizes trees or radial maps cleanly.',
+          kind: CanvasCardKind.sticky,
+          title: 'Quick Note',
+          body: '• Drag resize handles\n• [ ] Add tasks inside cards\n• Group or lock shapes',
           x: 200,
           y: -170,
-          colorHex: '#10B981',
+          colorHex: '#C28E0E',
         ),
         CanvasNodeItem(
           id: 'b2',
-          kind: CanvasCardKind.code,
-          title: 'Algorithm Snippet',
-          body: 'void connect(Node a, Node b) => canvas.link(a, b);',
+          kind: CanvasCardKind.shape,
+          title: 'Flow Step',
+          body: 'Shapes rotate & connect',
           x: 200,
-          y: -10,
-          colorHex: '#8B5CF6',
-        ),
-        CanvasNodeItem(
-          id: 'b3',
-          kind: CanvasCardKind.equation,
-          title: 'Complexity',
-          body: 'Viewport culling',
-          equationTex: r'O(|V_{\text{visible}}| + |E_{\text{visible}}|)',
-          x: 200,
-          y: 150,
-          colorHex: '#F59E0B',
+          y: 20,
+          width: 200,
+          height: 104,
         ),
       ],
       edges: [
-        CanvasEdgeItem(id: 'e1', fromId: 'root', toId: 'b1', label: 'idea'),
-        CanvasEdgeItem(id: 'e2', fromId: 'root', toId: 'b2'),
+        CanvasEdgeItem(id: 'e1', fromId: 'root', toId: 'b1', label: 'note'),
         CanvasEdgeItem(
-          id: 'e3',
+          id: 'e2',
           fromId: 'root',
-          toId: 'b3',
-          arrowStyle: CanvasConnectorArrow.dashed,
+          toId: 'b2',
+          routing: CanvasEdgeRouting.elbow,
         ),
       ],
     );
@@ -391,7 +514,6 @@ class InfiniteCanvasData {
       if (nodes.isEmpty && strokes.isEmpty) {
         return InfiniteCanvasData.starter();
       }
-      // Center legacy v1 nodes neatly around origin on first migration
       if (rawVersion < 2 && nodes.isNotEmpty) {
         double avgX = 0, avgY = 0;
         for (final n in nodes) {
@@ -406,8 +528,8 @@ class InfiniteCanvasData {
         }
       }
       return InfiniteCanvasData(
-        version: math.max(rawVersion, 2),
-        title: map['title']?.toString() ?? 'Infinite Canvas',
+        version: math.max(rawVersion, 3),
+        title: map['title']?.toString() ?? 'Whiteboard',
         layoutMode: CanvasLayoutMode.fromKey(map['layoutMode']?.toString()),
         panX: (map['panX'] as num?)?.toDouble() ?? 0.0,
         panY: (map['panY'] as num?)?.toDouble() ?? 0.0,
@@ -434,6 +556,77 @@ class InfiniteCanvasData {
   List<CanvasNodeItem> nodes;
   List<CanvasEdgeItem> edges;
   List<CanvasStrokeItem> strokes;
+
+  /// Computes smart snap & alignment guides against sibling nodes (threshold 8px)
+  /// and optional 16px grid snapping.
+  SnapAlignResult computeSnapAndGuides(
+    CanvasNodeItem moving, {
+    double threshold = 8.0,
+  }) {
+    double x = moving.x;
+    double y = moving.y;
+    final vGuides = <double>[];
+    final hGuides = <double>[];
+
+    final xAnchors = [0.0, moving.width / 2, moving.width];
+    final yAnchors = [0.0, moving.height / 2, moving.height];
+
+    double bestDx = threshold + 1;
+    double? bestSnapX;
+    double? bestGuideX;
+
+    double bestDy = threshold + 1;
+    double? bestSnapY;
+    double? bestGuideY;
+
+    for (final other in nodes) {
+      if (other.id == moving.id) continue;
+      final otherXs = [other.x, other.x + other.width / 2, other.x + other.width];
+      final otherYs = [other.y, other.y + other.height / 2, other.y + other.height];
+
+      for (final a in xAnchors) {
+        for (final tx in otherXs) {
+          final dist = (x + a - tx).abs();
+          if (dist <= threshold && dist < bestDx) {
+            bestDx = dist;
+            bestSnapX = tx - a;
+            bestGuideX = tx;
+          }
+        }
+      }
+      for (final a in yAnchors) {
+        for (final ty in otherYs) {
+          final dist = (y + a - ty).abs();
+          if (dist <= threshold && dist < bestDy) {
+            bestDy = dist;
+            bestSnapY = ty - a;
+            bestGuideY = ty;
+          }
+        }
+      }
+    }
+
+    if (bestSnapX != null && bestGuideX != null) {
+      x = bestSnapX;
+      vGuides.add(bestGuideX);
+    } else if (snapToGrid) {
+      x = (x / 16.0).round() * 16.0;
+    }
+
+    if (bestSnapY != null && bestGuideY != null) {
+      y = bestSnapY;
+      hGuides.add(bestGuideY);
+    } else if (snapToGrid) {
+      y = (y / 16.0).round() * 16.0;
+    }
+
+    return SnapAlignResult(
+      x: x,
+      y: y,
+      verticalGuides: vGuides,
+      horizontalGuides: hGuides,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'version': version,

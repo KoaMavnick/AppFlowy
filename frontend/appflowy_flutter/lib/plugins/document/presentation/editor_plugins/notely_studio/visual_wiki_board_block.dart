@@ -162,7 +162,7 @@ class VisualWikiBoardData {
           kind: 'text',
           emoji: '📚',
           title: 'Core Principles',
-          body: '• Offline-first notes\n• Bidirectional [[wiki-links]]\n• Visual canvases & mind maps',
+          body: '• Offline-first notes\n• Bidirectional [[wiki-links]]\n• Visual canvases & whiteboards',
           x: 268,
           y: 172,
           width: 220,
@@ -182,7 +182,7 @@ class VisualWikiBoardData {
           checklist: [
             {'text': 'Design wiki home', 'done': true},
             {'text': 'Link topic notes', 'done': false},
-            {'text': 'Add mind map', 'done': false},
+            {'text': 'Add whiteboard', 'done': false},
           ],
         ),
       ],

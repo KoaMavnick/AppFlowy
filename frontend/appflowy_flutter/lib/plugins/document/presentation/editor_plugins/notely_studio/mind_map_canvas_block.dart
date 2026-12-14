@@ -37,23 +37,24 @@ Node mindMapCanvasNode({String? initialData, bool standalone = false}) {
 }
 
 final SelectionMenuItem mindMapCanvasSlashMenuItem = SelectionMenuItem.node(
-  getName: () => 'Infinite Canvas & Mind Map',
+  getName: () => 'Whiteboard',
   iconBuilder: (editorState, onSelected, style) => Icon(
-    Icons.account_tree_rounded,
+    Icons.draw_outlined,
     size: 18,
     color: onSelected
         ? style.selectionMenuItemSelectedIconColor
         : style.selectionMenuItemIconColor,
   ),
   keywords: const [
-    'mindmap',
-    'mind map',
-    'infinite',
+    'whiteboard',
     'canvas',
+    'infinite',
     'diagram',
     'flowchart',
-    'whiteboard',
+    'draw',
+    'shapes',
     'brainstorm',
+    'mindmap',
   ],
   nodeBuilder: (editorState, _) => mindMapCanvasNode(),
   replace: (_, node) => node.delta?.isEmpty ?? false,

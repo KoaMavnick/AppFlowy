@@ -64,7 +64,7 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
           ),
           // Notely: page formats + offline full workspace templates
           PopupMenuButton<String>(
-            tooltip: 'New template, screenplay, novel or mind map',
+            tooltip: 'New template, screenplay, novel or whiteboard',
             icon: const Icon(Icons.expand_more_rounded, size: 20),
             padding: EdgeInsets.zero,
             onSelected: (value) {

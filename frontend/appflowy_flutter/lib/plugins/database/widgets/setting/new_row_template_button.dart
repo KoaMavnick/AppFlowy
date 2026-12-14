@@ -519,7 +519,7 @@ class _RowTemplateEditorDialogState extends State<_RowTemplateEditorDialog> {
                     ),
                     DropdownMenuItem(
                       value: DatabaseRowBodyKind.mindMap,
-                      child: Text('Mind Map canvas'),
+                      child: Text('Whiteboard canvas'),
                     ),
                   ],
                   onChanged: (v) {

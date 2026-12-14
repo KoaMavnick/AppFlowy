@@ -15,8 +15,10 @@ Color parseCanvasHexColor(String hex, Color fallback) {
 
 /// High-performance world-space painter rendering:
 /// 1. Infinite adaptive dot grid
-/// 2. Bezier connectors with arrow/two-way/dashed styles and labels
-/// 3. Freehand drawing strokes with viewport culling
+/// 2. Snap & align guide lines
+/// 3. Attached connectors (`curved`, `straight`, `elbow`) with labels & arrow styles
+/// 4. Freehand pen & highlighter strokes with viewport culling
+/// 5. Marquee selection box
 class InfiniteCanvasPainter extends CustomPainter {
   InfiniteCanvasPainter({
     required this.nodesById,
@@ -33,6 +35,9 @@ class InfiniteCanvasPainter extends CustomPainter {
     this.selectedEdgeId,
     this.connectingFromNodeId,
     this.connectingWorldEnd,
+    this.verticalGuides = const [],
+    this.horizontalGuides = const [],
+    this.marqueeWorldRect,
   });
 
   final Map<String, CanvasNodeItem> nodesById;
@@ -49,6 +54,9 @@ class InfiniteCanvasPainter extends CustomPainter {
   final String? selectedEdgeId;
   final String? connectingFromNodeId;
   final Offset? connectingWorldEnd;
+  final List<double> verticalGuides;
+  final List<double> horizontalGuides;
+  final Rect? marqueeWorldRect;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -57,9 +65,11 @@ class InfiniteCanvasPainter extends CustomPainter {
     canvas.scale(zoom);
 
     _paintDotGrid(canvas);
+    _paintAlignGuides(canvas);
     _paintEdges(canvas);
     _paintConnectingPreview(canvas);
     _paintStrokes(canvas);
+    _paintMarquee(canvas);
 
     canvas.restore();
   }
@@ -91,7 +101,29 @@ class InfiniteCanvasPainter extends CustomPainter {
     canvas.drawPoints(ui.PointMode.points, pts, dotPaint);
   }
 
-  (Offset start, Offset ctrl1, Offset ctrl2, Offset end) _edgeGeometry(
+  void _paintAlignGuides(Canvas canvas) {
+    if (verticalGuides.isEmpty && horizontalGuides.isEmpty) return;
+    final guidePaint = Paint()
+      ..color = defaultEdgeColor.withValues(alpha: 0.7)
+      ..strokeWidth = 1.2 / zoom;
+    for (final gx in verticalGuides) {
+      canvas.drawLine(
+        Offset(gx, worldViewport.top - 400),
+        Offset(gx, worldViewport.bottom + 400),
+        guidePaint,
+      );
+    }
+    for (final gy in horizontalGuides) {
+      canvas.drawLine(
+        Offset(worldViewport.left - 400, gy),
+        Offset(worldViewport.right + 400, gy),
+        guidePaint,
+      );
+    }
+  }
+
+  (Offset start, Offset ctrl1, Offset ctrl2, Offset end, bool horizontal)
+      _edgeGeometry(
     CanvasNodeItem a,
     CanvasNodeItem b,
   ) {
@@ -104,8 +136,9 @@ class InfiniteCanvasPainter extends CustomPainter {
     final Offset end;
     final Offset ctrl1;
     final Offset ctrl2;
+    final horizontal = dx.abs() >= dy.abs();
 
-    if (dx.abs() >= dy.abs()) {
+    if (horizontal) {
       final dir = dx >= 0 ? 1.0 : -1.0;
       start = Offset(ac.dx + dir * (a.width / 2), ac.dy);
       end = Offset(bc.dx - dir * (b.width / 2), bc.dy);
@@ -120,7 +153,7 @@ class InfiniteCanvasPainter extends CustomPainter {
       ctrl1 = Offset(start.dx, start.dy + dir * handle);
       ctrl2 = Offset(end.dx, end.dy - dir * handle);
     }
-    return (start, ctrl1, ctrl2, end);
+    return (start, ctrl1, ctrl2, end, horizontal);
   }
 
   void _paintEdges(Canvas canvas) {
@@ -148,12 +181,45 @@ class InfiniteCanvasPainter extends CustomPainter {
         ..color = isSelected ? baseColor : baseColor.withValues(alpha: 0.72)
         ..style = PaintingStyle.stroke
         ..strokeWidth = isSelected ? 2.8 : 1.8
-        ..strokeCap = StrokeCap.round;
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
 
-      final (start, ctrl1, ctrl2, end) = _edgeGeometry(a, b);
-      final path = Path()
-        ..moveTo(start.dx, start.dy)
-        ..cubicTo(ctrl1.dx, ctrl1.dy, ctrl2.dx, ctrl2.dy, end.dx, end.dy);
+      final (start, ctrl1, ctrl2, end, horizontal) = _edgeGeometry(a, b);
+      final path = Path()..moveTo(start.dx, start.dy);
+      Offset arrowFromEnd = ctrl2;
+      Offset arrowFromStart = ctrl1;
+      Offset labelPos;
+
+      switch (edge.routing) {
+        case CanvasEdgeRouting.straight:
+          path.lineTo(end.dx, end.dy);
+          arrowFromEnd = start;
+          arrowFromStart = end;
+          labelPos = Offset((start.dx + end.dx) / 2, (start.dy + end.dy) / 2);
+        case CanvasEdgeRouting.elbow:
+          if (horizontal) {
+            final midX = (start.dx + end.dx) / 2;
+            path
+              ..lineTo(midX, start.dy)
+              ..lineTo(midX, end.dy)
+              ..lineTo(end.dx, end.dy);
+            arrowFromEnd = Offset(midX, end.dy);
+            arrowFromStart = Offset(midX, start.dy);
+            labelPos = Offset(midX, (start.dy + end.dy) / 2);
+          } else {
+            final midY = (start.dy + end.dy) / 2;
+            path
+              ..lineTo(start.dx, midY)
+              ..lineTo(end.dx, midY)
+              ..lineTo(end.dx, end.dy);
+            arrowFromEnd = Offset(end.dx, midY);
+            arrowFromStart = Offset(start.dx, midY);
+            labelPos = Offset((start.dx + end.dx) / 2, midY);
+          }
+        case CanvasEdgeRouting.curved:
+          path.cubicTo(ctrl1.dx, ctrl1.dy, ctrl2.dx, ctrl2.dy, end.dx, end.dy);
+          labelPos = _cubicPoint(start, ctrl1, ctrl2, end, 0.5);
+      }
 
       if (edge.arrowStyle == CanvasConnectorArrow.dashed) {
         _drawDashedPath(canvas, path, paint);
@@ -162,15 +228,20 @@ class InfiniteCanvasPainter extends CustomPainter {
       }
 
       if (edge.arrowStyle != CanvasConnectorArrow.line) {
-        _drawArrowHead(canvas, ctrl2, end, paint.color, isSelected ? 10 : 8);
+        _drawArrowHead(canvas, arrowFromEnd, end, paint.color, isSelected ? 10 : 8);
       }
       if (edge.arrowStyle == CanvasConnectorArrow.bidirectional) {
-        _drawArrowHead(canvas, ctrl1, start, paint.color, isSelected ? 10 : 8);
+        _drawArrowHead(
+          canvas,
+          arrowFromStart,
+          start,
+          paint.color,
+          isSelected ? 10 : 8,
+        );
       }
 
       if (edge.label.isNotEmpty) {
-        final mid = _cubicPoint(start, ctrl1, ctrl2, end, 0.5);
-        _drawEdgeLabel(canvas, mid, edge.label, isSelected);
+        _drawEdgeLabel(canvas, labelPos, edge.label, isSelected);
       }
     }
   }
@@ -204,10 +275,11 @@ class InfiniteCanvasPainter extends CustomPainter {
       final bounds = Rect.fromLTRB(minX, minY, maxX, maxY);
       if (!expanded.overlaps(bounds)) continue;
 
+      final baseColor = parseCanvasHexColor(s.colorHex, defaultEdgeColor);
       final paint = Paint()
-        ..color = parseCanvasHexColor(s.colorHex, defaultEdgeColor)
+        ..color = s.isHighlighter ? baseColor.withValues(alpha: 0.32) : baseColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = s.strokeWidth
+        ..strokeWidth = s.isHighlighter ? s.strokeWidth * 4.5 : s.strokeWidth
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round;
 
@@ -226,6 +298,22 @@ class InfiniteCanvasPainter extends CustomPainter {
       }
       canvas.drawPath(path, paint);
     }
+  }
+
+  void _paintMarquee(Canvas canvas) {
+    final rect = marqueeWorldRect;
+    if (rect == null) return;
+    canvas.drawRect(
+      rect,
+      Paint()..color = defaultEdgeColor.withValues(alpha: 0.10),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..color = defaultEdgeColor.withValues(alpha: 0.8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4 / zoom,
+    );
   }
 
   void _drawDashedPath(Canvas canvas, Path path, Paint paint) {
@@ -317,4 +405,110 @@ class InfiniteCanvasPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant InfiniteCanvasPainter oldDelegate) => true;
+}
+
+/// Vector renderer for Whiteboard geometric shapes (rect, rounded rect, ellipse,
+/// diamond, triangle, line, arrow, star) with fill, stroke, opacity & radius.
+class ShapeVectorPainter extends CustomPainter {
+  const ShapeVectorPainter({
+    required this.shapeType,
+    required this.fillColor,
+    required this.strokeColor,
+    required this.strokeWidth,
+    required this.cornerRadius,
+  });
+
+  final CanvasShapeType shapeType;
+  final Color fillColor;
+  final Color strokeColor;
+  final double strokeWidth;
+  final double cornerRadius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pad = strokeWidth + 2;
+    final rect = Rect.fromLTWH(
+      pad,
+      pad,
+      math.max(4, size.width - pad * 2),
+      math.max(4, size.height - pad * 2),
+    );
+    final fillPaint = Paint()
+      ..color = fillColor
+      ..style = PaintingStyle.fill;
+    final strokePaint = Paint()
+      ..color = strokeColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    switch (shapeType) {
+      case CanvasShapeType.rectangle:
+        canvas.drawRect(rect, fillPaint);
+        canvas.drawRect(rect, strokePaint);
+      case CanvasShapeType.roundedRect:
+        final rr = RRect.fromRectAndRadius(rect, Radius.circular(cornerRadius));
+        canvas.drawRRect(rr, fillPaint);
+        canvas.drawRRect(rr, strokePaint);
+      case CanvasShapeType.ellipse:
+        canvas.drawOval(rect, fillPaint);
+        canvas.drawOval(rect, strokePaint);
+      case CanvasShapeType.diamond:
+        final p = Path()
+          ..moveTo(rect.center.dx, rect.top)
+          ..lineTo(rect.right, rect.center.dy)
+          ..lineTo(rect.center.dx, rect.bottom)
+          ..lineTo(rect.left, rect.center.dy)
+          ..close();
+        canvas.drawPath(p, fillPaint);
+        canvas.drawPath(p, strokePaint);
+      case CanvasShapeType.triangle:
+        final p = Path()
+          ..moveTo(rect.center.dx, rect.top)
+          ..lineTo(rect.right, rect.bottom)
+          ..lineTo(rect.left, rect.bottom)
+          ..close();
+        canvas.drawPath(p, fillPaint);
+        canvas.drawPath(p, strokePaint);
+      case CanvasShapeType.line:
+        canvas.drawLine(rect.centerLeft, rect.centerRight, strokePaint);
+      case CanvasShapeType.arrow:
+        canvas.drawLine(rect.centerLeft, rect.centerRight, strokePaint);
+        final head = Path()
+          ..moveTo(rect.right, rect.center.dy)
+          ..lineTo(rect.right - 14, rect.center.dy - 9)
+          ..moveTo(rect.right, rect.center.dy)
+          ..lineTo(rect.right - 14, rect.center.dy + 9);
+        canvas.drawPath(head, strokePaint);
+      case CanvasShapeType.star:
+        final p = Path();
+        final cx = rect.center.dx;
+        final cy = rect.center.dy;
+        final outer = math.min(rect.width, rect.height) / 2;
+        final inner = outer * 0.45;
+        for (int i = 0; i < 10; i++) {
+          final r = i.isEven ? outer : inner;
+          final angle = -math.pi / 2 + i * math.pi / 5;
+          final px = cx + r * math.cos(angle);
+          final py = cy + r * math.sin(angle);
+          if (i == 0) {
+            p.moveTo(px, py);
+          } else {
+            p.lineTo(px, py);
+          }
+        }
+        p.close();
+        canvas.drawPath(p, fillPaint);
+        canvas.drawPath(p, strokePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant ShapeVectorPainter oldDelegate) =>
+      oldDelegate.shapeType != shapeType ||
+      oldDelegate.fillColor != fillColor ||
+      oldDelegate.strokeColor != strokeColor ||
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.cornerRadius != cornerRadius;
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/infinite_canvas/canvas_auto_layout.dart';
@@ -15,18 +16,23 @@ import 'package:appflowy_result/appflowy_result.dart';
 import 'package:flowy_infra/file_picker/file_picker_service.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:nanoid/nanoid.dart';
 
 enum _CanvasTool {
   select,
+  marquee,
   pan,
   pen,
+  highlighter,
   eraser,
 }
 
-/// Interactive Infinite Canvas & Mind Map widget featuring pan/zoom navigation,
-/// viewport node culling, labeled multi-style connectors, freehand drawing
-/// with RDP smoothing, embeddable cards, and Tree/Radial/Freeform layouts.
+/// Interactive Infinite Whiteboard widget featuring pan/zoom navigation,
+/// viewport node culling, in-place editable/resizable cards with `/` commands,
+/// geometric shapes, sticky notes, attached connectors (`curved`/`straight`/
+/// `elbow`), freehand pen/highlighter drawing, multi-select, group/lock/z-order,
+/// copy/paste/duplicate, snap/align guides, undo/redo, and interactive minimap.
 class InfiniteCanvasSurface extends StatefulWidget {
   const InfiniteCanvasSurface({
     super.key,
@@ -52,13 +58,31 @@ class InfiniteCanvasSurface extends StatefulWidget {
 class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
   late InfiniteCanvasData _data = widget.initialData;
   _CanvasTool _tool = _CanvasTool.select;
-  String? _selectedNodeId;
+
+  final Set<String> _selectedNodeIds = {};
+
   String? _selectedEdgeId;
   String? _connectSourceId;
   Offset? _connectWorldEnd;
   CanvasStrokeItem? _activeStroke;
-  String _penColorHex = '#2383E2';
+  String _penColorHex = '#1A6DC4';
+
+  Offset? _marqueeStartWorld;
+  Rect? _marqueeWorldRect;
+  List<double> _vGuides = [];
+  List<double> _hGuides = [];
+
+  final List<String> _undoStack = [];
+  final List<String> _redoStack = [];
+  List<CanvasNodeItem> _clipboard = [];
+
   Timer? _saveDebounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _pushHistoryBaseline();
+  }
 
   @override
   void didUpdateWidget(covariant InfiniteCanvasSurface oldWidget) {
@@ -74,7 +98,49 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
     super.dispose();
   }
 
-  void _commitDebounced({bool immediate = false}) {
+  void _pushHistoryBaseline() {
+    _undoStack
+      ..clear()
+      ..add(jsonEncode(_data.toJson()));
+  }
+
+  void _recordUndoStep() {
+    final snap = jsonEncode(_data.toJson());
+    if (_undoStack.isNotEmpty && _undoStack.last == snap) return;
+    _undoStack.add(snap);
+    if (_undoStack.length > 40) {
+      _undoStack.removeAt(0);
+    }
+    _redoStack.clear();
+  }
+
+  void _undo() {
+    if (_undoStack.length <= 1) return;
+    final current = _undoStack.removeLast();
+    _redoStack.add(current);
+    final prev = InfiniteCanvasData.fromJsonString(_undoStack.last);
+    setState(() {
+      _data = prev;
+      _selectedNodeIds.clear();
+      _selectedEdgeId = null;
+    });
+    widget.onChanged(_data);
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    final nextJson = _redoStack.removeLast();
+    _undoStack.add(nextJson);
+    setState(() {
+      _data = InfiniteCanvasData.fromJsonString(nextJson);
+      _selectedNodeIds.clear();
+      _selectedEdgeId = null;
+    });
+    widget.onChanged(_data);
+  }
+
+  void _commitDebounced({bool immediate = false, bool recordUndo = true}) {
+    if (recordUndo) _recordUndoStep();
     _saveDebounce?.cancel();
     if (immediate) {
       widget.onChanged(_data);
@@ -103,10 +169,12 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
     final nextZoom = (_data.zoom * factor).clamp(0.15, 3.0);
     setState(() {
       _data.zoom = nextZoom;
-      _data.panX = focalLocal.dx - viewportSize.width / 2 - beforeWorld.dx * nextZoom;
-      _data.panY = focalLocal.dy - viewportSize.height / 2 - beforeWorld.dy * nextZoom;
+      _data.panX =
+          focalLocal.dx - viewportSize.width / 2 - beforeWorld.dx * nextZoom;
+      _data.panY =
+          focalLocal.dy - viewportSize.height / 2 - beforeWorld.dy * nextZoom;
     });
-    _commitDebounced();
+    _commitDebounced(recordUndo: false);
   }
 
   void _fitAll(Size viewportSize) {
@@ -116,7 +184,7 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
         _data.panY = 0;
         _data.zoom = 1.0;
       });
-      _commitDebounced();
+      _commitDebounced(recordUndo: false);
       return;
     }
     double minX = double.infinity, minY = double.infinity;
@@ -139,10 +207,22 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
       _data.panX = -cx * nextZoom;
       _data.panY = -cy * nextZoom;
     });
-    _commitDebounced();
+    _commitDebounced(recordUndo: false);
   }
 
-  void _addNode(CanvasCardKind kind, {Offset? worldCenter}) {
+  int _nextZIndex() {
+    var maxZ = 0;
+    for (final n in _data.nodes) {
+      if (n.zIndex > maxZ) maxZ = n.zIndex;
+    }
+    return maxZ + 1;
+  }
+
+  void _addNode(
+    CanvasCardKind kind, {
+    CanvasShapeType shapeType = CanvasShapeType.roundedRect,
+    Offset? worldCenter,
+  }) {
     final center = worldCenter ??
         Offset(
           -_data.panX / _data.zoom,
@@ -152,29 +232,53 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
     final item = CanvasNodeItem(
       id: nanoid(8),
       kind: kind,
+      shapeType: shapeType,
       title: switch (kind) {
-        CanvasCardKind.note => 'New Note',
+        CanvasCardKind.note => 'New Card',
+        CanvasCardKind.sticky => 'Sticky Note',
+        CanvasCardKind.shape => shapeType == CanvasShapeType.line ||
+                shapeType == CanvasShapeType.arrow
+            ? ''
+            : shapeType.label,
         CanvasCardKind.pageLink => 'Linked Page',
         CanvasCardKind.databaseView => 'Database View',
         CanvasCardKind.image => 'Image',
-        CanvasCardKind.code => 'Code Snippet',
+        CanvasCardKind.audio => 'Audio Clip',
+        CanvasCardKind.video => 'Video Embed',
+        CanvasCardKind.bookmark => 'Web Bookmark',
+        CanvasCardKind.code => 'Code / HTML',
         CanvasCardKind.equation => 'Equation',
       },
-      body: kind == CanvasCardKind.code ? '// code here' : '',
-      x: center.dx - 118 + jitter,
-      y: center.dy - 56 + jitter,
-      height: kind == CanvasCardKind.image || kind == CanvasCardKind.databaseView
-          ? 148
-          : 112,
+      body: kind == CanvasCardKind.code ? '// code or HTML snippet' : '',
+      x: center.dx - 110 + jitter,
+      y: center.dy - 60 + jitter,
+      width: kind == CanvasCardKind.shape ? 164 : 236,
+      height: kind == CanvasCardKind.shape
+          ? 110
+          : (kind == CanvasCardKind.image ||
+                  kind == CanvasCardKind.databaseView ||
+                  kind == CanvasCardKind.video)
+              ? 156
+              : 128,
+      colorHex: kind == CanvasCardKind.sticky ? '#C28E0E' : '#1A6DC4',
+      zIndex: _nextZIndex(),
     );
     setState(() {
       _data.nodes.add(item);
-      _selectedNodeId = item.id;
+      _selectedNodeIds
+        ..clear()
+        ..add(item.id);
       _selectedEdgeId = null;
       _tool = _CanvasTool.select;
     });
     _commitDebounced(immediate: true);
-    if (kind != CanvasCardKind.note) {
+    if (kind == CanvasCardKind.pageLink ||
+        kind == CanvasCardKind.databaseView ||
+        kind == CanvasCardKind.image ||
+        kind == CanvasCardKind.audio ||
+        kind == CanvasCardKind.video ||
+        kind == CanvasCardKind.bookmark ||
+        kind == CanvasCardKind.equation) {
       _editNode(item);
     }
   }
@@ -185,10 +289,11 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
     final newNode = CanvasNodeItem(
       id: nanoid(8),
       title: 'Branch Idea',
-      body: 'Double-click to edit',
+      body: 'Edit in place or type / for shortcuts',
       x: source.x + dir.dx * gapX,
       y: source.y + dir.dy * gapY,
       colorHex: source.colorHex,
+      zIndex: _nextZIndex(),
     );
     final edge = CanvasEdgeItem(
       id: nanoid(8),
@@ -198,7 +303,9 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
     setState(() {
       _data.nodes.add(newNode);
       _data.edges.add(edge);
-      _selectedNodeId = newNode.id;
+      _selectedNodeIds
+        ..clear()
+        ..add(newNode.id);
       _selectedEdgeId = null;
       if (_data.layoutMode != CanvasLayoutMode.freeform) {
         CanvasAutoLayout.applyLayout(
@@ -233,29 +340,124 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
       setState(() {
         _connectSourceId = null;
         _connectWorldEnd = null;
-        _selectedNodeId = node.id;
+        _selectedNodeIds
+          ..clear()
+          ..add(node.id);
       });
       return;
     }
 
+    final isShift = HardwareKeyboard.instance.isShiftPressed;
     setState(() {
-      _selectedNodeId = node.id;
+      if (isShift) {
+        if (_selectedNodeIds.contains(node.id)) {
+          _selectedNodeIds.remove(node.id);
+        } else {
+          _selectedNodeIds.add(node.id);
+        }
+      } else {
+        if (node.groupId.isNotEmpty) {
+          _selectedNodeIds
+            ..clear()
+            ..addAll(
+              _data.nodes
+                  .where((n) => n.groupId == node.groupId)
+                  .map((n) => n.id),
+            );
+        } else {
+          _selectedNodeIds
+            ..clear()
+            ..add(node.id);
+        }
+      }
       _selectedEdgeId = null;
     });
   }
 
+  void _deleteSelected() {
+    if (_selectedNodeIds.isEmpty) {
+      if (_selectedEdgeId != null) {
+        setState(() {
+          _data.edges.removeWhere((e) => e.id == _selectedEdgeId);
+          _selectedEdgeId = null;
+        });
+        _commitDebounced(immediate: true);
+      }
+      return;
+    }
+    final doomed = _selectedNodeIds.toSet();
+    setState(() {
+      _data.nodes.removeWhere((n) => doomed.contains(n.id) && !n.locked);
+      final remainingIds = {for (final n in _data.nodes) n.id};
+      _data.edges.removeWhere(
+        (e) => !remainingIds.contains(e.fromId) || !remainingIds.contains(e.toId),
+      );
+      _selectedNodeIds.removeWhere((id) => !remainingIds.contains(id));
+    });
+    _commitDebounced(immediate: true);
+  }
+
+  void _copySelected() {
+    if (_selectedNodeIds.isEmpty) return;
+    _clipboard = _data.nodes
+        .where((n) => _selectedNodeIds.contains(n.id))
+        .map((n) => n.cloneWithId(n.id, offsetX: 0, offsetY: 0))
+        .toList();
+  }
+
+  void _pasteOrDuplicate({bool fromSelected = false}) {
+    final src = fromSelected
+        ? _data.nodes.where((n) => _selectedNodeIds.contains(n.id)).toList()
+        : _clipboard;
+    if (src.isEmpty) return;
+    final pasted = <CanvasNodeItem>[];
+    for (final item in src) {
+      final clone = item.cloneWithId(nanoid(8), offsetX: 28, offsetY: 28);
+      clone.zIndex = _nextZIndex() + pasted.length;
+      pasted.add(clone);
+    }
+    setState(() {
+      _data.nodes.addAll(pasted);
+      _selectedNodeIds
+        ..clear()
+        ..addAll(pasted.map((e) => e.id));
+    });
+    _commitDebounced(immediate: true);
+  }
+
+  void _groupSelected() {
+    if (_selectedNodeIds.length < 2) return;
+    final gid = 'grp_${nanoid(6)}';
+    setState(() {
+      for (final n in _data.nodes) {
+        if (_selectedNodeIds.contains(n.id)) n.groupId = gid;
+      }
+    });
+    _commitDebounced(immediate: true);
+  }
+
+  void _ungroupSelected() {
+    if (_selectedNodeIds.isEmpty) return;
+    setState(() {
+      for (final n in _data.nodes) {
+        if (_selectedNodeIds.contains(n.id)) n.groupId = '';
+      }
+    });
+    _commitDebounced(immediate: true);
+  }
+
   void _deleteNode(CanvasNodeItem node) {
+    if (node.locked) return;
     setState(() {
       _data.nodes.removeWhere((n) => n.id == node.id);
       _data.edges.removeWhere((e) => e.fromId == node.id || e.toId == node.id);
-      if (_selectedNodeId == node.id) _selectedNodeId = null;
+      _selectedNodeIds.remove(node.id);
       if (_connectSourceId == node.id) _connectSourceId = null;
     });
     _commitDebounced(immediate: true);
   }
 
   void _hitTestCanvasTap(Offset worldPt) {
-    // Hit test edge midpoints first so users can label/style/delete edges directly
     final byId = {for (final n in _data.nodes) n.id: n};
     CanvasEdgeItem? hitEdge;
     double bestDist = 26.0 / _data.zoom;
@@ -277,7 +479,7 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
     setState(() {
       _connectSourceId = null;
       _connectWorldEnd = null;
-      _selectedNodeId = null;
+      _selectedNodeIds.clear();
       _selectedEdgeId = hitEdge?.id;
     });
   }
@@ -317,6 +519,7 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
   Future<void> _editSelectedEdge(CanvasEdgeItem edge) async {
     final ctrl = TextEditingController(text: edge.label);
     var style = edge.arrowStyle;
+    var routing = edge.routing;
     final deleted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -348,6 +551,19 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
                     if (v != null) setModalState(() => style = v);
                   },
                 ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<CanvasEdgeRouting>(
+                  value: routing,
+                  decoration: const InputDecoration(labelText: 'Routing'),
+                  items: CanvasEdgeRouting.values
+                      .map(
+                        (r) => DropdownMenuItem(value: r, child: Text(r.label)),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setModalState(() => routing = v);
+                  },
+                ),
               ],
             ),
           ),
@@ -367,6 +583,7 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
               onPressed: () {
                 edge.label = ctrl.text.trim();
                 edge.arrowStyle = style;
+                edge.routing = routing;
                 Navigator.of(dialogContext).pop(false);
               },
               child: const Text('Save'),
@@ -408,241 +625,375 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
         final visibleNodes = CanvasAutoLayout.cullVisibleNodes(
           _data.nodes,
           worldViewport,
-        );
+        )..sort((a, b) => a.zIndex.compareTo(b.zIndex));
         final nodesById = {for (final n in _data.nodes) n.id: n};
         final selectedEdge = _selectedEdgeId == null
             ? null
             : _data.edges.where((e) => e.id == _selectedEdgeId).firstOrNull;
+        final isDrawingTool =
+            _tool == _CanvasTool.pen || _tool == _CanvasTool.highlighter;
 
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(widget.isFullscreen ? 0 : 12),
-          child: Container(
-            color: theme.scaffoldBackgroundColor,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Listener(
-                    onPointerSignal: (signal) {
-                      if (signal is PointerScrollEvent) {
-                        final factor = signal.scrollDelta.dy > 0 ? 0.9 : 1.1;
-                        _zoomAt(factor, signal.localPosition, size);
-                      }
-                    },
-                    onPointerHover: (event) {
-                      if (_connectSourceId != null) {
-                        setState(() {
-                          _connectWorldEnd =
-                              _screenToWorld(event.localPosition, size);
-                        });
-                      }
-                    },
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTapUp: (details) {
-                        final world = _screenToWorld(details.localPosition, size);
-                        _hitTestCanvasTap(world);
-                      },
-                      onPanStart: (details) {
-                        final world = _screenToWorld(details.localPosition, size);
-                        if (_tool == _CanvasTool.pen) {
-                          setState(() {
-                            _activeStroke = CanvasStrokeItem(
-                              id: nanoid(8),
-                              colorHex: _penColorHex,
-                              points: [CanvasPoint(world.dx, world.dy)],
-                            );
-                          });
-                        } else if (_tool == _CanvasTool.eraser) {
-                          _eraseAt(world);
-                        }
-                      },
-                      onPanUpdate: (details) {
-                        final world = _screenToWorld(details.localPosition, size);
-                        if (_tool == _CanvasTool.pen && _activeStroke != null) {
-                          setState(() {
-                            _activeStroke!.points.add(
-                              CanvasPoint(world.dx, world.dy),
-                            );
-                          });
-                        } else if (_tool == _CanvasTool.eraser) {
-                          _eraseAt(world);
-                        } else {
-                          setState(() {
-                            _data.panX += details.delta.dx;
-                            _data.panY += details.delta.dy;
-                          });
-                        }
-                      },
-                      onPanEnd: (_) {
-                        if (_tool == _CanvasTool.pen && _activeStroke != null) {
-                          final simplified = CanvasAutoLayout.simplifyRdp(
-                            _activeStroke!.points,
-                            epsilon: 1.8 / _data.zoom,
-                          );
-                          setState(() {
-                            if (simplified.isNotEmpty) {
-                              _data.strokes.add(
-                                CanvasStrokeItem(
-                                  id: _activeStroke!.id,
-                                  colorHex: _activeStroke!.colorHex,
-                                  strokeWidth: _activeStroke!.strokeWidth,
-                                  points: simplified,
-                                ),
-                              );
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _undo,
+            const SingleActivator(
+              LogicalKeyboardKey.keyZ,
+              control: true,
+              shift: true,
+            ): _redo,
+            const SingleActivator(LogicalKeyboardKey.keyC, control: true):
+                _copySelected,
+            const SingleActivator(LogicalKeyboardKey.keyV, control: true):
+                () => _pasteOrDuplicate(),
+            const SingleActivator(LogicalKeyboardKey.keyD, control: true):
+                () => _pasteOrDuplicate(fromSelected: true),
+            const SingleActivator(LogicalKeyboardKey.delete): _deleteSelected,
+          },
+          child: Focus(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(widget.isFullscreen ? 0 : 12),
+              child: Container(
+                color: theme.scaffoldBackgroundColor,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Listener(
+                        onPointerSignal: (signal) {
+                          if (signal is PointerScrollEvent) {
+                            final factor =
+                                signal.scrollDelta.dy > 0 ? 0.9 : 1.1;
+                            _zoomAt(factor, signal.localPosition, size);
+                          }
+                        },
+                        onPointerHover: (event) {
+                          if (_connectSourceId != null) {
+                            setState(() {
+                              _connectWorldEnd =
+                                  _screenToWorld(event.localPosition, size);
+                            });
+                          }
+                        },
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onTapUp: (details) {
+                            final world =
+                                _screenToWorld(details.localPosition, size);
+                            _hitTestCanvasTap(world);
+                          },
+                          onPanStart: (details) {
+                            final world =
+                                _screenToWorld(details.localPosition, size);
+                            if (isDrawingTool) {
+                              setState(() {
+                                _activeStroke = CanvasStrokeItem(
+                                  id: nanoid(8),
+                                  colorHex: _penColorHex,
+                                  isHighlighter:
+                                      _tool == _CanvasTool.highlighter,
+                                  points: [CanvasPoint(world.dx, world.dy)],
+                                );
+                              });
+                            } else if (_tool == _CanvasTool.marquee) {
+                              setState(() {
+                                _marqueeStartWorld = world;
+                                _marqueeWorldRect =
+                                    Rect.fromPoints(world, world);
+                              });
+                            } else if (_tool == _CanvasTool.eraser) {
+                              _eraseAt(world);
                             }
-                            _activeStroke = null;
-                          });
-                          _commitDebounced(immediate: true);
-                        } else {
-                          _commitDebounced();
-                        }
-                      },
-                      child: RepaintBoundary(
-                        child: CustomPaint(
-                          size: size,
-                          painter: InfiniteCanvasPainter(
-                            nodesById: nodesById,
-                            edges: _data.edges,
-                            strokes: _data.strokes,
-                            activeStroke: _activeStroke,
-                            pan: Offset(_data.panX, _data.panY),
-                            zoom: _data.zoom,
-                            worldViewport: worldViewport,
-                            gridColor:
-                                theme.dividerColor.withValues(alpha: 0.45),
-                            defaultEdgeColor: theme.colorScheme.primary,
-                            labelBgColor: theme.cardColor,
-                            labelTextColor:
-                                theme.textTheme.bodyMedium?.color ??
-                                    theme.colorScheme.onSurface,
-                            selectedEdgeId: _selectedEdgeId,
-                            connectingFromNodeId: _connectSourceId,
-                            connectingWorldEnd: _connectWorldEnd,
+                          },
+                          onPanUpdate: (details) {
+                            final world =
+                                _screenToWorld(details.localPosition, size);
+                            if (isDrawingTool && _activeStroke != null) {
+                              setState(() {
+                                _activeStroke!.points.add(
+                                  CanvasPoint(world.dx, world.dy),
+                                );
+                              });
+                            } else if (_tool == _CanvasTool.marquee &&
+                                _marqueeStartWorld != null) {
+                              setState(() {
+                                _marqueeWorldRect = Rect.fromPoints(
+                                  _marqueeStartWorld!,
+                                  world,
+                                );
+                              });
+                            } else if (_tool == _CanvasTool.eraser) {
+                              _eraseAt(world);
+                            } else {
+                              setState(() {
+                                _data.panX += details.delta.dx;
+                                _data.panY += details.delta.dy;
+                              });
+                            }
+                          },
+                          onPanEnd: (_) {
+                            if (isDrawingTool && _activeStroke != null) {
+                              final simplified = CanvasAutoLayout.simplifyRdp(
+                                _activeStroke!.points,
+                                epsilon: 1.8 / _data.zoom,
+                              );
+                              setState(() {
+                                if (simplified.isNotEmpty) {
+                                  _data.strokes.add(
+                                    CanvasStrokeItem(
+                                      id: _activeStroke!.id,
+                                      colorHex: _activeStroke!.colorHex,
+                                      strokeWidth: _activeStroke!.strokeWidth,
+                                      isHighlighter:
+                                          _activeStroke!.isHighlighter,
+                                      points: simplified,
+                                    ),
+                                  );
+                                }
+                                _activeStroke = null;
+                              });
+                              _commitDebounced(immediate: true);
+                            } else if (_tool == _CanvasTool.marquee &&
+                                _marqueeWorldRect != null) {
+                              final box = _marqueeWorldRect!;
+                              setState(() {
+                                _selectedNodeIds
+                                  ..clear()
+                                  ..addAll(
+                                    _data.nodes
+                                        .where(
+                                          (n) => box.overlaps(
+                                            Rect.fromLTWH(
+                                              n.x,
+                                              n.y,
+                                              n.width,
+                                              n.height,
+                                            ),
+                                          ),
+                                        )
+                                        .map((n) => n.id),
+                                  );
+                                _marqueeStartWorld = null;
+                                _marqueeWorldRect = null;
+                                _tool = _CanvasTool.select;
+                              });
+                            } else {
+                              _commitDebounced(recordUndo: false);
+                            }
+                          },
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              size: size,
+                              painter: InfiniteCanvasPainter(
+                                nodesById: nodesById,
+                                edges: _data.edges,
+                                strokes: _data.strokes,
+                                activeStroke: _activeStroke,
+                                pan: Offset(_data.panX, _data.panY),
+                                zoom: _data.zoom,
+                                worldViewport: worldViewport,
+                                gridColor: theme.dividerColor.withValues(
+                                  alpha: 0.45,
+                                ),
+                                defaultEdgeColor: theme.colorScheme.primary,
+                                labelBgColor: theme.cardColor,
+                                labelTextColor:
+                                    theme.textTheme.bodyMedium?.color ??
+                                        theme.colorScheme.onSurface,
+                                selectedEdgeId: _selectedEdgeId,
+                                connectingFromNodeId: _connectSourceId,
+                                connectingWorldEnd: _connectWorldEnd,
+                                verticalGuides: _vGuides,
+                                horizontalGuides: _hGuides,
+                                marqueeWorldRect: _marqueeWorldRect,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
 
-                // World-space culled nodes layer transformed symmetrically
-                for (final item in visibleNodes)
-                  Positioned(
-                    key: ValueKey(item.id),
-                    left: size.width / 2 + _data.panX + item.x * _data.zoom,
-                    top: size.height / 2 + _data.panY + item.y * _data.zoom,
-                    child: Transform.scale(
-                      alignment: Alignment.topLeft,
-                      scale: _data.zoom,
-                      child: CanvasNodeCard(
-                        node: item,
-                        selected: item.id == _selectedNodeId,
-                        connectSource: item.id == _connectSourceId,
-                        editorState: widget.editorState,
-                        onTap: () => _handleNodeTap(item),
-                        onDoubleTap: () => _editNode(item),
-                        onDragDelta: (screenDelta) {
-                          setState(() {
-                            item.x += screenDelta.dx / _data.zoom;
-                            item.y += screenDelta.dy / _data.zoom;
-                          });
-                        },
-                        onDragEnd: () {
-                          if (_data.snapToGrid) {
-                            setState(() {
-                              item.x = (item.x / 16.0).round() * 16.0;
-                              item.y = (item.y / 16.0).round() * 16.0;
-                            });
-                          }
-                          _commitDebounced(immediate: true);
-                        },
-                        onAddChildInDirection: (dir) => _addChildFrom(item, dir),
-                        onStartConnect: () {
-                          setState(() {
-                            _connectSourceId = item.id;
-                            _connectWorldEnd = Offset(
-                              item.x + item.width / 2,
-                              item.y + item.height / 2,
-                            );
-                          });
-                        },
-                        onDelete: () => _deleteNode(item),
-                      ),
-                    ),
-                  ),
-
-                // Top floating toolbar
-                Positioned(
-                  top: 12,
-                  left: 12,
-                  right: 12,
-                  child: _buildFloatingToolbar(theme, size),
-                ),
-
-                // Selected Edge inspector pill
-                if (selectedEdge != null)
-                  Positioned(
-                    top: 64,
-                    left: 14,
-                    child: _buildSelectedEdgeBanner(theme, selectedEdge),
-                  ),
-
-                if (_connectSourceId != null)
-                  Positioned(
-                    top: 64,
-                    right: 14,
-                    child: Material(
-                      color: theme.colorScheme.primary,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                    // World-space culled objects sorted by zIndex
+                    for (final item in visibleNodes)
+                      Positioned(
+                        key: ValueKey(item.id),
+                        left:
+                            size.width / 2 + _data.panX + item.x * _data.zoom,
+                        top:
+                            size.height / 2 + _data.panY + item.y * _data.zoom,
+                        child: Transform.scale(
+                          alignment: Alignment.topLeft,
+                          scale: _data.zoom,
+                          child: CanvasNodeCard(
+                            node: item,
+                            selected: _selectedNodeIds.contains(item.id),
+                            connectSource: item.id == _connectSourceId,
+                            editorState: widget.editorState,
+                            onTap: () => _handleNodeTap(item),
+                            onOpenPopup: () => _editNode(item),
+                            onNodeChanged: () => _commitDebounced(),
+                            onDragDelta: (screenDelta) {
+                              final dx = screenDelta.dx / _data.zoom;
+                              final dy = screenDelta.dy / _data.zoom;
+                              setState(() {
+                                if (_selectedNodeIds.contains(item.id) &&
+                                    _selectedNodeIds.length > 1) {
+                                  for (final n in _data.nodes) {
+                                    if (_selectedNodeIds.contains(n.id) &&
+                                        !n.locked) {
+                                      n.x += dx;
+                                      n.y += dy;
+                                    }
+                                  }
+                                } else {
+                                  item.x += dx;
+                                  item.y += dy;
+                                  final snap = _data.computeSnapAndGuides(item);
+                                  _vGuides = snap.verticalGuides;
+                                  _hGuides = snap.horizontalGuides;
+                                }
+                              });
+                            },
+                            onDragEnd: () {
+                              setState(() {
+                                if (_selectedNodeIds.length <= 1) {
+                                  final snap = _data.computeSnapAndGuides(item);
+                                  item.x = snap.x;
+                                  item.y = snap.y;
+                                }
+                                _vGuides = [];
+                                _hGuides = [];
+                              });
+                              _commitDebounced(immediate: true);
+                            },
+                            onResizeDelta: (align, delta) {
+                              final dx = delta.dx / _data.zoom;
+                              final dy = delta.dy / _data.zoom;
+                              setState(() {
+                                if (align.x > 0) {
+                                  item.width =
+                                      (item.width + dx).clamp(80.0, 1200.0);
+                                } else if (align.x < 0) {
+                                  final nextW =
+                                      (item.width - dx).clamp(80.0, 1200.0);
+                                  item.x += item.width - nextW;
+                                  item.width = nextW;
+                                }
+                                if (align.y > 0) {
+                                  item.height =
+                                      (item.height + dy).clamp(48.0, 1200.0);
+                                } else if (align.y < 0) {
+                                  final nextH =
+                                      (item.height - dy).clamp(48.0, 1200.0);
+                                  item.y += item.height - nextH;
+                                  item.height = nextH;
+                                }
+                              });
+                              _commitDebounced();
+                            },
+                            onRotateRad: (dRad) {
+                              setState(() => item.rotationRad += dRad);
+                              _commitDebounced();
+                            },
+                            onAddChildInDirection: (dir) =>
+                                _addChildFrom(item, dir),
+                            onStartConnect: () {
+                              setState(() {
+                                _connectSourceId = item.id;
+                                _connectWorldEnd = Offset(
+                                  item.x + item.width / 2,
+                                  item.y + item.height / 2,
+                                );
+                              });
+                            },
+                            onToggleLock: () {
+                              setState(() => item.locked = !item.locked);
+                              _commitDebounced(immediate: true);
+                            },
+                            onBringToFront: () {
+                              setState(() => item.zIndex = _nextZIndex());
+                              _commitDebounced(immediate: true);
+                            },
+                            onDelete: () => _deleteNode(item),
+                          ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text(
-                              'Click target card to connect',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
+                      ),
+
+                    Positioned(
+                      top: 12,
+                      left: 12,
+                      right: 12,
+                      child: _buildFloatingToolbar(theme, size),
+                    ),
+
+                    if (selectedEdge != null)
+                      Positioned(
+                        top: 64,
+                        left: 14,
+                        child: _buildSelectedEdgeBanner(theme, selectedEdge),
+                      ),
+
+                    if (_selectedNodeIds.length > 1)
+                      Positioned(
+                        top: 64,
+                        right: 14,
+                        child: _buildMultiSelectBanner(theme),
+                      ),
+
+                    if (_connectSourceId != null)
+                      Positioned(
+                        top: 64,
+                        right: 14,
+                        child: Material(
+                          color: theme.colorScheme.primary,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
                             ),
-                            const SizedBox(width: 8),
-                            InkWell(
-                              onTap: () => setState(() {
-                                _connectSourceId = null;
-                                _connectWorldEnd = null;
-                              }),
-                              child: const Icon(
-                                Icons.close_rounded,
-                                size: 15,
-                                color: Colors.white,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  'Click target object to connect',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                InkWell(
+                                  onTap: () => setState(() {
+                                    _connectSourceId = null;
+                                    _connectWorldEnd = null;
+                                  }),
+                                  child: const Icon(
+                                    Icons.close_rounded,
+                                    size: 15,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
+
+                    Positioned(
+                      bottom: 12,
+                      left: 12,
+                      child: _buildZoomBar(theme, size, visibleNodes.length),
                     ),
-                  ),
 
-                // Bottom-left node counter + zoom controls
-                Positioned(
-                  bottom: 12,
-                  left: 12,
-                  child: _buildZoomBar(theme, size, visibleNodes.length),
+                    if (_data.showMinimap)
+                      Positioned(
+                        bottom: 12,
+                        right: 12,
+                        child: _buildMinimap(theme, size, worldViewport),
+                      ),
+                  ],
                 ),
-
-                // Bottom-right live minimap
-                if (_data.showMinimap)
-                  Positioned(
-                    bottom: 12,
-                    right: 12,
-                    child: _buildMinimap(theme, size, worldViewport),
-                  ),
-              ],
+              ),
             ),
           ),
         );
@@ -650,7 +1001,51 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
     );
   }
 
+  Widget _buildMultiSelectBanner(ThemeData theme) {
+    final anyGrouped = _data.nodes
+        .any((n) => _selectedNodeIds.contains(n.id) && n.groupId.isNotEmpty);
+    return Material(
+      elevation: 3,
+      color: theme.cardColor,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: theme.dividerColor),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${_selectedNodeIds.length} selected',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: anyGrouped ? _ungroupSelected : _groupSelected,
+              child: Text(anyGrouped ? 'Ungroup' : 'Group'),
+            ),
+            TextButton(
+              onPressed: () => _pasteOrDuplicate(fromSelected: true),
+              child: const Text('Duplicate'),
+            ),
+            IconButton(
+              icon: Icon(
+                Icons.delete_outline,
+                size: 16,
+                color: theme.colorScheme.error,
+              ),
+              onPressed: _deleteSelected,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildFloatingToolbar(ThemeData theme, Size viewportSize) {
+    final isDraw = _tool == _CanvasTool.pen || _tool == _CanvasTool.highlighter;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Material(
@@ -669,44 +1064,62 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
             mainAxisSize: MainAxisSize.min,
             children: [
               _ToolBtn(
-                tooltip: 'Select & Move cards',
+                tooltip: 'Select & Edit in place (Shift+Click multi-select)',
                 icon: Icons.near_me_outlined,
                 active: _tool == _CanvasTool.select,
                 onTap: () => setState(() => _tool = _CanvasTool.select),
               ),
               _ToolBtn(
-                tooltip: 'Pan infinite canvas',
+                tooltip: 'Box multi-select',
+                icon: Icons.select_all_rounded,
+                active: _tool == _CanvasTool.marquee,
+                onTap: () => setState(() => _tool = _CanvasTool.marquee),
+              ),
+              _ToolBtn(
+                tooltip: 'Pan infinite whiteboard',
                 icon: Icons.pan_tool_outlined,
                 active: _tool == _CanvasTool.pan,
                 onTap: () => setState(() => _tool = _CanvasTool.pan),
               ),
               _ToolBtn(
-                tooltip: 'Freehand Pen',
+                tooltip: 'Pen',
                 icon: Icons.draw_outlined,
                 active: _tool == _CanvasTool.pen,
                 onTap: () => setState(() => _tool = _CanvasTool.pen),
               ),
               _ToolBtn(
-                tooltip: 'Erase strokes',
+                tooltip: 'Highlighter',
+                icon: Icons.border_color_outlined,
+                active: _tool == _CanvasTool.highlighter,
+                onTap: () => setState(() => _tool = _CanvasTool.highlighter),
+              ),
+              _ToolBtn(
+                tooltip: 'Eraser',
                 icon: Icons.auto_fix_normal_outlined,
                 active: _tool == _CanvasTool.eraser,
                 onTap: () => setState(() => _tool = _CanvasTool.eraser),
               ),
-              if (_tool == _CanvasTool.pen) ...[
-                const VerticalDivider(width: 12),
-                for (final hex in const ['#2383E2', '#10B981', '#F59E0B', '#EF4444', '#EBEBEB'])
+              if (isDraw) ...[
+                const VerticalDivider(width: 10),
+                for (final hex in const [
+                  '#1A6DC4',
+                  '#1B7A43',
+                  '#C28E0E',
+                  '#C43838',
+                  '#63625F',
+                ])
                   InkWell(
                     onTap: () => setState(() => _penColorHex = hex),
                     child: Container(
-                      width: 16,
-                      height: 16,
+                      width: 15,
+                      height: 15,
                       margin: const EdgeInsets.symmetric(horizontal: 2),
                       decoration: BoxDecoration(
                         color: parseCanvasHexColor(hex, Colors.blue),
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: _penColorHex == hex
-                              ? theme.colorScheme.primary
+                              ? theme.colorScheme.onSurface
                               : Colors.grey.withValues(alpha: 0.4),
                           width: _penColorHex == hex ? 2 : 1,
                         ),
@@ -714,17 +1127,58 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
                     ),
                   ),
               ],
-              const VerticalDivider(width: 14),
+              const VerticalDivider(width: 12),
+              TextButton.icon(
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                onPressed: () => _addNode(CanvasCardKind.note),
+                icon: const Icon(Icons.note_add_outlined, size: 15),
+                label: const Text('Card', style: TextStyle(fontSize: 12)),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                onPressed: () => _addNode(CanvasCardKind.sticky),
+                icon: const Icon(Icons.sticky_note_2_outlined, size: 15),
+                label: const Text('Sticky', style: TextStyle(fontSize: 12)),
+              ),
+              PopupMenuButton<CanvasShapeType>(
+                tooltip: 'Insert geometric shape',
+                onSelected: (s) => _addNode(CanvasCardKind.shape, shapeType: s),
+                itemBuilder: (_) => [
+                  for (final s in CanvasShapeType.values)
+                    PopupMenuItem(value: s, child: Text(s.label)),
+                ],
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.category_outlined, size: 15),
+                      SizedBox(width: 4),
+                      Text('Shapes', style: TextStyle(fontSize: 12)),
+                      Icon(Icons.arrow_drop_down, size: 16),
+                    ],
+                  ),
+                ),
+              ),
               PopupMenuButton<CanvasCardKind>(
-                tooltip: 'Add card to canvas',
+                tooltip: 'Embed media, page, database, bookmark, code or math',
                 onSelected: (k) => _addNode(k),
                 itemBuilder: (_) => [
-                  for (final kind in CanvasCardKind.values)
+                  for (final kind in const [
+                    CanvasCardKind.pageLink,
+                    CanvasCardKind.databaseView,
+                    CanvasCardKind.image,
+                    CanvasCardKind.audio,
+                    CanvasCardKind.video,
+                    CanvasCardKind.bookmark,
+                    CanvasCardKind.code,
+                    CanvasCardKind.equation,
+                  ])
                     PopupMenuItem(
                       value: kind,
                       child: Row(
                         children: [
-                          Icon(_iconForKind(kind), size: 17),
+                          Icon(_iconForKind(kind), size: 16),
                           const SizedBox(width: 8),
                           Text(kind.label),
                         ],
@@ -732,32 +1186,24 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
                     ),
                 ],
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.add_box_outlined,
-                        size: 16,
+                        size: 15,
                         color: theme.colorScheme.primary,
                       ),
-                      const SizedBox(width: 5),
-                      const Text(
-                        'Add Card',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const Icon(Icons.arrow_drop_down_rounded, size: 18),
+                      const SizedBox(width: 4),
+                      const Text('Embed', style: TextStyle(fontSize: 12)),
+                      const Icon(Icons.arrow_drop_down, size: 16),
                     ],
                   ),
                 ),
               ),
-              const VerticalDivider(width: 14),
+              const VerticalDivider(width: 12),
               PopupMenuButton<CanvasLayoutMode>(
                 tooltip: 'Auto-layout nodes',
                 onSelected: _applyLayout,
@@ -771,7 +1217,7 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
                             m == _data.layoutMode
                                 ? Icons.check_rounded
                                 : Icons.account_tree_outlined,
-                            size: 16,
+                            size: 15,
                           ),
                           const SizedBox(width: 8),
                           Text(m.label),
@@ -780,36 +1226,55 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
                     ),
                 ],
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.account_tree_outlined, size: 16),
-                      const SizedBox(width: 5),
+                      const Icon(Icons.account_tree_outlined, size: 15),
+                      const SizedBox(width: 4),
                       Text(
                         _data.layoutMode.label,
-                        style: const TextStyle(fontSize: 12.5),
+                        style: const TextStyle(fontSize: 12),
                       ),
-                      const Icon(Icons.arrow_drop_down_rounded, size: 18),
+                      const Icon(Icons.arrow_drop_down, size: 16),
                     ],
                   ),
                 ),
               ),
               _ToolBtn(
-                tooltip: _data.snapToGrid ? 'Snap to grid: ON' : 'Snap to grid: OFF',
+                tooltip: 'Undo (Ctrl+Z)',
+                icon: Icons.undo_rounded,
+                active: false,
+                onTap: _undo,
+              ),
+              _ToolBtn(
+                tooltip: 'Redo (Ctrl+Shift+Z)',
+                icon: Icons.redo_rounded,
+                active: false,
+                onTap: _redo,
+              ),
+              _ToolBtn(
+                tooltip: _data.snapToGrid ? 'Snap ON' : 'Snap OFF',
                 icon: Icons.grid_on_rounded,
                 active: _data.snapToGrid,
                 onTap: () {
                   setState(() => _data.snapToGrid = !_data.snapToGrid);
-                  _commitDebounced();
+                  _commitDebounced(recordUndo: false);
+                },
+              ),
+              _ToolBtn(
+                tooltip: _data.showMinimap ? 'Hide minimap' : 'Show minimap',
+                icon: Icons.map_outlined,
+                active: _data.showMinimap,
+                onTap: () {
+                  setState(() => _data.showMinimap = !_data.showMinimap);
+                  _commitDebounced(recordUndo: false);
                 },
               ),
               if (!widget.isFullscreen && widget.onOpenFullscreen != null)
                 _ToolBtn(
-                  tooltip: 'Open Fullscreen Canvas',
+                  tooltip: 'Fullscreen Whiteboard',
                   icon: Icons.fullscreen_rounded,
                   active: false,
                   onTap: widget.onOpenFullscreen!,
@@ -836,16 +1301,16 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              edge.label.isEmpty ? 'Connector' : edge.label,
+              edge.label.isEmpty
+                  ? 'Connector (${edge.routing.label})'
+                  : edge.label,
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             ),
             const SizedBox(width: 8),
             TextButton(
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-              ),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
               onPressed: () => _editSelectedEdge(edge),
-              child: const Text('Label / Style'),
+              child: const Text('Label / Routing'),
             ),
             IconButton(
               tooltip: 'Delete connector',
@@ -897,7 +1362,7 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
             InkWell(
               onTap: () {
                 setState(() => _data.zoom = 1.0);
-                _commitDebounced();
+                _commitDebounced(recordUndo: false);
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -922,7 +1387,7 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
               ),
             ),
             IconButton(
-              tooltip: 'Fit all nodes in view',
+              tooltip: 'Fit all objects in view',
               visualDensity: VisualDensity.compact,
               constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
               icon: const Icon(Icons.center_focus_strong_outlined, size: 15),
@@ -943,20 +1408,23 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
 
   Widget _buildMinimap(ThemeData theme, Size size, Rect worldViewport) {
     if (_data.nodes.isEmpty) return const SizedBox.shrink();
-    return Container(
-      width: 132,
-      height: 88,
-      decoration: BoxDecoration(
-        color: theme.cardColor.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.7)),
-      ),
-      child: CustomPaint(
-        painter: _MinimapPainter(
-          nodes: _data.nodes,
-          viewport: worldViewport,
-          accentColor: theme.colorScheme.primary,
-          nodeColor: theme.hintColor.withValues(alpha: 0.45),
+    return GestureDetector(
+      onTapDown: (_) => _fitAll(size),
+      child: Container(
+        width: 132,
+        height: 88,
+        decoration: BoxDecoration(
+          color: theme.cardColor.withValues(alpha: 0.9),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: theme.dividerColor.withValues(alpha: 0.7)),
+        ),
+        child: CustomPaint(
+          painter: _MinimapPainter(
+            nodes: _data.nodes,
+            viewport: worldViewport,
+            accentColor: theme.colorScheme.primary,
+            nodeColor: theme.hintColor.withValues(alpha: 0.45),
+          ),
         ),
       ),
     );
@@ -964,10 +1432,15 @@ class _InfiniteCanvasSurfaceState extends State<InfiniteCanvasSurface> {
 
   IconData _iconForKind(CanvasCardKind kind) {
     return switch (kind) {
-      CanvasCardKind.note => Icons.sticky_note_2_outlined,
+      CanvasCardKind.note => Icons.note_outlined,
+      CanvasCardKind.sticky => Icons.sticky_note_2_outlined,
+      CanvasCardKind.shape => Icons.category_outlined,
       CanvasCardKind.pageLink => Icons.description_outlined,
       CanvasCardKind.databaseView => Icons.table_chart_outlined,
       CanvasCardKind.image => Icons.image_outlined,
+      CanvasCardKind.audio => Icons.audiotrack_outlined,
+      CanvasCardKind.video => Icons.ondemand_video_outlined,
+      CanvasCardKind.bookmark => Icons.public_outlined,
       CanvasCardKind.code => Icons.code_rounded,
       CanvasCardKind.equation => Icons.functions_rounded,
     };
@@ -1006,9 +1479,7 @@ class _ToolBtn extends StatelessWidget {
           child: Icon(
             icon,
             size: 16,
-            color: active
-                ? theme.colorScheme.primary
-                : theme.iconTheme.color,
+            color: active ? theme.colorScheme.primary : theme.iconTheme.color,
           ),
         ),
       ),
@@ -1099,21 +1570,27 @@ class _CanvasNodeEditorDialog extends StatefulWidget {
 
 class _CanvasNodeEditorDialogState extends State<_CanvasNodeEditorDialog> {
   late CanvasCardKind _kind = widget.node.kind;
-  late final TextEditingController _titleCtrl =
-      TextEditingController(text: widget.node.title);
-  late final TextEditingController _bodyCtrl =
-      TextEditingController(text: widget.node.body);
-  late final TextEditingController _langCtrl =
-      TextEditingController(text: widget.node.codeLanguage);
-  late final TextEditingController _eqCtrl =
-      TextEditingController(text: widget.node.equationTex);
+  late CanvasShapeType _shapeType = widget.node.shapeType;
   late String _colorHex = widget.node.colorHex;
-  late String _shape = widget.node.shape;
   late String _linkedPageId = widget.node.linkedPageId;
   late String _linkedPageName = widget.node.linkedPageName;
   late String _linkedDbViewId = widget.node.linkedDbViewId;
   late String _linkedDbName = widget.node.linkedDbName;
   late String _imagePath = widget.node.imagePath;
+  late double _opacity = widget.node.opacity;
+
+  late final TextEditingController _titleCtrl =
+      TextEditingController(text: widget.node.title);
+  late final TextEditingController _bodyCtrl =
+      TextEditingController(text: widget.node.body);
+  late final TextEditingController _mediaCtrl =
+      TextEditingController(text: widget.node.mediaUrl);
+  late final TextEditingController _descCtrl =
+      TextEditingController(text: widget.node.bookmarkDescription);
+  late final TextEditingController _langCtrl =
+      TextEditingController(text: widget.node.codeLanguage);
+  late final TextEditingController _eqCtrl =
+      TextEditingController(text: widget.node.equationTex);
 
   List<ViewPB> _pages = [];
   List<ViewPB> _databases = [];
@@ -1128,6 +1605,8 @@ class _CanvasNodeEditorDialogState extends State<_CanvasNodeEditorDialog> {
   void dispose() {
     _titleCtrl.dispose();
     _bodyCtrl.dispose();
+    _mediaCtrl.dispose();
+    _descCtrl.dispose();
     _langCtrl.dispose();
     _eqCtrl.dispose();
     super.dispose();
@@ -1154,29 +1633,32 @@ class _CanvasNodeEditorDialogState extends State<_CanvasNodeEditorDialog> {
     });
   }
 
-  Future<void> _pickLocalImage() async {
+  Future<void> _pickLocalFile(FileType type) async {
     final res = await getIt<FilePickerService>().pickFiles(
-      dialogTitle: 'Select Image for Canvas Card',
-      type: FileType.image,
+      dialogTitle: 'Select Media File',
+      type: type,
     );
     final path = res?.files.firstOrNull?.path;
     if (path != null && mounted) {
-      setState(() => _imagePath = path);
+      setState(() {
+        _imagePath = path;
+        _mediaCtrl.text = path;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     const colors = [
-      '#2383E2',
-      '#10B981',
-      '#8B5CF6',
-      '#F59E0B',
-      '#EF4444',
-      '#EC4899',
+      '#1A6DC4',
+      '#63625F',
+      '#1B7A43',
+      '#C28E0E',
+      '#C43838',
+      '#6D597A',
     ];
     return AlertDialog(
-      title: const Text('Edit Canvas Card'),
+      title: const Text('Configure Whiteboard Object'),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -1184,126 +1666,79 @@ class _CanvasNodeEditorDialogState extends State<_CanvasNodeEditorDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<CanvasCardKind>(
-                      value: _kind,
-                      decoration: const InputDecoration(labelText: 'Card Type'),
-                      items: CanvasCardKind.values
-                          .map(
-                            (k) => DropdownMenuItem(
-                              value: k,
-                              child: Text(k.label),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (k) {
-                        if (k != null) setState(() => _kind = k);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 120,
-                    child: DropdownButtonFormField<String>(
-                      value: _shape == 'pill' ? 'pill' : 'card',
-                      decoration: const InputDecoration(labelText: 'Shape'),
-                      items: const [
-                        DropdownMenuItem(value: 'card', child: Text('Card')),
-                        DropdownMenuItem(value: 'pill', child: Text('Pill')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _shape = v);
-                      },
-                    ),
-                  ),
-                ],
+              DropdownButtonFormField<CanvasCardKind>(
+                value: _kind,
+                decoration: const InputDecoration(labelText: 'Object Type'),
+                items: CanvasCardKind.values
+                    .map((k) => DropdownMenuItem(value: k, child: Text(k.label)))
+                    .toList(),
+                onChanged: (k) {
+                  if (k != null) setState(() => _kind = k);
+                },
               ),
+              if (_kind == CanvasCardKind.shape) ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<CanvasShapeType>(
+                  value: _shapeType,
+                  decoration: const InputDecoration(labelText: 'Shape Geometry'),
+                  items: CanvasShapeType.values
+                      .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+                      .toList(),
+                  onChanged: (s) {
+                    if (s != null) setState(() => _shapeType = s);
+                  },
+                ),
+              ],
               const SizedBox(height: 10),
               TextField(
                 controller: _titleCtrl,
-                decoration: const InputDecoration(labelText: 'Title'),
+                decoration: const InputDecoration(labelText: 'Title / Text'),
               ),
-              const SizedBox(height: 10),
               if (_kind == CanvasCardKind.note ||
-                  _kind == CanvasCardKind.pageLink)
+                  _kind == CanvasCardKind.sticky ||
+                  _kind == CanvasCardKind.code) ...[
+                const SizedBox(height: 10),
                 TextField(
                   controller: _bodyCtrl,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'Notes / Description',
-                    border: OutlineInputBorder(),
-                  ),
+                  minLines: 3,
+                  maxLines: 6,
+                  decoration: const InputDecoration(labelText: 'Content'),
                 ),
+              ],
               if (_kind == CanvasCardKind.code) ...[
+                const SizedBox(height: 10),
                 TextField(
                   controller: _langCtrl,
-                  decoration: const InputDecoration(labelText: 'Language'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _bodyCtrl,
-                  maxLines: 5,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                  decoration: const InputDecoration(
-                    labelText: 'Code snippet',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration:
+                      const InputDecoration(labelText: 'Language (dart, html, sql...)'),
                 ),
               ],
-              if (_kind == CanvasCardKind.equation)
+              if (_kind == CanvasCardKind.equation) ...[
+                const SizedBox(height: 10),
                 TextField(
                   controller: _eqCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'LaTeX Equation',
-                    hintText: r'\sum_{i=1}^{n} x_i',
-                  ),
-                ),
-              if (_kind == CanvasCardKind.image) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _imagePath.isEmpty ? 'No image selected' : _imagePath,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: _pickLocalImage,
-                      child: const Text('Choose Image'),
-                    ),
-                  ],
+                  decoration: const InputDecoration(labelText: 'LaTeX Equation'),
                 ),
               ],
-              if (_kind == CanvasCardKind.pageLink ||
-                  _kind == CanvasCardKind.note) ...[
+              if (_kind == CanvasCardKind.pageLink) ...[
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
-                  value: _pages.any((p) => p.id == _linkedPageId)
+                  value: _pages.any((v) => v.id == _linkedPageId)
                       ? _linkedPageId
                       : null,
-                  decoration:
-                      const InputDecoration(labelText: 'Link to Page (optional)'),
+                  decoration: const InputDecoration(labelText: 'Linked Page'),
                   items: _pages
-                      .map(
-                        (p) => DropdownMenuItem(
-                          value: p.id,
-                          child: Text(p.name.isEmpty ? 'Untitled' : p.name),
-                        ),
-                      )
+                      .map((v) => DropdownMenuItem(value: v.id, child: Text(v.name)))
                       .toList(),
-                  onChanged: (v) {
-                    if (v == null) return;
-                    final found = _pages.firstWhere((p) => p.id == v);
+                  onChanged: (id) {
+                    if (id == null) return;
+                    final match = _pages.firstWhere((v) => v.id == id);
                     setState(() {
-                      _linkedPageId = v;
-                      _linkedPageName = found.name;
+                      _linkedPageId = id;
+                      _linkedPageName = match.name;
                       if (_titleCtrl.text.trim().isEmpty ||
                           _titleCtrl.text == 'Linked Page') {
-                        _titleCtrl.text = found.name;
+                        _titleCtrl.text = match.name;
                       }
                     });
                   },
@@ -1312,56 +1747,90 @@ class _CanvasNodeEditorDialogState extends State<_CanvasNodeEditorDialog> {
               if (_kind == CanvasCardKind.databaseView) ...[
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
-                  value: _databases.any((d) => d.id == _linkedDbViewId)
+                  value: _databases.any((v) => v.id == _linkedDbViewId)
                       ? _linkedDbViewId
                       : null,
-                  decoration: const InputDecoration(labelText: 'Database'),
+                  decoration: const InputDecoration(labelText: 'Embedded Database'),
                   items: _databases
-                      .map(
-                        (d) => DropdownMenuItem(
-                          value: d.id,
-                          child: Text(
-                            d.name.isEmpty ? 'Untitled Database' : d.name,
-                          ),
-                        ),
-                      )
+                      .map((v) => DropdownMenuItem(value: v.id, child: Text(v.name)))
                       .toList(),
-                  onChanged: (v) {
-                    if (v == null) return;
-                    final found = _databases.firstWhere((d) => d.id == v);
+                  onChanged: (id) {
+                    if (id == null) return;
+                    final match = _databases.firstWhere((v) => v.id == id);
                     setState(() {
-                      _linkedDbViewId = v;
-                      _linkedDbName = found.name;
-                      _titleCtrl.text = found.name;
+                      _linkedDbViewId = id;
+                      _linkedDbName = match.name;
                     });
                   },
                 ),
               ],
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  const Text('Accent:', style: TextStyle(fontSize: 12.5)),
-                  const SizedBox(width: 10),
-                  for (final hex in colors)
-                    InkWell(
-                      onTap: () => setState(() => _colorHex = hex),
-                      child: Container(
-                        width: 22,
-                        height: 22,
-                        margin: const EdgeInsets.only(right: 6),
-                        decoration: BoxDecoration(
-                          color: parseCanvasHexColor(hex, Colors.blue),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: _colorHex == hex
-                                ? Colors.white
-                                : Colors.transparent,
-                            width: 2,
-                          ),
+              if (_kind == CanvasCardKind.image ||
+                  _kind == CanvasCardKind.audio ||
+                  _kind == CanvasCardKind.video ||
+                  _kind == CanvasCardKind.bookmark) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _mediaCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'URL or local file path',
                         ),
                       ),
                     ),
-                ],
+                    if (_kind != CanvasCardKind.bookmark)
+                      IconButton(
+                        tooltip: 'Choose file',
+                        icon: const Icon(Icons.folder_open),
+                        onPressed: () => _pickLocalFile(
+                          _kind == CanvasCardKind.image
+                              ? FileType.image
+                              : _kind == CanvasCardKind.audio
+                                  ? FileType.audio
+                                  : FileType.video,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+              if (_kind == CanvasCardKind.bookmark) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _descCtrl,
+                  decoration: const InputDecoration(labelText: 'Bookmark Summary'),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Text('Opacity: ${(_opacity * 100).round()}%'),
+              Slider(
+                value: _opacity,
+                min: 0.2,
+                onChanged: (v) => setState(() => _opacity = v),
+              ),
+              Wrap(
+                spacing: 8,
+                children: colors
+                    .map(
+                      (hex) => GestureDetector(
+                        onTap: () => setState(() => _colorHex = hex),
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: parseCanvasHexColor(hex, Colors.blue),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _colorHex == hex
+                                  ? Colors.black87
+                                  : Colors.transparent,
+                              width: 2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
               ),
             ],
           ),
@@ -1375,12 +1844,15 @@ class _CanvasNodeEditorDialogState extends State<_CanvasNodeEditorDialog> {
         FilledButton(
           onPressed: () {
             widget.node.kind = _kind;
+            widget.node.shapeType = _shapeType;
             widget.node.title = _titleCtrl.text.trim();
             widget.node.body = _bodyCtrl.text;
+            widget.node.mediaUrl = _mediaCtrl.text.trim();
+            widget.node.bookmarkDescription = _descCtrl.text.trim();
             widget.node.codeLanguage = _langCtrl.text.trim();
             widget.node.equationTex = _eqCtrl.text.trim();
             widget.node.colorHex = _colorHex;
-            widget.node.shape = _shape;
+            widget.node.opacity = _opacity;
             widget.node.linkedPageId = _linkedPageId;
             widget.node.linkedPageName = _linkedPageName;
             widget.node.linkedDbViewId = _linkedDbViewId;
@@ -1389,7 +1861,7 @@ class _CanvasNodeEditorDialogState extends State<_CanvasNodeEditorDialog> {
             widget.onSaved();
             Navigator.of(context).pop();
           },
-          child: const Text('Apply'),
+          child: const Text('Save'),
         ),
       ],
     );

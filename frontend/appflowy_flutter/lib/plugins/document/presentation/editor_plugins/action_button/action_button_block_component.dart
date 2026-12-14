@@ -864,7 +864,7 @@ class _ActionButtonConfigDialogState extends State<_ActionButtonConfigDialog> {
                   value: 'novel',
                   child: Text('Novel / Manuscript'),
                 ),
-                DropdownMenuItem(value: 'mindMap', child: Text('Mind Map')),
+                DropdownMenuItem(value: 'mindMap', child: Text('Whiteboard')),
                 DropdownMenuItem(
                   value: 'visualWiki',
                   child: Text('Visual Wiki Board'),
