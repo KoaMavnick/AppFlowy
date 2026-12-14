@@ -135,9 +135,12 @@ class TemplateEngineService {
 
     for (final page in orderedPages) {
       final realPageId = remapper.resolve(page.refId);
-      final realParentId = (page.parentRef == null || page.parentRef!.isEmpty)
-          ? parentViewId
-          : remapper.resolve(page.parentRef!);
+      final realParentId = resolveTemplatePageParentId(
+        page: page,
+        rootRef: bundle.rootRef,
+        rootParentViewId: parentViewId,
+        resolveRef: remapper.resolve,
+      );
 
       final resolvedNodes = remapper.remapNodes(page.documentNodes);
       final doc = Document.fromJson({
@@ -1034,6 +1037,28 @@ class TemplateEngineService {
           .join(',');
     }
     return raw;
+  }
+
+  /// Ensures only the template root attaches to [rootParentViewId]; any
+  /// child subpage with missing/empty `parentRef` nests strictly under the
+  /// template root instead of leaking to top-level Space root.
+  static String resolveTemplatePageParentId({
+    required TemplatePageSpec page,
+    required String rootRef,
+    required String rootParentViewId,
+    required String Function(String ref) resolveRef,
+  }) {
+    if (page.refId == rootRef) {
+      return rootParentViewId;
+    }
+    final parentRef = page.parentRef;
+    if (parentRef != null && parentRef.isNotEmpty) {
+      return resolveRef(parentRef);
+    }
+    if (rootRef.isNotEmpty) {
+      return resolveRef(rootRef);
+    }
+    return rootParentViewId;
   }
 }
 

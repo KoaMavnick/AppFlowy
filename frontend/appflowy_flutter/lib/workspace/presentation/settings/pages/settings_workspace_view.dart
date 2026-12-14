@@ -14,7 +14,12 @@ import 'package:appflowy/workspace/application/settings/appearance/base_appearan
 import 'package:appflowy/workspace/application/settings/appearance/custom_theme_service.dart';
 import 'package:appflowy/workspace/application/settings/date_time/date_format_ext.dart';
 import 'package:appflowy/workspace/application/settings/date_time/time_format_ext.dart';
+import 'package:appflowy/workspace/application/settings/startup_page_service.dart';
 import 'package:appflowy/workspace/application/settings/workspace/workspace_settings_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart'
+    show ViewPB;
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/shared_widget.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/workspace/_sidebar_workspace_icon.dart';
 import 'package:appflowy/workspace/presentation/home/toast.dart';
@@ -179,6 +184,14 @@ class SettingsWorkspaceView extends StatelessWidget {
               SettingsCategory(
                 title: LocaleKeys.settings_workspacePage_language_title.tr(),
                 children: const [LanguageDropdown()],
+              ),
+              const SettingsCategorySpacer(),
+
+              const SettingsCategory(
+                title: 'Startup Page',
+                description:
+                    'Choose which page Notely opens automatically when launching.',
+                children: [_StartupPageSetting()],
               ),
               const SettingsCategorySpacer(),
 
@@ -1454,6 +1467,126 @@ class _DocumentPaddingSliderState extends State<_DocumentPaddingSlider> {
           ),
         );
       },
+    );
+  }
+}
+
+class _StartupPageSetting extends StatefulWidget {
+  const _StartupPageSetting();
+
+  @override
+  State<_StartupPageSetting> createState() => _StartupPageSettingState();
+}
+
+class _StartupPageSettingState extends State<_StartupPageSetting> {
+  StartupPageSettings _settings = const StartupPageSettings();
+  List<ViewPB> _views = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final settings = await StartupPagePreferenceService.instance.load();
+    final viewsRes = await ViewBackendService.getAllViews();
+    final views = viewsRes.fold(
+      (repeated) => repeated.items
+          .where((v) => !v.isSpace && v.name.trim().isNotEmpty)
+          .toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
+      (_) => <ViewPB>[],
+    );
+    if (!mounted) return;
+    setState(() {
+      _settings = settings;
+      _views = views;
+      _loading = false;
+    });
+  }
+
+  Future<void> _update(StartupPageSettings next) async {
+    setState(() => _settings = next);
+    await StartupPagePreferenceService.instance.save(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<StartupPageMode>(
+          value: _settings.mode,
+          decoration: const InputDecoration(
+            isDense: true,
+            labelText: 'On launch open',
+            border: OutlineInputBorder(),
+          ),
+          items: [
+            for (final mode in StartupPageMode.values)
+              DropdownMenuItem(value: mode, child: Text(mode.label)),
+          ],
+          onChanged: (mode) {
+            if (mode == null) return;
+            var next = _settings.copyWith(mode: mode);
+            if (mode == StartupPageMode.specificPage &&
+                next.specificViewId.isEmpty &&
+                _views.isNotEmpty) {
+              next = next.copyWith(
+                specificViewId: _views.first.id,
+                specificViewName: _views.first.name,
+              );
+            }
+            _update(next);
+          },
+        ),
+        if (_settings.mode == StartupPageMode.specificPage) ...[
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: _views.any((v) => v.id == _settings.specificViewId)
+                ? _settings.specificViewId
+                : (_views.isNotEmpty ? _views.first.id : null),
+            decoration: const InputDecoration(
+              isDense: true,
+              labelText: 'Default page',
+              border: OutlineInputBorder(),
+            ),
+            items: [
+              for (final v in _views)
+                DropdownMenuItem(
+                  value: v.id,
+                  child: Text(
+                    v.name,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (id) {
+              if (id == null) return;
+              final match = _views.firstWhere((v) => v.id == id);
+              _update(
+                _settings.copyWith(
+                  specificViewId: match.id,
+                  specificViewName: match.name,
+                ),
+              );
+            },
+          ),
+        ],
+      ],
     );
   }
 }

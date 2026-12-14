@@ -1,4 +1,6 @@
 import 'package:appflowy/features/workspace/data/repositories/rust_workspace_repository_impl.dart';
+import 'dart:async';
+
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/plugins/blank/blank.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
@@ -10,6 +12,7 @@ import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
 import 'package:appflowy/workspace/application/home/home_bloc.dart';
 import 'package:appflowy/workspace/application/home/home_setting_bloc.dart';
 import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
+import 'package:appflowy/workspace/application/settings/startup_page_service.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/user/user_workspace_bloc.dart';
@@ -108,23 +111,25 @@ class DesktopHomeScreen extends StatelessWidget {
               body: BlocListener<HomeBloc, HomeState>(
                 listenWhen: (p, c) => p.latestView != c.latestView,
                 listener: (context, state) {
-                  final view = state.latestView;
-                  if (view != null) {
-                    // Only open the last opened view if the [TabsState.currentPageManager] current opened plugin is blank and the last opened view is not null.
-                    // All opened widgets that display on the home screen are in the form of plugins. There is a list of built-in plugins defined in the [PluginType] enum, including board, grid and trash.
-                    final currentPageManager =
-                        context.read<TabsBloc>().state.currentPageManager;
+                  final latest = state.latestView;
+                  unawaited(() async {
+                    final view = await StartupPagePreferenceService.instance
+                        .resolveFromWorkspace(latest);
+                    if (view != null && context.mounted) {
+                      final currentPageManager =
+                          context.read<TabsBloc>().state.currentPageManager;
 
-                    if (currentPageManager.plugin.pluginType ==
-                        PluginType.blank) {
-                      getIt<TabsBloc>().add(
-                        TabsEvent.openPlugin(plugin: view.plugin()),
-                      );
+                      if (currentPageManager.plugin.pluginType ==
+                          PluginType.blank) {
+                        getIt<TabsBloc>().add(
+                          TabsEvent.openPlugin(plugin: view.plugin()),
+                        );
+                      }
+
+                      // switch to the space that contains the opened view
+                      await _switchToSpace(view);
                     }
-
-                    // switch to the space that contains the last opened view
-                    _switchToSpace(view);
-                  }
+                  }());
                 },
                 child: BlocBuilder<HomeSettingBloc, HomeSettingState>(
                   buildWhen: (previous, current) => previous != current,

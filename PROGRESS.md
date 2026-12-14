@@ -13,8 +13,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **5.** WCAG AA (4.5:1) contrast & readability audit across Light and Dark modes + automated test (done — calibrated `secondaryText`, `hint`, `primary`, `red`, `yellow`, `green`, and dark-mode readable action text; verified with `wcag_contrast_test.dart`)
 - [x] **6.** Responsiveness pass (narrow desktop, tablet, Android phone drawer, wrapping toolbars, horizontal table/board scrolling) (done — fixed `HomeLayout` drawer bounds & scrim overlay, removed `500px` minWidth clip on `HomeStack`, added compact responsive `SettingsDialog` header bar & scrollable narrow `TabBarHeader`)
 - [x] **7.** Emoji picker performance (startup preload on idle, virtualized grid, cached categories, fast search) (done — added background-isolate `preloadEmojiData()`, startup `PreloadEmojiTask`, synchronous cached + `RecentIcons.isLoaded` path, lightweight `RepaintBoundary` virtualized tiles; verified in `emoji_cache_test.dart`)
-- [ ] **8.** Wiki page storage audit & fix (wiki pages nested strictly under wiki root, no top-level sidebar leaks)
-- [ ] **8b.** Default startup page setting in Settings (choose Home / Last Opened / Specific Page on launch)
+- [x] **8.** Wiki page storage audit & fix (wiki pages nested strictly under wiki root, no top-level sidebar leaks) (done — enforced strict root nesting in `TemplateEngineService.resolveTemplatePageParentId` so child pages/databases never leak to top-level space; verified in `wiki_nesting_and_startup_test.dart`)
+- [x] **8b.** Default startup page setting in Settings (choose Home / Last Opened / Specific Page on launch) (done — added `StartupPagePreferenceService`, Workspace Settings UI selector, and `DesktopHomeScreen` launch resolution; verified in `wiki_nesting_and_startup_test.dart`)
 
 ## B. Project-Based Writing (Novel + Screenplay)
 - [ ] **9.** "New Project" flow (Novel or Screenplay) appearing as expandable folder-style entry in sidebar
