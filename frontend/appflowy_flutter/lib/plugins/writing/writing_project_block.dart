@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:appflowy/plugins/writing/add_document_dialog.dart';
 import 'package:appflowy/plugins/writing/novel_studio_editor.dart';
 import 'package:appflowy/plugins/writing/screenplay_studio_editor.dart';
+import 'package:appflowy/plugins/writing/story_timeline_view.dart';
 import 'package:appflowy/plugins/writing/world_docs_and_mentions.dart';
 import 'package:appflowy/plugins/writing/writing_goals_panel.dart';
 import 'package:appflowy/plugins/writing/writing_project_models.dart';
@@ -424,11 +425,19 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
         return WritingLocationsSection(project: p, onChanged: _saveProject);
       case 'worldbuilding':
       case 'research':
-      case 'timeline':
         return WritingWorldResearchTimelineSection(
           mode: tab,
           project: p,
           onChanged: _saveProject,
+        );
+      case 'timeline':
+        return StoryTimelineView(
+          project: p,
+          onSaveProject: _saveProject,
+          onOpenDocument: (docId) => setState(() {
+            _selectedDocId = docId;
+            _activeTab = 'doc_studio';
+          }),
         );
       case 'revisions':
         return WritingRevisionsAndSnapshotsSection(
@@ -824,6 +833,14 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
         project: p,
         document: active,
         onSaveProject: _saveProject,
+      );
+    }
+    if (active.type == ProjectDocumentType.timeline) {
+      return StoryTimelineView(
+        project: p,
+        timelineDocument: active,
+        onSaveProject: _saveProject,
+        onOpenDocument: (docId) => setState(() => _selectedDocId = docId),
       );
     }
     return Padding(
