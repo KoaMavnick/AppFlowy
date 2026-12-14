@@ -138,7 +138,7 @@ class _DesktopSyncErrorPage extends StatelessWidget {
                   recognizer: TapGestureRecognizer()
                     ..onTap = () {
                       afLaunchUrlString(
-                        'https://github.com/AppFlowy-IO/AppFlowy/issues/new?template=bug_report.yaml',
+                        'https://github.com/KoaMavnick/AppFlowy/issues/new',
                       );
                     },
                 ),

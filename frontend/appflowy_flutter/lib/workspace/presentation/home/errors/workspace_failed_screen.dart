@@ -53,7 +53,7 @@ class _WorkspaceFailedScreenState extends State<WorkspaceFailedScreen> {
                             LocaleKeys.workspace_errorActions_reportIssue.tr(),
                         height: 40,
                         onPressed: () => afLaunchUrlString(
-                          'https://github.com/AppFlowy-IO/AppFlowy/issues/new?assignees=&labels=&projects=&template=bug_report.yaml&title=[Bug]%20Workspace%20failed%20to%20load&version=$version&os=$os',
+                          'https://github.com/KoaMavnick/AppFlowy/issues/new?title=[Bug]%20Workspace%20failed%20to%20load&version=$version&os=$os',
                         ),
                       ),
                     ),
@@ -62,8 +62,9 @@ class _WorkspaceFailedScreenState extends State<WorkspaceFailedScreen> {
                       child: RoundedTextButton(
                         title: LocaleKeys.workspace_errorActions_reachOut.tr(),
                         height: 40,
-                        onPressed: () =>
-                            afLaunchUrlString('https://discord.gg/JucBXeU2FE'),
+                        onPressed: () => afLaunchUrlString(
+                          'https://github.com/KoaMavnick/AppFlowy/issues',
+                        ),
                       ),
                     ),
                   ],

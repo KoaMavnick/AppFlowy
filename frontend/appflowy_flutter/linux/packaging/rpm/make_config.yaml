@@ -1,24 +1,24 @@
-display_name: AppFlowy
+display_name: Notely
 icon: linux/packaging/assets/logo.png
 group: Applications/Office
-vendor: AppFlowy
-packager: AppFlowy
-packagerEmail: support@appflowy.io
-license: APGL-3.0
-url: https://github.com/AppFlowy-IO/appflowy
+vendor: Notely
+packager: Notely
+packagerEmail: support@notely.local
+license: AGPL-3.0
+url: https://github.com/KoaMavnick/AppFlowy
 
 build_arch: x86_64
 
 keywords:
-  - AppFlowy
+  - Notely
   - Office
   - Document
   - Database
   - Note
   - Kanban
-  - Note
+  - Writing
 
-generic_name: AppFlowy
+generic_name: Notely
 
 categories:
   - Office
@@ -26,7 +26,7 @@ categories:
 
 startup_notify: true
 
-supportedMimeType: x-scheme-handler/appflowy-flutter
+supportedMimeType: x-scheme-handler/notely
 
 requires:
   - libnotify

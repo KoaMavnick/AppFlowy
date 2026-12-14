@@ -143,24 +143,7 @@ class SubscribeButtons extends StatelessWidget {
               hoverColor: Colors.transparent,
               fillColor: Colors.transparent,
               onPressed: () =>
-                  afLaunchUrlString('https://github.com/AppFlowy-IO/appflowy'),
-            ),
-          ],
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FlowyText.regular(LocaleKeys.and.tr(), fontSize: FontSizes.s12),
-            FlowyTextButton(
-              LocaleKeys.subscribeNewsletterText.tr(),
-              padding: const EdgeInsets.symmetric(horizontal: 4.0),
-              fontWeight: FontWeight.w500,
-              fontColor: Theme.of(context).colorScheme.primary,
-              hoverColor: Colors.transparent,
-              fillColor: Colors.transparent,
-              onPressed: () =>
-                  afLaunchUrlString('https://www.appflowy.io/blog'),
+                  afLaunchUrlString('https://github.com/KoaMavnick/AppFlowy'),
             ),
           ],
         ),

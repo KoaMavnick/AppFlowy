@@ -1,23 +1,23 @@
-display_name: AppFlowy
-package_name: appflowy
+display_name: Notely
+package_name: notely
 
 maintainer:
-  name: AppFlowy
-  email: support@appflowy.io
+  name: Notely
+  email: support@notely.local
 
 keywords:
-  - AppFlowy
+  - Notely
   - Office
   - Document
   - Database
   - Note
   - Kanban
-  - Note
+  - Writing
 
 installed_size: 100000
 icon: linux/packaging/assets/logo.png
 
-generic_name: AppFlowy
+generic_name: Notely
 
 categories:
   - Office
@@ -29,7 +29,7 @@ essential: false
 section: x11
 priority: optional
 
-supportedMimeType: x-scheme-handler/appflowy-flutter
+supportedMimeType: x-scheme-handler/notely
 
 dependencies:
   - libnotify-bin

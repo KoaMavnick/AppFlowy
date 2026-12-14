@@ -51,7 +51,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId "io.appflowy.appflowy"
+        applicationId "io.notely.app"
         minSdkVersion 29
         targetSdkVersion 35
         versionCode flutterVersionCode.toInteger()

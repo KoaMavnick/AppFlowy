@@ -121,32 +121,36 @@ class _BubbleActionListState extends State<BubbleActionList> {
         if (action is BubbleActionWrapper) {
           switch (action.inner) {
             case BubbleAction.whatsNews:
-              afLaunchUrlString('https://www.appflowy.io/what-is-new');
+              afLaunchUrlString(
+                'https://github.com/KoaMavnick/AppFlowy/releases/tag/notely-latest',
+              );
               break;
             case BubbleAction.getSupport:
-              afLaunchUrlString('https://discord.gg/9Q2xaN37tV');
+              afLaunchUrlString(
+                'https://github.com/KoaMavnick/AppFlowy/issues',
+              );
               break;
             case BubbleAction.debug:
               _DebugToast().show();
               break;
             case BubbleAction.shortcuts:
               afLaunchUrlString(
-                'https://docs.appflowy.io/docs/appflowy/product/shortcuts',
+                'https://github.com/KoaMavnick/AppFlowy',
               );
               break;
             case BubbleAction.markdown:
               afLaunchUrlString(
-                'https://docs.appflowy.io/docs/appflowy/product/markdown',
+                'https://github.com/KoaMavnick/AppFlowy',
               );
               break;
             case BubbleAction.github:
               afLaunchUrlString(
-                'https://github.com/AppFlowy-IO/AppFlowy/issues/new/choose',
+                'https://github.com/KoaMavnick/AppFlowy/issues/new',
               );
               break;
             case BubbleAction.helpAndDocumentation:
               afLaunchUrlString(
-                'https://appflowy.com/guide',
+                'https://github.com/KoaMavnick/AppFlowy',
               );
               break;
           }

@@ -8,7 +8,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 ## A. Fixes and Cleanup
 - [x] **1.** Sidebar multi-select bug (done — checkbox/Ctrl+click/Shift+click multi-select, bulk delete & move with nested ancestor deduplication verified in `sidebar_selection_test.dart`)
 - [x] **2.** Remove colored pill bar (`NotelyStudioQuickBar`) from every page; keep clean collapsible backlinks footer/panel (done — removed `NotelyStudioQuickBar` + colored pill classes from `editor_page.dart` & `notely_studio_bar_and_graph.dart`; `NotelyBacklinksFooter` now collapsed by default with neutral semantic styling)
-- [ ] **3.** Full Notely rebrand (UI strings, window title, about page, telemetry/update feeds, installers; Open Source Licenses page; Notely-only updater)
+- [x] **3.** Full Notely rebrand (UI strings, window title, about page, telemetry/update feeds, installers; Open Source Licenses page; Notely-only updater) (done — rebranded English localization/codegen maps, installers/Android `applicationId`, removed upstream AppFlowy update feeds & links, wired Open Source Licenses + Notely updater in About)
 - [ ] **4.** Colour cleanup (neutral greys base, single accent, muted desaturated tags/selects converted to semantic theme tokens)
 - [ ] **5.** WCAG AA (4.5:1) contrast & readability audit across Light and Dark modes + automated test
 - [ ] **6.** Responsiveness pass (narrow desktop, tablet, Android phone drawer, wrapping toolbars, horizontal table/board scrolling)
