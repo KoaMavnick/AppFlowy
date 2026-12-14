@@ -14,6 +14,9 @@ class BuiltInTemplateBundles {
         wiki,
         personalDashboard,
         projectTracker,
+        financeTracker,
+        crm,
+        habitTracker,
         writingHub,
         blank,
       ];
@@ -1048,7 +1051,531 @@ class BuiltInTemplateBundles {
   }
 
   // ---------------------------------------------------------------------------
-  // (e) Blank
+  // (e) Finance Tracker (Income/Expenses, Categories, Budget vs Actual, Charts)
+  // ---------------------------------------------------------------------------
+  static TemplateBundle get financeTracker {
+    final homeNodes = [
+      breadcrumbsBlockNode().toJson(),
+      calloutNode(
+        emoji: EmojiIconData.emoji('💰'),
+        delta: Delta()
+          ..insert(
+            'Finance Tracker — Track income & expenses, categories, and monthly budget vs actual spending locally.',
+          ),
+      ).toJson(),
+      simpleColumnsNode(
+        children: [
+          simpleColumnNode(
+            ratio: 0.5,
+            children: [
+              chartEmbedBlockNode(
+                config: const ChartWidgetConfig(
+                  id: 'fin_donut',
+                  title: 'Spending by Category',
+                  chartKind: NotelyChartKind.donut,
+                  databaseViewId: '@ref:db_fin_tx',
+                ),
+              ),
+            ],
+          ),
+          simpleColumnNode(
+            ratio: 0.5,
+            children: [
+              chartEmbedBlockNode(
+                config: const ChartWidgetConfig(
+                  id: 'fin_line',
+                  title: 'Monthly Cashflow Trend',
+                  chartKind: NotelyChartKind.line,
+                  databaseViewId: '@ref:db_fin_tx',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ).toJson(),
+      headingNode(level: 2, text: 'Transactions Ledger').toJson(),
+      _dbEmbed(
+        type: DatabaseBlockKeys.gridType,
+        parentRef: 'fin_home',
+        viewRef: 'db_fin_tx',
+      ),
+      headingNode(level: 2, text: 'Category Budgets').toJson(),
+      _dbEmbed(
+        type: DatabaseBlockKeys.gridType,
+        parentRef: 'fin_home',
+        viewRef: 'db_fin_budget',
+      ),
+    ];
+
+    return TemplateBundle(
+      id: 'finance_tracker',
+      name: 'Finance Tracker',
+      icon: '💰',
+      category: 'Finance',
+      isBuiltIn: true,
+      description:
+          'Income & expenses ledger, monthly category budgets with Budget vs Actual comparison, plus Donut & Line charts.',
+      rootRef: 'fin_home',
+      pages: [
+        TemplatePageSpec(
+          refId: 'fin_home',
+          title: 'Finance Tracker',
+          icon: '💰',
+          fullWidth: true,
+          documentNodes: homeNodes,
+        ),
+      ],
+      databases: [
+        TemplateDatabaseSpec(
+          refId: 'db_fin_budget',
+          parentPageRef: 'fin_home',
+          title: 'Monthly Budgets',
+          icon: '📊',
+          defaultLayout: DatabaseLayoutPB.Grid.value,
+          fields: [
+            TemplateFieldSpec(
+              refId: 'f_fin_b_cat',
+              name: 'Category',
+              fieldType: FieldType.RichText.value,
+              isPrimary: true,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_fin_b_limit',
+              name: 'Monthly Budget',
+              fieldType: FieldType.Number.value,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_fin_b_actual',
+              name: 'Actual Spent',
+              fieldType: FieldType.Number.value,
+            ),
+          ],
+          rows: const [
+            TemplateRowSpec(
+              refId: 'row_fin_b1',
+              cells: {
+                'primary': 'Housing & Utilities',
+                'f_fin_b_limit': '1800',
+                'f_fin_b_actual': '1650',
+              },
+            ),
+            TemplateRowSpec(
+              refId: 'row_fin_b2',
+              cells: {
+                'primary': 'Groceries & Dining',
+                'f_fin_b_limit': '600',
+                'f_fin_b_actual': '485',
+              },
+            ),
+            TemplateRowSpec(
+              refId: 'row_fin_b3',
+              cells: {
+                'primary': 'Software & Subscriptions',
+                'f_fin_b_limit': '150',
+                'f_fin_b_actual': '119',
+              },
+            ),
+          ],
+        ),
+        TemplateDatabaseSpec(
+          refId: 'db_fin_tx',
+          parentPageRef: 'fin_home',
+          title: 'Transactions',
+          icon: '💳',
+          defaultLayout: DatabaseLayoutPB.Grid.value,
+          fields: [
+            TemplateFieldSpec(
+              refId: 'f_fin_title',
+              name: 'Description',
+              fieldType: FieldType.RichText.value,
+              isPrimary: true,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_fin_type',
+              name: 'Type',
+              fieldType: FieldType.SingleSelect.value,
+              options: const [
+                TemplateSelectOptionSpec(name: 'Income', colorIndex: 6),
+                TemplateSelectOptionSpec(name: 'Expense', colorIndex: 1),
+              ],
+            ),
+            TemplateFieldSpec(
+              refId: 'f_fin_cat',
+              name: 'Category',
+              fieldType: FieldType.SingleSelect.value,
+              options: const [
+                TemplateSelectOptionSpec(name: 'Salary', colorIndex: 6),
+                TemplateSelectOptionSpec(name: 'Housing', colorIndex: 4),
+                TemplateSelectOptionSpec(name: 'Groceries', colorIndex: 3),
+                TemplateSelectOptionSpec(name: 'Software', colorIndex: 7),
+              ],
+            ),
+            TemplateFieldSpec(
+              refId: 'f_fin_amt',
+              name: 'Amount',
+              fieldType: FieldType.Number.value,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_fin_date',
+              name: 'Date',
+              fieldType: FieldType.DateTime.value,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_fin_month',
+              name: 'Month',
+              fieldType: FieldType.RichText.value,
+            ),
+          ],
+          rows: const [
+            TemplateRowSpec(
+              refId: 'row_fin_1',
+              icon: '💵',
+              cells: {
+                'primary': 'Monthly Paycheck',
+                'f_fin_type': 'Income',
+                'f_fin_cat': 'Salary',
+                'f_fin_amt': '4500',
+                'f_fin_month': '2026-06',
+              },
+            ),
+            TemplateRowSpec(
+              refId: 'row_fin_2',
+              icon: '🏠',
+              cells: {
+                'primary': 'Rent & Fiber',
+                'f_fin_type': 'Expense',
+                'f_fin_cat': 'Housing',
+                'f_fin_amt': '1650',
+                'f_fin_month': '2026-06',
+              },
+            ),
+            TemplateRowSpec(
+              refId: 'row_fin_3',
+              icon: '🛒',
+              cells: {
+                'primary': 'Weekly Market',
+                'f_fin_type': 'Expense',
+                'f_fin_cat': 'Groceries',
+                'f_fin_amt': '185',
+                'f_fin_month': '2026-06',
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // (f) CRM (Contacts, Companies, Deals Pipeline Board, Activities & Dashboard)
+  // ---------------------------------------------------------------------------
+  static TemplateBundle get crm {
+    final homeNodes = [
+      breadcrumbsBlockNode().toJson(),
+      calloutNode(
+        emoji: EmojiIconData.emoji('🤝'),
+        delta: Delta()
+          ..insert(
+            'CRM Hub — Manage contacts, client companies, deals pipeline board, follow-up reminders, and activity logs.',
+          ),
+      ).toJson(),
+      simpleColumnsNode(
+        children: [
+          simpleColumnNode(
+            ratio: 0.5,
+            children: [
+              chartEmbedBlockNode(
+                config: const ChartWidgetConfig(
+                  id: 'crm_kpi',
+                  title: 'Open Pipeline Deals',
+                  chartKind: NotelyChartKind.kpi,
+                  databaseViewId: '@ref:db_crm_deals',
+                ),
+              ),
+            ],
+          ),
+          simpleColumnNode(
+            ratio: 0.5,
+            children: [
+              chartEmbedBlockNode(
+                config: const ChartWidgetConfig(
+                  id: 'crm_bar',
+                  title: 'Deals by Stage',
+                  databaseViewId: '@ref:db_crm_deals',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ).toJson(),
+      headingNode(level: 2, text: 'Deals Pipeline').toJson(),
+      _dbEmbed(
+        type: DatabaseBlockKeys.boardType,
+        parentRef: 'crm_home',
+        viewRef: 'db_crm_deals',
+      ),
+      headingNode(level: 2, text: 'Contacts & Companies').toJson(),
+      _dbEmbed(
+        type: DatabaseBlockKeys.gridType,
+        parentRef: 'crm_home',
+        viewRef: 'db_crm_contacts',
+      ),
+    ];
+
+    return TemplateBundle(
+      id: 'crm',
+      name: 'Personal & Client CRM',
+      icon: '🤝',
+      category: 'Work',
+      isBuiltIn: true,
+      description:
+          'Track contacts, companies, Kanban deals pipeline, follow-up reminder dates, and pipeline metrics.',
+      rootRef: 'crm_home',
+      pages: [
+        TemplatePageSpec(
+          refId: 'crm_home',
+          title: 'CRM',
+          icon: '🤝',
+          fullWidth: true,
+          documentNodes: homeNodes,
+        ),
+      ],
+      databases: [
+        TemplateDatabaseSpec(
+          refId: 'db_crm_contacts',
+          parentPageRef: 'crm_home',
+          title: 'Contacts & Companies',
+          icon: '👤',
+          defaultLayout: DatabaseLayoutPB.Grid.value,
+          fields: [
+            TemplateFieldSpec(
+              refId: 'f_crm_name',
+              name: 'Contact Name',
+              fieldType: FieldType.RichText.value,
+              isPrimary: true,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_crm_company',
+              name: 'Company',
+              fieldType: FieldType.RichText.value,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_crm_email',
+              name: 'Email',
+              fieldType: FieldType.Email.value,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_crm_followup',
+              name: 'Follow-up Date',
+              fieldType: FieldType.DateTime.value,
+            ),
+          ],
+          rows: const [
+            TemplateRowSpec(
+              refId: 'row_crm_c1',
+              icon: '👤',
+              cells: {
+                'primary': 'Maya Lin',
+                'f_crm_company': 'Northstar Studio',
+                'f_crm_email': 'maya@northstar.example',
+              },
+            ),
+            TemplateRowSpec(
+              refId: 'row_crm_c2',
+              icon: '🏢',
+              cells: {
+                'primary': 'Devon Brooks',
+                'f_crm_company': 'Harbor Systems',
+                'f_crm_email': 'devon@harbor.example',
+              },
+            ),
+          ],
+        ),
+        TemplateDatabaseSpec(
+          refId: 'db_crm_deals',
+          parentPageRef: 'crm_home',
+          title: 'Deals Pipeline',
+          icon: '💼',
+          defaultLayout: DatabaseLayoutPB.Board.value,
+          fields: [
+            TemplateFieldSpec(
+              refId: 'f_crm_deal',
+              name: 'Deal',
+              fieldType: FieldType.RichText.value,
+              isPrimary: true,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_crm_stage',
+              name: 'Stage',
+              fieldType: FieldType.Status.value,
+              options: const [
+                TemplateSelectOptionSpec(name: 'Lead'),
+                TemplateSelectOptionSpec(
+                  name: 'Proposal Sent',
+                  colorIndex: 3,
+                  statusGroup: 1,
+                ),
+                TemplateSelectOptionSpec(
+                  name: 'Closed Won',
+                  colorIndex: 6,
+                  statusGroup: 2,
+                ),
+              ],
+            ),
+            TemplateFieldSpec(
+              refId: 'f_crm_value',
+              name: 'Value',
+              fieldType: FieldType.Number.value,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_crm_activity',
+              name: 'Last Activity Note',
+              fieldType: FieldType.RichText.value,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_crm_contact_rel',
+              name: 'Primary Contact',
+              fieldType: FieldType.Relation.value,
+              relationTargetDbRef: 'db_crm_contacts',
+            ),
+          ],
+          rows: const [
+            TemplateRowSpec(
+              refId: 'row_crm_d1',
+              icon: '💼',
+              cells: {
+                'primary': 'Design Retainer Q3',
+                'f_crm_stage': 'Proposal Sent',
+                'f_crm_value': '8500',
+                'f_crm_activity': 'Sent revised scope PDF',
+              },
+              relationLinks: {
+                'f_crm_contact_rel': ['row_crm_c1'],
+              },
+            ),
+            TemplateRowSpec(
+              refId: 'row_crm_d2',
+              icon: '🚀',
+              cells: {
+                'primary': 'Systems Audit',
+                'f_crm_stage': 'Lead',
+                'f_crm_value': '4200',
+                'f_crm_activity': 'Discovery call scheduled',
+              },
+              relationLinks: {
+                'f_crm_contact_rel': ['row_crm_c2'],
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // (g) Habit Tracker
+  // ---------------------------------------------------------------------------
+  static TemplateBundle get habitTracker {
+    final homeNodes = [
+      breadcrumbsBlockNode().toJson(),
+      calloutNode(
+        emoji: EmojiIconData.emoji('✅'),
+        delta: Delta()
+          ..insert(
+            'Habit Tracker — Daily consistency tracker with streaks, recurring check-ins, and weekly progress review.',
+          ),
+      ).toJson(),
+      headingNode(level: 2, text: 'Daily Habit Log').toJson(),
+      _dbEmbed(
+        type: DatabaseBlockKeys.gridType,
+        parentRef: 'hab_home',
+        viewRef: 'db_habits',
+      ),
+    ];
+
+    return TemplateBundle(
+      id: 'habit_tracker',
+      name: 'Habit Tracker',
+      icon: '✅',
+      category: 'Personal',
+      isBuiltIn: true,
+      description:
+          'Track daily habits, check-in checkboxes, streaks, and notes with recurring row templates.',
+      rootRef: 'hab_home',
+      pages: [
+        TemplatePageSpec(
+          refId: 'hab_home',
+          title: 'Habit Tracker',
+          icon: '✅',
+          fullWidth: true,
+          documentNodes: homeNodes,
+        ),
+      ],
+      databases: [
+        TemplateDatabaseSpec(
+          refId: 'db_habits',
+          parentPageRef: 'hab_home',
+          title: 'Habits',
+          icon: '🌱',
+          defaultLayout: DatabaseLayoutPB.Grid.value,
+          fields: [
+            TemplateFieldSpec(
+              refId: 'f_hab_name',
+              name: 'Habit / Date',
+              fieldType: FieldType.RichText.value,
+              isPrimary: true,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_hab_deepwork',
+              name: 'Deep Work (60m)',
+              fieldType: FieldType.Checkbox.value,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_hab_move',
+              name: 'Exercise / Walk',
+              fieldType: FieldType.Checkbox.value,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_hab_read',
+              name: 'Read 20 Pages',
+              fieldType: FieldType.Checkbox.value,
+            ),
+            TemplateFieldSpec(
+              refId: 'f_hab_note',
+              name: 'Notes',
+              fieldType: FieldType.RichText.value,
+            ),
+          ],
+          rowTemplates: const [
+            DatabaseRowTemplate(
+              id: 'hab_daily_tpl',
+              name: 'Daily Check-In',
+              icon: '✅',
+              defaultTitle: 'Today Check-In',
+              recurrence: TemplateRecurrence.daily,
+              isDefault: true,
+            ),
+          ],
+          rows: const [
+            TemplateRowSpec(
+              refId: 'row_hab_1',
+              icon: '✅',
+              cells: {
+                'primary': 'Day 1 Baseline',
+                'f_hab_deepwork': 'Yes',
+                'f_hab_move': 'Yes',
+                'f_hab_read': 'No',
+                'f_hab_note': 'Strong morning focus session.',
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // (h) Blank
   // ---------------------------------------------------------------------------
   static TemplateBundle get blank {
     return TemplateBundle(

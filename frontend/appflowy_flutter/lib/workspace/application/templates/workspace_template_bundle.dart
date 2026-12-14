@@ -515,6 +515,19 @@ class TemplateIdRemapper {
           attrs['steps_json'] = jsonEncode(steps);
         } catch (_) {}
       }
+      if (type == 'notely_chart' && attrs['data'] is String) {
+        try {
+          final cfg = jsonDecode(attrs['data'] as String);
+          if (cfg is Map<String, dynamic>) {
+            for (final k in ['databaseViewId', 'groupFieldId', 'valueFieldId']) {
+              if (cfg[k] is String && (cfg[k] as String).isNotEmpty) {
+                cfg[k] = resolve(cfg[k] as String);
+              }
+            }
+            attrs['data'] = jsonEncode(cfg);
+          }
+        } catch (_) {}
+      }
       final delta = attrs['delta'];
       if (delta is List) {
         for (final op in delta) {

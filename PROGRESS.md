@@ -55,8 +55,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **36.** Linked "Meeting notes" pages per event (attendees, agenda, action items -> tasks), Month/Week/Day views, local reminders — `CalendarMeetingsHubWidget` (`/calendar`) creates linked Meeting Notes subpages, schedules reminder offsets, and promotes action items to Global Tasks store
 
 ## G. Templates
-- [ ] **37.** Offline `.notelytpl` template gallery & subtree save/import/export verification
-- [ ] **38.** Built-in templates expansion: add Finance Tracker (budget vs actual, monthly rollups, donut + line charts), CRM (contacts, companies, deals pipeline, follow-ups), Habit Tracker alongside Wiki, Personal Dashboard, Project Tracker, Writing Hub, Blank
+- [x] **37.** Offline `.notelytpl` template gallery & subtree save/import/export verification — Verified roundtrip `.notelytpl` bundle serialization, `@ref:` database/chart ID remapping, and subtree save/import/export via `TemplateEngineService`
+- [x] **38.** Built-in templates expansion: add Finance Tracker (budget vs actual, monthly rollups, donut + line charts), CRM (contacts, companies, deals pipeline, follow-ups), Habit Tracker alongside Wiki, Personal Dashboard, Project Tracker, Writing Hub, Blank — All 8 bundles registered in `BuiltInTemplateBundles.all` with live embedded chart blocks & relations
 
 ## H. Customization
 - [ ] **39.** Customizable sidebar (reorder sections, pin/favorite, hide/show sections, collapse, resize width, icon style, toggle Favorites/Recent/Wikis/Projects/Trash)
