@@ -18,7 +18,8 @@ enum ViewMoreActionType {
   lastModified,
   created,
   lockPage,
-  leaveSharedPage;
+  leaveSharedPage,
+  selectMultiple;
 
   static const disableInLockedView = [
     delete,
@@ -55,6 +56,8 @@ extension ViewMoreActionTypeExtension on ViewMoreActionType {
         return LocaleKeys.disclosureAction_lockPage.tr();
       case ViewMoreActionType.leaveSharedPage:
         return 'Leave';
+      case ViewMoreActionType.selectMultiple:
+        return 'Select multiple';
       case ViewMoreActionType.divider:
       case ViewMoreActionType.lastModified:
       case ViewMoreActionType.created:
@@ -86,6 +89,8 @@ extension ViewMoreActionTypeExtension on ViewMoreActionType {
         return FlowySvgs.lock_page_s;
       case ViewMoreActionType.leaveSharedPage:
         return FlowySvgs.leave_workspace_s;
+      case ViewMoreActionType.selectMultiple:
+        return FlowySvgs.check_s;
       case ViewMoreActionType.divider:
       case ViewMoreActionType.lastModified:
       case ViewMoreActionType.copyLink:
@@ -111,6 +116,7 @@ extension ViewMoreActionTypeExtension on ViewMoreActionType {
       case ViewMoreActionType.created:
       case ViewMoreActionType.lockPage:
       case ViewMoreActionType.leaveSharedPage:
+      case ViewMoreActionType.selectMultiple:
         return const SizedBox.shrink();
     }
   }

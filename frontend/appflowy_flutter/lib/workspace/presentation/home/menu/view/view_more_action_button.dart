@@ -106,6 +106,7 @@ class ViewMoreActionPopover extends StatelessWidget {
       actionTypes.addAll([
         ViewMoreActionType.moveTo,
         ViewMoreActionType.delete,
+        ViewMoreActionType.selectMultiple,
         ViewMoreActionType.divider,
       ]);
 
@@ -290,12 +291,14 @@ class ViewMoreActionTypeWrapper extends CustomActionCell {
         margin: const EdgeInsets.symmetric(horizontal: 6),
         onTap: onTap,
         // show the error color when delete is hovered
-        leftIconBuilder: (onHover) => FlowySvg(
-          inner.leftIconSvg,
-          color: inner == ViewMoreActionType.delete && onHover
-              ? Theme.of(context).colorScheme.error
-              : null,
-        ),
+        leftIconBuilder: (onHover) => inner == ViewMoreActionType.selectMultiple
+            ? const Icon(Icons.checklist_rounded, size: 16)
+            : FlowySvg(
+                inner.leftIconSvg,
+                color: inner == ViewMoreActionType.delete && onHover
+                    ? Theme.of(context).colorScheme.error
+                    : null,
+              ),
         rightIconBuilder: (_) => inner.rightIcon,
         iconPadding: 10.0,
         textBuilder: (onHover) => FlowyText.regular(

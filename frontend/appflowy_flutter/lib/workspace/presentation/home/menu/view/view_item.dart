@@ -17,6 +17,7 @@ import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/sidebar_selection_service.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/draggable_view_item.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_action_type.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_add_button.dart';
@@ -34,6 +35,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 typedef ViewItemOnSelected = void Function(BuildContext context, ViewPB view);
@@ -511,39 +513,90 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
     }
 
     _lastClickTime = now;
+    final selectionSvc = SidebarSelectionService.instance;
+    final isShift = HardwareKeyboard.instance.isShiftPressed;
+    final isCtrlOrMeta = HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
+
+    if (!widget.isPlaceholder && !widget.isFeedback && (widget.disableSelectedStatus != true)) {
+      if (isShift) {
+        selectionSvc.selectRange(widget.view.id);
+        return;
+      }
+      if (isCtrlOrMeta || selectionSvc.isSelectionMode) {
+        selectionSvc.toggleId(widget.view.id);
+        return;
+      }
+      selectionSvc.registerVisibleView(widget.view, widget.parentView?.id);
+    }
+
     widget.onSelected(context, widget.view);
   }
 
   @override
   Widget build(BuildContext context) {
-    bool isSelected = widget.isSelected;
-
-    if (widget.disableSelectedStatus == true) {
-      isSelected = false;
+    final selectionSvc = SidebarSelectionService.instance;
+    if (!widget.isPlaceholder && !widget.isFeedback && (widget.disableSelectedStatus != true)) {
+      selectionSvc.registerVisibleView(widget.view, widget.parentView?.id);
     }
 
-    if (widget.isPlaceholder) {
-      return const SizedBox(height: 4, width: double.infinity);
-    }
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        selectionSvc.selectionModeNotifier,
+        selectionSvc.selectedIdsNotifier,
+      ]),
+      builder: (context, _) {
+        final bool isMultiSelected =
+            (widget.disableSelectedStatus != true) &&
+                selectionSvc.selectedIds.contains(widget.view.id);
+        bool isSelected = widget.isSelected || isMultiSelected;
 
-    if (widget.isFeedback || !widget.isHoverEnabled) {
-      return _buildViewItem(
-        false,
-        !widget.isHoverEnabled ? isSelected : false,
-      );
-    }
+        if (widget.disableSelectedStatus == true) {
+          isSelected = false;
+        }
 
-    return FlowyHover(
-      style: HoverStyle(hoverColor: Theme.of(context).colorScheme.secondary),
-      resetHoverOnRebuild: widget.showActions || !isIconPickerOpened,
-      buildWhenOnHover: () =>
-          !widget.showActions && !_isDragging && !isIconPickerOpened,
-      isSelected: () => widget.showActions || isSelected,
-      builder: (_, onHover) => _buildViewItem(onHover, isSelected),
+        if (widget.isPlaceholder) {
+          return const SizedBox(height: 4, width: double.infinity);
+        }
+
+        if (widget.isFeedback || !widget.isHoverEnabled) {
+          return _buildViewItemContent(
+            false,
+            !widget.isHoverEnabled ? isSelected : false,
+            isMultiSelected: isMultiSelected,
+            showCheckbox:
+                selectionSvc.isSelectionMode && (widget.disableSelectedStatus != true),
+          );
+        }
+
+        return FlowyHover(
+          style: HoverStyle(
+            hoverColor: isMultiSelected
+                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.14)
+                : Theme.of(context).colorScheme.secondary,
+          ),
+          resetHoverOnRebuild: widget.showActions || !isIconPickerOpened,
+          buildWhenOnHover: () =>
+              !widget.showActions && !_isDragging && !isIconPickerOpened,
+          isSelected: () => widget.showActions || isSelected,
+          builder: (_, onHover) => _buildViewItemContent(
+            onHover,
+            isSelected,
+            isMultiSelected: isMultiSelected,
+            showCheckbox:
+                selectionSvc.isSelectionMode && (widget.disableSelectedStatus != true),
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildViewItem(bool onHover, [bool isSelected = false]) {
+  Widget _buildViewItemContent(
+    bool onHover,
+    bool isSelected, {
+    bool isMultiSelected = false,
+    bool showCheckbox = false,
+  }) {
     final name = FlowyText.regular(
       widget.view.nameOrDefault,
       overflow: TextOverflow.ellipsis,
@@ -551,6 +604,24 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
       figmaLineHeight: 18.0,
     );
     final children = [
+      if (showCheckbox) ...[
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => SidebarSelectionService.instance.toggleId(widget.view.id),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4, right: 2),
+            child: Icon(
+              isMultiSelected
+                  ? Icons.check_box_rounded
+                  : Icons.check_box_outline_blank_rounded,
+              size: 16,
+              color: isMultiSelected
+                  ? Theme.of(context).colorScheme.primary
+                  : Theme.of(context).hintColor,
+            ),
+          ),
+        ),
+      ],
       const HSpace(2),
       // expand icon or placeholder
       widget.leftIconBuilder?.call(context, widget.view) ?? _buildLeftIcon(),
@@ -604,6 +675,11 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
     final child = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: _handleViewTap,
+      onLongPress: widget.disableSelectedStatus == true
+          ? null
+          : () => SidebarSelectionService.instance.enterSelectionMode(
+                widget.view.id,
+              ),
       onTertiaryTapDown: (_) =>
           widget.onTertiarySelected?.call(context, widget.view),
       child: SizedBox(
@@ -828,6 +904,9 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
                 view: widget.view,
                 viewIcon: data.data,
               );
+              break;
+            case ViewMoreActionType.selectMultiple:
+              SidebarSelectionService.instance.enterSelectionMode(widget.view.id);
               break;
             case ViewMoreActionType.moveTo:
               final value = data;

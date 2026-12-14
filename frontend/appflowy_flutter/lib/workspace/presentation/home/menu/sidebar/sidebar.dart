@@ -30,8 +30,10 @@ import 'package:appflowy/workspace/presentation/home/menu/sidebar/footer/sidebar
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/footer/sidebar_upgrade_application_button.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/header/sidebar_top_menu.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/header/sidebar_user.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/sidebar_bulk_action_bar.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/sidebar_folder.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/sidebar_new_page_button.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/sidebar_selection_service.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/sidebar_space.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/space_migration.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/workspace/sidebar_workspace.dart';
@@ -329,6 +331,7 @@ class _SidebarState extends State<_Sidebar> {
 
   @override
   Widget build(BuildContext context) {
+    SidebarSelectionService.instance.beginFrameOrder();
     const menuHorizontalInset = EdgeInsets.symmetric(horizontal: 8);
     return MouseRegion(
       onEnter: (_) => _isHovered.value = true,
@@ -396,6 +399,8 @@ class _SidebarState extends State<_Sidebar> {
             ),
 
             _renderFolderOrSpace(menuHorizontalInset),
+
+            const SidebarBulkActionBar(),
 
             // trash
             Padding(

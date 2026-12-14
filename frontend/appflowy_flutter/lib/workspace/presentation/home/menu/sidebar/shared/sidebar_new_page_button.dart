@@ -7,6 +7,7 @@ import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/templates/built_in_template_bundles.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/sidebar_selection_service.dart';
 import 'package:appflowy/workspace/presentation/templates/template_gallery_dialog.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -128,6 +129,27 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
                 ),
               ),
             ],
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: SidebarSelectionService.instance.selectionModeNotifier,
+            builder: (context, active, _) => Tooltip(
+              message: active
+                  ? 'Exit multi-select'
+                  : 'Select multiple pages (or Ctrl/Shift+Click)',
+              child: IconButton(
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  Icons.checklist_rounded,
+                  size: 17,
+                  color: active
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).hintColor,
+                ),
+                onPressed: SidebarSelectionService.instance.toggleSelectionMode,
+              ),
+            ),
           ),
         ],
       ),

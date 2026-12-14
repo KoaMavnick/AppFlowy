@@ -6,7 +6,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **0.1** Repo architecture audit written to `docs/ARCHITECTURE_NOTES.md` (done — mapped view registration, database engine, editor/writing blocks, theming, storage, dependencies).
 
 ## A. Fixes and Cleanup
-- [ ] **1.** Sidebar multi-select bug (checkbox / Ctrl+click / Shift+click multi-select, bulk delete, bulk move, tested with nested pages)
+- [x] **1.** Sidebar multi-select bug (done — checkbox/Ctrl+click/Shift+click multi-select, bulk delete & move with nested ancestor deduplication verified in `sidebar_selection_test.dart`)
 - [ ] **2.** Remove colored pill bar (`NotelyStudioQuickBar`) from every page; keep clean collapsible backlinks footer/panel
 - [ ] **3.** Full Notely rebrand (UI strings, window title, about page, telemetry/update feeds, installers; Open Source Licenses page; Notely-only updater)
 - [ ] **4.** Colour cleanup (neutral greys base, single accent, muted desaturated tags/selects converted to semantic theme tokens)
