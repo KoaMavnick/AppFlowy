@@ -56,13 +56,14 @@ class _ContinueWithPasswordPageState extends State<ContinueWithPasswordPage> {
               final successOrFail = state.successOrFail;
               if (successOrFail != null && successOrFail.isFailure) {
                 successOrFail.onFailure((error) {
-                  inputPasswordKey.currentState?.syncError(
-                    errorText: LocaleKeys.signIn_invalidLoginCredentials.tr(),
-                  );
+                  final text = error.msg.trim().isNotEmpty
+                      ? error.msg
+                      : LocaleKeys.signIn_invalidLoginCredentials.tr();
+                  inputPasswordKey.currentState?.syncError(errorText: text);
                 });
               } else if (state.passwordError != null) {
                 inputPasswordKey.currentState?.syncError(
-                  errorText: LocaleKeys.signIn_invalidLoginCredentials.tr(),
+                  errorText: state.passwordError!,
                 );
               } else {
                 inputPasswordKey.currentState?.clearError();
@@ -184,6 +185,19 @@ class _ContinueWithPasswordPageState extends State<ContinueWithPasswordPage> {
 
   Future<void> _pushForgotPasswordPage() async {
     final signInBloc = context.read<SignInBloc>();
+    if (currentCloudType().isFirebase) {
+      signInBloc.add(SignInEvent.forgotPassword(email: widget.email));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Password reset email requested for ${widget.email}. Check your inbox.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     final baseUrl = await getAppFlowyCloudUrl();
 
     if (mounted && context.mounted) {

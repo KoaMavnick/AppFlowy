@@ -18,15 +18,43 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
+  private val authChannel = "io.notely.app/auth"
   private val secureChannel = "io.notely.app/secure_store"
   private val widgetChannel = "io.notely.app/widget"
   private val notifChannel = "io.notely.app/notifications"
   private val keyAlias = "notely_master_aes_key_v1"
   private val prefsName = "notely_secure_keystore_blobs"
 
+  private fun readAndroidStringResource(name: String): String? {
+    val resId = resources.getIdentifier(name, "string", packageName)
+    if (resId == 0) return null
+    val value = getString(resId)
+    return if (value.isBlank()) null else value
+  }
+
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
     val messenger = flutterEngine.dartExecutor.binaryMessenger
+
+    MethodChannel(messenger, authChannel)
+      .setMethodCallHandler { call, result ->
+        when (call.method) {
+          "getGoogleWebClientId" -> {
+            result.success(readAndroidStringResource("default_web_client_id"))
+          }
+          "getAndroidFirebaseStatus" -> {
+            result.success(
+              mapOf(
+                "packageName" to applicationContext.packageName,
+                "hasGoogleAppId" to (readAndroidStringResource("google_app_id") != null),
+                "hasDefaultWebClientId" to (readAndroidStringResource("default_web_client_id") != null),
+                "webClientId" to readAndroidStringResource("default_web_client_id"),
+              )
+            )
+          }
+          else -> result.notImplemented()
+        }
+      }
 
     MethodChannel(messenger, widgetChannel)
       .setMethodCallHandler { call, result ->

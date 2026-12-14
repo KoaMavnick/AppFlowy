@@ -9,13 +9,13 @@ Branch: `feat/android-auth-and-writing-suite`
 
 ## Part 1 — Android Google Sign-In Fix
 - [x] **1.** Diagnose Android Google Sign-In bug first (`docs/ANDROID_AUTH_DIAGNOSIS.md`, no fixes yet) — identified desktop `localhost` loopback reuse on Android (`firebase_auth_service.dart:144-228`), missing `google-services.json` & Gradle plugin, missing `firebase_auth`/`google_sign_in` plugins, 5-minute hang timeout, and `com.example.app_flowy` vs `io.notely.app` namespace mismatch.
-- [ ] **2.** Fix Android Google Sign-In natively (`google_sign_in` + `firebase_auth` on Android with `serverClientId`; keep Linux/desktop loopback gated behind desktop check; fix Gradle & package/config wiring)
-- [ ] **3.** Add ~15s timeouts and distinct UI error messages (cancelled by user, network error, developer config / ApiException 10 / 12500 / invalid SHA; never infinite spinner)
-- [ ] **4.** Non-blocking offline-first startup ("Continue without account" + workspace usable offline without login gate)
-- [ ] **5.** Email/password sign-in, sign-up, email verification & password reset on Android and Linux (REST on Linux without disturbing Linux Google flow)
-- [ ] **6.** Account & Security settings page (linked methods Google + Email/Password, link/unlink guarding last method, change email, change password, delete account, re-authentication before sensitive actions)
-- [ ] **7.** Honest passwordless / OTP handling (Email-link sign-in if feasible, TOTP 2FA gated with honest "requires Identity Platform setup" note, SMS OTP out of scope)
-- [ ] **8.** Verify Android debug APK build / CI readiness, confirm Linux Google sign-in unchanged, device test checklist (`docs/ANDROID_AUTH_FIX.md`)
+- [x] **2.** Fix Android Google Sign-In natively (`google_sign_in` + `firebase_auth` on Android with `serverClientId`; keep Linux/desktop loopback gated behind desktop check; fix Gradle & package/config wiring) — `AndroidNativeGoogleAuth` + `MainActivity` channel reading `default_web_client_id`, conditional `google-services` Gradle plugin, `google-services.json.example`, and CI secret wiring.
+- [x] **3.** Add ~15s timeouts and distinct UI error messages (cancelled by user, network error, developer config / ApiException 10 / 12500 / invalid SHA; never infinite spinner) — 15s timeouts across native & REST calls, `AuthFailureKind` classifier, `SignInStatusBanner` with cancel & distinct error copy.
+- [x] **4.** Non-blocking offline-first startup ("Continue without account" + workspace usable offline without login gate) — `NotelyAuthStartupPolicy` + `SplashScreen` offline-first boot unless explicitly signed out, plus `"Continue without account"` button on Sign-In.
+- [x] **5.** Email/password sign-in, sign-up, email verification & password reset on Android and Linux (REST on Linux without disturbing Linux Google flow) — `FirebaseAuthRestClient` + `FirebaseAuthExtrasRow` (Create Account + auto verification email, Forgot/Reset Password) preserving Linux Google loopback.
+- [x] **6.** Account & Security settings page (linked methods Google + Email/Password, link/unlink guarding last method, change email, change password, delete account, re-authentication before sensitive actions) — `NotelyAccountSecuritySection` wired into Desktop `SettingsAccountView` & Mobile `UserSessionSettingGroup`.
+- [x] **7.** Honest passwordless / OTP handling (Email-link sign-in if feasible, TOTP 2FA gated with honest "requires Identity Platform setup" note, SMS OTP out of scope) — wired Firebase Email-Link (`EMAIL_SIGNIN` + `oobCode`/link parser) and explicit Identity Platform setup notice for TOTP 2FA.
+- [~] **8.** Verify Android debug APK build / CI readiness, confirm Linux Google sign-in unchanged, device test checklist (`docs/ANDROID_AUTH_FIX.md`) — verified `flutter analyze` & `android_firebase_auth_test.dart` and wrote `docs/ANDROID_AUTH_FIX.md`; local APK build not run because Android SDK/gradlew are absent on this host.
 
 ## Part 2 — Writing Projects, Screenplay/Novel Tools, Goals, Timeline
 ### W1. Project Structure

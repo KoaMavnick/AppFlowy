@@ -154,6 +154,13 @@ class _MobileThirdPartySignInState extends State<_MobileThirdPartySignIn> {
 
   @override
   Widget build(BuildContext context) {
+    if (currentCloudType().isFirebase) {
+      return MobileThirdPartySignInButton(
+        key: signInWithGoogleButtonKey,
+        type: ThirdPartySignInButtonType.google,
+        onTap: () => widget.onSignIn(ThirdPartySignInButtonType.google),
+      );
+    }
     return Column(
       children: [
         // only display apple sign in button on iOS

@@ -4,6 +4,7 @@ import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/user/settings_user_bloc.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/about/app_version.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/account.dart';
+import 'package:appflowy/workspace/presentation/settings/pages/account/account_security_section.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/email/email_section.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/settings_body.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/settings_category.dart';
@@ -96,8 +97,18 @@ class _SettingsAccountViewState extends State<SettingsAccountView> {
               if (isAuthEnabled &&
                   state.userProfile.userAuthType == AuthTypePB.Local) ...[
                 SettingsCategory(
-                  title: LocaleKeys.settings_accountPage_login_title.tr(),
+                  title: currentCloudType().isFirebase
+                      ? 'Account & Security'
+                      : LocaleKeys.settings_accountPage_login_title.tr(),
                   children: [
+                    if (currentCloudType().isFirebase) ...[
+                      NotelyAccountSecuritySection(
+                        onAuthStateChanged: () {
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     AccountSignInOutSection(
                       userProfile: state.userProfile,
                       onAction:

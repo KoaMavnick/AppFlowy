@@ -6,6 +6,7 @@ import 'package:appflowy/shared/settings/show_settings.dart';
 import 'package:appflowy/shared/window_title_bar.dart';
 import 'package:appflowy/user/application/sign_in_bloc.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/anonymous_sign_in_button.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/widgets.dart';
 import 'package:appflowy/user/presentation/widgets/widgets.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
@@ -60,7 +61,8 @@ class _DesktopSignInScreenState extends State<DesktopSignInScreen>
                 // third-party sign in.
                 if (isAuthEnabled) ...[
                   const _OrDivider(),
-                  VSpace(theme.spacing.xxl),
+                  VSpace(theme.spacing.l),
+                  const SignInStatusBanner(),
                   const ThirdPartySignInButtons(),
                   VSpace(theme.spacing.xxl),
                 ],

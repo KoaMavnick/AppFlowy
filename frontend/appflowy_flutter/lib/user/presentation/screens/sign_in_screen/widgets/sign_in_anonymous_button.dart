@@ -4,6 +4,7 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/anon_user_bloc.dart';
 import 'package:appflowy/user/application/sign_in_bloc.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -34,17 +35,25 @@ class SignInAnonymousButtonV2 extends StatelessWidget {
                 final theme = AppFlowyTheme.of(context);
                 final onTap = state.anonUsers.isEmpty
                     ? () {
+                        NotelyAuthStartupPolicy.markExplicitSignInRequested(
+                          false,
+                        );
                         context
                             .read<SignInBloc>()
                             .add(const SignInEvent.signInAsGuest());
                       }
                     : () {
+                        NotelyAuthStartupPolicy.markExplicitSignInRequested(
+                          false,
+                        );
                         final bloc = context.read<AnonUserBloc>();
                         final user = bloc.state.anonUsers.first;
                         bloc.add(AnonUserEvent.openAnonUser(user));
                       };
                 return AFGhostIconTextButton(
-                  text: LocaleKeys.signIn_anonymousMode.tr(),
+                  text: currentCloudType().isFirebase
+                      ? 'Continue without account'
+                      : LocaleKeys.signIn_anonymousMode.tr(),
                   textColor: (context, isHovering, disabled) {
                     return theme.textColorScheme.secondary;
                   },

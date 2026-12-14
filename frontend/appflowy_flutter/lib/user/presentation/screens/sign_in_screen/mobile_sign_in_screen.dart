@@ -6,6 +6,7 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/setting/launch_settings_page.dart';
 import 'package:appflowy/user/application/sign_in_bloc.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/anonymous_sign_in_button.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/widgets.dart';
 import 'package:appflowy/user/presentation/widgets/flowy_logo_title.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
@@ -32,7 +33,11 @@ class MobileSignInScreen extends StatelessWidget {
             child: Column(
               children: [
                 const Spacer(),
-                FlowyLogoTitle(title: LocaleKeys.welcomeText.tr()),
+                FlowyLogoTitle(
+                  title: currentCloudType().isFirebase
+                      ? 'Welcome to Notely'
+                      : LocaleKeys.welcomeText.tr(),
+                ),
                 VSpace(theme.spacing.xxl),
                 isLocalAuthEnabled
                     ? const SignInAnonymousButtonV3()
@@ -74,7 +79,8 @@ class MobileSignInScreen extends StatelessWidget {
             const Expanded(child: Divider()),
           ],
         ),
-        const VSpace(16),
+        const VSpace(12),
+        const SignInStatusBanner(),
         // expand third-party sign in buttons on Android by default.
         // on iOS, the github and discord buttons are collapsed by default.
         ThirdPartySignInButtons(

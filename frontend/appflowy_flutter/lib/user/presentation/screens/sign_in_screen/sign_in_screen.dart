@@ -3,6 +3,7 @@ import 'package:appflowy/user/application/sign_in_bloc.dart';
 import 'package:appflowy/user/presentation/router.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/desktop_sign_in_screen.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/mobile_sign_in_screen.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -33,6 +34,7 @@ class SignInScreen extends StatelessWidget {
     if (successOrFail != null) {
       successOrFail.fold(
         (userProfile) {
+          NotelyAuthStartupPolicy.markExplicitSignInRequested(false);
           getIt<AuthRouter>().goHomeScreen(context, userProfile);
         },
         (error) {

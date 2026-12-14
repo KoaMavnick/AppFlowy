@@ -1,3 +1,4 @@
+import 'package:appflowy/env/cloud_env.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
@@ -5,8 +6,10 @@ import 'package:appflowy/mobile/presentation/widgets/show_flowy_mobile_confirm_d
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
 import 'package:appflowy/user/application/sign_in_bloc.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/widgets.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/account_deletion.dart';
+import 'package:appflowy/workspace/presentation/settings/pages/account/account_security_section.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
@@ -30,9 +33,14 @@ class UserSessionSettingGroup extends StatelessWidget {
     final theme = AppFlowyTheme.of(context);
     return Column(
       children: [
-        // third party sign in buttons
-        if (showThirdPartyLogin) _buildThirdPartySignInButtons(context),
-        VSpace(theme.spacing.xxl),
+        if (currentCloudType().isFirebase) ...[
+          NotelyAccountSecuritySection(
+            onAuthStateChanged: () => runAppFlowy(),
+          ),
+          VSpace(theme.spacing.l),
+        ] else if (showThirdPartyLogin)
+          _buildThirdPartySignInButtons(context),
+        VSpace(theme.spacing.l),
 
         // logout button
         MobileLogoutButton(
@@ -71,14 +79,15 @@ class UserSessionSettingGroup extends StatelessWidget {
           );
         },
         builder: (context, state) {
-          return Column(
+          return const Column(
             children: [
-              const ContinueWithEmailAndPassword(),
-              const VSpace(12.0),
-              const ThirdPartySignInButtons(
+              SignInStatusBanner(),
+              ContinueWithEmailAndPassword(),
+              VSpace(12.0),
+              ThirdPartySignInButtons(
                 expanded: true,
               ),
-              const VSpace(16.0),
+              VSpace(16.0),
             ],
           );
         },
@@ -114,6 +123,7 @@ class UserSessionSettingGroup extends StatelessWidget {
       ),
       onRightButtonPressed: (context) async {
         Navigator.of(context).pop();
+        await NotelyAuthStartupPolicy.markExplicitSignInRequested(true);
         await getIt<AuthService>().signOut();
         await runAppFlowy();
       },

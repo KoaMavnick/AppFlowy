@@ -150,12 +150,32 @@ jobs:
           # Free ~14 GB of intermediate Rust artifacts so Gradle/Cargokit never run out of disk space
           rm -rf rust-lib/target
 
+      - name: Decode optional Firebase & Android signing configs
+        working-directory: frontend/appflowy_flutter
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEY_PROPERTIES: ${{ secrets.ANDROID_KEY_PROPERTIES }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > android/app/google-services.json
+            echo "Decoded android/app/google-services.json"
+          else
+            echo "Warning: GOOGLE_SERVICES_JSON_B64 not set; building without google-services.json."
+          fi
+          if [ -n "$ANDROID_KEYSTORE_B64" ] && [ -n "$ANDROID_KEY_PROPERTIES" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 --decode > android/app/release.jks
+            printf '%s\n' "$ANDROID_KEY_PROPERTIES" > android/key.properties
+            echo "Decoded Android release keystore and key.properties"
+          fi
+
       - name: Generate protobuf/event bindings & Build Android APK
         working-directory: frontend
         env:
           RUST_COMPILE_TARGET: aarch64-linux-android
           FLUTTER_DESKTOP_FEATURES: dart,openssl_vendored
           GRADLE_OPTS: "-Xmx4g -Dorg.gradle.daemon=false"
+          NOTELY_GOOGLE_WEB_CLIENT_ID: ${{ secrets.NOTELY_GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -o pipefail
           dart ./scripts/flutter_release_build/build_flowy.dart exclude-directives . ${{ env.APP_VERSION }}
@@ -175,10 +195,15 @@ jobs:
               -e "s#(com\.android\.tools\.build:gradle:)[0-9.]+#\18.1.0#"
           done
 
+          DART_DEFINES=""
+          if [ -n "$NOTELY_GOOGLE_WEB_CLIENT_ID" ]; then
+            DART_DEFINES="--dart-define=NOTELY_GOOGLE_WEB_CLIENT_ID=$NOTELY_GOOGLE_WEB_CLIENT_ID"
+          fi
+
           ok=0
           for attempt in 1 2; do
             echo "=== flutter build apk (attempt $attempt) ==="
-            if flutter build apk --release --target-platform android-arm64 2>&1 | tee /tmp/android-apk-build.log; then
+            if flutter build apk --release --target-platform android-arm64 $DART_DEFINES 2>&1 | tee /tmp/android-apk-build.log; then
               ok=1
               break
             fi

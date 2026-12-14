@@ -345,6 +345,26 @@ class SignInBloc extends Bloc<SignInEvent, SignInState> {
       ),
     );
 
+    if (authService is FirebaseAuthService) {
+      final result = await (authService as FirebaseAuthService)
+          .sendPasswordResetEmail(email);
+      result.fold(
+        (_) => emit(
+          state.copyWith(
+            isSubmitting: false,
+            forgotPasswordSuccessOrFail: FlowyResult.success(true),
+          ),
+        ),
+        (error) => emit(
+          state.copyWith(
+            isSubmitting: false,
+            forgotPasswordSuccessOrFail: FlowyResult.failure(error),
+          ),
+        ),
+      );
+      return;
+    }
+
     final result = await passwordService?.forgotPassword(email: email);
 
     result?.fold(
@@ -481,14 +501,11 @@ class SignInBloc extends Bloc<SignInEvent, SignInState> {
         );
       case ErrorCode.UserUnauthorized:
         final errorMsg = error.msg;
-        String msg = LocaleKeys.signIn_generalError.tr();
-        if (errorMsg.contains('rate limit') ||
-            errorMsg.contains('For security purposes')) {
-          msg = LocaleKeys.signIn_tooFrequentVerificationCodeRequest.tr();
-        } else if (errorMsg.contains('invalid')) {
-          msg = LocaleKeys.signIn_tokenHasExpiredOrInvalid.tr();
-        } else if (errorMsg.contains('Invalid login credentials')) {
-          msg = LocaleKeys.signIn_invalidLoginCredentials.tr();
+        String msg;
+        if (errorMsg.isNotEmpty) {
+          msg = errorMsg;
+        } else {
+          msg = LocaleKeys.signIn_generalError.tr();
         }
         return state.copyWith(
           isSubmitting: false,

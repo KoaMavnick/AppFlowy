@@ -4,8 +4,10 @@ import 'dart:io';
 
 import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/startup/tasks/rust_sdk.dart';
+import 'package:appflowy/user/application/auth/android_native_google_auth.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
 import 'package:appflowy/user/application/auth/backend_auth_service.dart';
+import 'package:appflowy/user/application/auth/firebase_auth_rest_client.dart';
 import 'package:appflowy/user/application/auth/firebase_config.dart';
 import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy_backend/log.dart';
@@ -17,27 +19,118 @@ import 'package:fixnum/fixnum.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
-/// Firebase Authentication service for offline-first AppFlowy.
+class FirebaseSessionData {
+  const FirebaseSessionData({
+    required this.uid,
+    required this.idToken,
+    required this.refreshToken,
+    required this.expiresAtMs,
+    this.email = '',
+    this.displayName = '',
+  });
+
+  factory FirebaseSessionData.fromJson(Map<String, dynamic> json) {
+    return FirebaseSessionData(
+      uid: (json['uid'] ?? '').toString(),
+      idToken: (json['id_token'] ?? '').toString(),
+      refreshToken: (json['refresh_token'] ?? '').toString(),
+      expiresAtMs: (json['expires_at_ms'] as num?)?.toInt() ?? 0,
+      email: (json['email'] ?? '').toString(),
+      displayName: (json['display_name'] ?? '').toString(),
+    );
+  }
+
+  final String uid;
+  final String idToken;
+  final String refreshToken;
+  final int expiresAtMs;
+  final String email;
+  final String displayName;
+
+  bool get isValid => uid.isNotEmpty && idToken.isNotEmpty;
+  bool get isExpired =>
+      DateTime.now().millisecondsSinceEpoch >= expiresAtMs - 60000;
+}
+
+/// Firebase Authentication service for offline-first Notely.
 ///
-/// Uses a local loopback HTTP server + Firebase JS SDK in the system browser
-/// for Google Sign-In on desktop (avoiding Android Studio / native plugin
-/// dependencies on Linux) and Firebase Auth REST APIs for Email/Password.
+/// Platform-branched Google Sign-In:
+/// - **Android:** Uses native Android Google Sign-In (`GoogleSignIn` with Web
+///   `serverClientId`) + `firebase_auth` (and Identity Toolkit `signInWithIdp`
+///   for refresh token capture). Never uses a localhost loopback HTTP server.
+/// - **Linux / Desktop:** Preserves the local loopback HTTP server + Firebase
+///   JS SDK in system browser so Linux sign-in continues working identically.
+/// - **Email/Password, Verification, Reset, Email-Link & Security:** Uses
+///   `FirebaseAuthRestClient` with 15-second timeouts on both platforms.
 ///
-/// Persists the active session to `<storage_path>/firebase_session.json` so
-/// the Rust background sync engine can push/pull CRDT updates to Firestore
-/// every few seconds while keeping all notes offline-first in RocksDB/SQLite.
+/// All signed-in flows write the exact same `<storage_path>/firebase_session.json`
+/// so the Rust background sync engine (`firebase_sync.rs`) and post-login
+/// workspace initialization behave identically across Android and desktop.
 class FirebaseAuthService implements AuthService {
-  FirebaseAuthService();
+  FirebaseAuthService({
+    FirebaseAuthRestClient? restClient,
+    AndroidNativeGoogleAuth? androidGoogleAuth,
+  })  : _restClient = restClient ?? FirebaseAuthRestClient(),
+        _androidGoogleAuth = androidGoogleAuth ?? AndroidNativeGoogleAuth();
 
   final BackendAuthService _localBackendAuth = BackendAuthService(
     AuthTypePB.Local,
   );
+  final FirebaseAuthRestClient _restClient;
+  final AndroidNativeGoogleAuth _androidGoogleAuth;
 
   static const String _sessionFileName = 'firebase_session.json';
+
+  static const String totpMfaSetupNote =
+      'TOTP authenticator-app 2FA requires upgrading Firebase Authentication to '
+      'Google Cloud Identity Platform in the Firebase Console (Authentication -> '
+      'Settings -> User actions / Multi-factor authentication -> Enable TOTP). '
+      'SMS OTP is out of scope.';
 
   Future<File> _sessionFile() async {
     final dir = await appFlowyApplicationDataDirectory();
     return File(p.join(dir.path, _sessionFileName));
+  }
+
+  Future<FirebaseSessionData?> readSavedSession() async {
+    try {
+      final file = await _sessionFile();
+      if (!await file.exists()) return null;
+      final raw = await file.readAsString();
+      if (raw.trim().isEmpty) return null;
+      final data =
+          FirebaseSessionData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      if (!data.isValid) return null;
+      if (data.isExpired && data.refreshToken.isNotEmpty) {
+        try {
+          final refreshed =
+              await _restClient.refreshIdToken(data.refreshToken);
+          await _saveSession(
+            uid: refreshed.uid.isNotEmpty ? refreshed.uid : data.uid,
+            idToken: refreshed.idToken,
+            refreshToken: refreshed.refreshToken,
+            expiresInSeconds: refreshed.expiresInSeconds,
+            email: data.email,
+            displayName: data.displayName,
+          );
+          return FirebaseSessionData(
+            uid: refreshed.uid.isNotEmpty ? refreshed.uid : data.uid,
+            idToken: refreshed.idToken,
+            refreshToken: refreshed.refreshToken,
+            expiresAtMs: DateTime.now().millisecondsSinceEpoch +
+                (refreshed.expiresInSeconds * 1000),
+            email: data.email,
+            displayName: data.displayName,
+          );
+        } catch (e) {
+          Log.warn('[FirebaseAuth] Session refresh skipped: $e');
+        }
+      }
+      return data;
+    } catch (e) {
+      Log.error('[FirebaseAuth] Failed reading firebase_session.json: $e');
+      return null;
+    }
   }
 
   Future<void> _saveSession({
@@ -72,29 +165,6 @@ class FirebaseAuthService implements AuthService {
       }
     } catch (e) {
       Log.error('Failed to clear firebase_session.json: $e');
-    }
-  }
-
-  Future<Map<String, dynamic>> _postJson(
-    Uri uri,
-    Map<String, dynamic> body,
-  ) async {
-    final client = HttpClient();
-    try {
-      final req = await client.postUrl(uri);
-      req.headers.contentType = ContentType.json;
-      req.write(jsonEncode(body));
-      final res = await req.close();
-      final text = await utf8.decoder.bind(res).join();
-      final decoded = jsonDecode(text) as Map<String, dynamic>;
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        final msg =
-            (decoded['error']?['message'] as String?) ?? 'Firebase Auth error';
-        throw HttpException(msg, uri: uri);
-      }
-      return decoded;
-    } finally {
-      client.close(force: true);
     }
   }
 
@@ -140,11 +210,71 @@ class FirebaseAuthService implements AuthService {
       ..msg = message;
   }
 
+  FlowyError _fromAuthException(NotelyAuthException e) {
+    final prefix = switch (e.kind) {
+      AuthFailureKind.cancelled => 'Cancelled: ',
+      AuthFailureKind.network => 'Network error: ',
+      AuthFailureKind.developerConfig => 'Configuration error: ',
+      AuthFailureKind.requiresRecentLogin => 'Re-authentication required: ',
+      _ => '',
+    };
+    final msg = e.message.startsWith(prefix) ? e.message : '$prefix${e.message}';
+    return _authError(msg);
+  }
+
   @override
   Future<FlowyResult<UserProfilePB, FlowyError>> signUpWithOAuth({
     required String platform,
     Map<String, String> params = const {},
   }) async {
+    if (Platform.isAndroid) {
+      return _signUpWithGoogleAndroid();
+    }
+    if (Platform.isLinux || Platform.isMacOS || Platform.isWindows) {
+      return _signUpWithOAuthDesktopLoopback();
+    }
+    Log.error('[FirebaseAuth] Unsupported OAuth platform: ${Platform.operatingSystem}');
+    return FlowyResult.failure(
+      _authError(
+        'Google OAuth sign-in is unsupported on ${Platform.operatingSystem}.',
+      ),
+    );
+  }
+
+  Future<FlowyResult<UserProfilePB, FlowyError>> _signUpWithGoogleAndroid() async {
+    try {
+      Log.info('[FirebaseAuth] Starting Android native Google Sign-In');
+      final res = await _androidGoogleAuth.signIn();
+      final b = res.tokenBundle;
+      await _saveSession(
+        uid: b.uid,
+        idToken: b.idToken,
+        refreshToken: b.refreshToken,
+        expiresInSeconds: b.expiresInSeconds,
+        email: b.email,
+        displayName: b.displayName,
+      );
+      Log.info('[FirebaseAuth] Android Google Sign-In succeeded for uid=${b.uid}');
+      return _ensureLocalWorkspaceUser(
+        displayName: b.displayName,
+        email: b.email,
+      );
+    } on NotelyAuthException catch (e) {
+      Log.error('[FirebaseAuth] Android Google Sign-In failed (${e.kind}): ${e.message}');
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      Log.error('[FirebaseAuth] Android Google Sign-In unexpected error: $e');
+      return FlowyResult.failure(
+        _fromAuthException(
+          FirebaseAuthRestClient.classifyGoogleSignInException(e),
+        ),
+      );
+    }
+  }
+
+  /// Desktop-only (Linux/macOS/Windows) Google OAuth via loopback HTTP + browser.
+  Future<FlowyResult<UserProfilePB, FlowyError>>
+      _signUpWithOAuthDesktopLoopback() async {
     HttpServer? server;
     try {
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -221,8 +351,47 @@ class FirebaseAuthService implements AuthService {
         displayName: displayName,
         email: email,
       );
+    } on TimeoutException {
+      return FlowyResult.failure(
+        _authError('Network error: Desktop browser sign-in timed out.'),
+      );
     } catch (e) {
+      Log.error('[FirebaseAuth] Desktop loopback Google Sign-In failed: $e');
       return FlowyResult.failure(_authError('Google Sign-In failed: $e'));
+    } finally {
+      await server?.close(force: true);
+    }
+  }
+
+  /// Obtains Google tokens via the platform desktop browser page (for re-auth/linking).
+  Future<Map<String, dynamic>?> _obtainDesktopGoogleTokens() async {
+    HttpServer? server;
+    try {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final port = server.port;
+      final completer = Completer<Map<String, dynamic>>();
+      server.listen((HttpRequest request) async {
+        if (request.method == 'GET' && request.uri.path == '/') {
+          request.response.headers.contentType = ContentType.html;
+          request.response.write(_googleSignInHtml(port, includeOAuthToken: true));
+          await request.response.close();
+        } else if (request.method == 'POST' && request.uri.path == '/callback') {
+          final body = await utf8.decoder.bind(request).join();
+          final data = jsonDecode(body) as Map<String, dynamic>;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode({'ok': true}));
+          await request.response.close();
+          if (!completer.isCompleted) completer.complete(data);
+        } else {
+          request.response.statusCode = HttpStatus.notFound;
+          await request.response.close();
+        }
+      });
+      await afLaunchUri(
+        Uri.parse('http://localhost:$port/'),
+        mode: LaunchMode.externalApplication,
+      );
+      return await completer.future.timeout(const Duration(minutes: 2));
     } finally {
       await server?.close(force: true);
     }
@@ -236,58 +405,36 @@ class FirebaseAuthService implements AuthService {
     Map<String, String> params = const {},
   }) async {
     try {
-      final uri = Uri.parse(
-        'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FirebaseConfig.apiKey}',
+      final bundle = await _restClient.signInWithPassword(
+        email: email,
+        password: password,
       );
-      Map<String, dynamic> data;
-      try {
-        data = await _postJson(uri, {
-          'email': email,
-          'password': password,
-          'returnSecureToken': true,
-        });
-      } on HttpException catch (e) {
-        if (e.message.contains('EMAIL_NOT_FOUND')) {
-          final signUpUri = Uri.parse(
-            'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FirebaseConfig.apiKey}',
-          );
-          data = await _postJson(signUpUri, {
-            'email': email,
-            'password': password,
-            'returnSecureToken': true,
-          });
-        } else {
-          rethrow;
-        }
-      }
-
-      final uid = data['localId'] as String;
-      final idToken = data['idToken'] as String;
-      final refreshToken = data['refreshToken'] as String;
-      final expiresIn = int.tryParse('${data['expiresIn'] ?? 3600}') ?? 3600;
-      final displayName = data['displayName'] as String?;
 
       await _saveSession(
-        uid: uid,
-        idToken: idToken,
-        refreshToken: refreshToken,
-        expiresInSeconds: expiresIn,
-        email: email,
-        displayName: displayName,
+        uid: bundle.uid,
+        idToken: bundle.idToken,
+        refreshToken: bundle.refreshToken,
+        expiresInSeconds: bundle.expiresInSeconds,
+        email: email.trim(),
+        displayName: bundle.displayName,
       );
 
       await _ensureLocalWorkspaceUser(
-        displayName: displayName,
-        email: email,
+        displayName: bundle.displayName,
+        email: email.trim(),
       );
 
       final response = GotrueTokenResponsePB.create()
-        ..accessToken = idToken
-        ..refreshToken = refreshToken
+        ..accessToken = bundle.idToken
+        ..refreshToken = bundle.refreshToken
         ..tokenType = 'bearer'
-        ..expiresIn = Int64(expiresIn);
+        ..expiresIn = Int64(bundle.expiresInSeconds);
       return FlowyResult.success(response);
+    } on NotelyAuthException catch (e) {
+      Log.error('[FirebaseAuth] Email sign-in failed (${e.kind}): ${e.message}');
+      return FlowyResult.failure(_fromAuthException(e));
     } catch (e) {
+      Log.error('[FirebaseAuth] Email sign-in error: $e');
       return FlowyResult.failure(_authError('Sign-in failed: $e'));
     }
   }
@@ -300,34 +447,37 @@ class FirebaseAuthService implements AuthService {
     Map<String, String> params = const {},
   }) async {
     try {
-      final uri = Uri.parse(
-        'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FirebaseConfig.apiKey}',
+      final bundle = await _restClient.signUpWithEmailPassword(
+        email: email,
+        password: password,
+        displayName: name,
       );
-      final data = await _postJson(uri, {
-        'email': email,
-        'password': password,
-        'returnSecureToken': true,
-      });
-
-      final uid = data['localId'] as String;
-      final idToken = data['idToken'] as String;
-      final refreshToken = data['refreshToken'] as String;
-      final expiresIn = int.tryParse('${data['expiresIn'] ?? 3600}') ?? 3600;
 
       await _saveSession(
-        uid: uid,
-        idToken: idToken,
-        refreshToken: refreshToken,
-        expiresInSeconds: expiresIn,
-        email: email,
+        uid: bundle.uid,
+        idToken: bundle.idToken,
+        refreshToken: bundle.refreshToken,
+        expiresInSeconds: bundle.expiresInSeconds,
+        email: email.trim(),
         displayName: name,
+      );
+
+      // Fire-and-forget verification email so new email users can verify immediately.
+      unawaited(
+        _restClient.sendEmailVerification(bundle.idToken).catchError((e) {
+          Log.warn('[FirebaseAuth] Verification email deferred: $e');
+        }),
       );
 
       return _ensureLocalWorkspaceUser(
         displayName: name,
-        email: email,
+        email: email.trim(),
       );
+    } on NotelyAuthException catch (e) {
+      Log.error('[FirebaseAuth] Sign-up failed (${e.kind}): ${e.message}');
+      return FlowyResult.failure(_fromAuthException(e));
     } catch (e) {
+      Log.error('[FirebaseAuth] Sign-up error: $e');
       return FlowyResult.failure(_authError('Sign-up failed: $e'));
     }
   }
@@ -340,14 +490,66 @@ class FirebaseAuthService implements AuthService {
     return _localBackendAuth.signUpAsGuest(params: params);
   }
 
+  /// Sends a Firebase Passwordless Email Sign-In Link (works on Android + Linux).
   @override
   Future<FlowyResult<void, FlowyError>> signInWithMagicLink({
     required String email,
     Map<String, String> params = const {},
   }) async {
-    return FlowyResult.failure(
-      _authError('Magic link is not enabled; use Google or Email/Password.'),
-    );
+    try {
+      await _restClient.sendSignInLinkToEmail(email: email);
+      return FlowyResult.success(null);
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(
+        _authError('Could not send sign-in link: $e'),
+      );
+    }
+  }
+
+  /// Completes Passwordless Email Link sign-in from an `oobCode` or pasted URL.
+  Future<FlowyResult<UserProfilePB, FlowyError>> completeEmailLinkSignIn({
+    required String email,
+    required String oobCodeOrLink,
+  }) async {
+    try {
+      final code = extractOobCode(oobCodeOrLink);
+      if (code.isEmpty) {
+        return FlowyResult.failure(
+          _authError('Paste the full sign-in link or its oobCode parameter.'),
+        );
+      }
+      final bundle = await _restClient.signInWithEmailLink(
+        email: email,
+        oobCode: code,
+      );
+      await _saveSession(
+        uid: bundle.uid,
+        idToken: bundle.idToken,
+        refreshToken: bundle.refreshToken,
+        expiresInSeconds: bundle.expiresInSeconds,
+        email: email.trim(),
+        displayName: bundle.displayName,
+      );
+      return _ensureLocalWorkspaceUser(
+        displayName: bundle.displayName,
+        email: email.trim(),
+      );
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(_authError('Email-link sign-in failed: $e'));
+    }
+  }
+
+  static String extractOobCode(String raw) {
+    final trimmed = raw.trim();
+    if (!trimmed.contains('://') && !trimmed.contains('oobCode=')) {
+      return trimmed;
+    }
+    final uri = Uri.tryParse(trimmed);
+    return uri?.queryParameters['oobCode'] ?? '';
   }
 
   @override
@@ -356,13 +558,301 @@ class FirebaseAuthService implements AuthService {
     required String passcode,
   }) async {
     return FlowyResult.failure(
-      _authError('Passcode is not enabled; use Google or Email/Password.'),
+      _authError(
+        'Firebase does not include built-in numeric email OTP codes. Use Email Link sign-in, Google Sign-In, or Email/Password.',
+      ),
     );
+  }
+
+  Future<FlowyResult<void, FlowyError>> sendPasswordResetEmail(
+    String email,
+  ) async {
+    try {
+      await _restClient.sendPasswordResetEmail(email);
+      return FlowyResult.success(null);
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(_authError('Password reset failed: $e'));
+    }
+  }
+
+  Future<FlowyResult<void, FlowyError>> sendEmailVerification() async {
+    final session = await readSavedSession();
+    if (session == null) {
+      return FlowyResult.failure(
+        _authError('Sign in with Firebase first to send verification.'),
+      );
+    }
+    try {
+      await _restClient.sendEmailVerification(session.idToken);
+      return FlowyResult.success(null);
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(
+        _authError('Failed sending verification email: $e'),
+      );
+    }
+  }
+
+  Future<FlowyResult<FirebaseAccountInfo, FlowyError>> fetchAccountInfo() async {
+    final session = await readSavedSession();
+    if (session == null) {
+      return FlowyResult.failure(
+        _authError('Not signed in to a Firebase account (offline local mode).'),
+      );
+    }
+    try {
+      final info = await _restClient.lookupAccount(session.idToken);
+      return FlowyResult.success(info);
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(
+        _authError('Could not load account details: $e'),
+      );
+    }
+  }
+
+  Future<FlowyResult<String, FlowyError>> reauthenticateWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final bundle = await _restClient.signInWithPassword(
+        email: email,
+        password: password,
+      );
+      await _saveSession(
+        uid: bundle.uid,
+        idToken: bundle.idToken,
+        refreshToken: bundle.refreshToken,
+        expiresInSeconds: bundle.expiresInSeconds,
+        email: bundle.email ?? email,
+        displayName: bundle.displayName,
+      );
+      return FlowyResult.success(bundle.idToken);
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(_authError('Re-authentication failed: $e'));
+    }
+  }
+
+  Future<FlowyResult<String, FlowyError>> reauthenticateWithGoogle() async {
+    try {
+      if (Platform.isAndroid) {
+        final res = await _androidGoogleAuth.signIn(forceAccountPicker: true);
+        final b = res.tokenBundle;
+        await _saveSession(
+          uid: b.uid,
+          idToken: b.idToken,
+          refreshToken: b.refreshToken,
+          expiresInSeconds: b.expiresInSeconds,
+          email: b.email,
+          displayName: b.displayName,
+        );
+        return FlowyResult.success(b.idToken);
+      } else if (Platform.isLinux || Platform.isMacOS || Platform.isWindows) {
+        final payload = await _obtainDesktopGoogleTokens();
+        final idToken = payload?['idToken'] as String? ?? '';
+        final uid = payload?['uid'] as String? ?? '';
+        final refreshToken = payload?['refreshToken'] as String? ?? '';
+        if (idToken.isEmpty || uid.isEmpty) {
+          return FlowyResult.failure(
+            _authError('Google re-authentication did not return a session.'),
+          );
+        }
+        await _saveSession(
+          uid: uid,
+          idToken: idToken,
+          refreshToken: refreshToken,
+          expiresInSeconds: 3600,
+          email: payload?['email'] as String?,
+          displayName: payload?['displayName'] as String?,
+        );
+        return FlowyResult.success(idToken);
+      }
+      return FlowyResult.failure(_authError('Unsupported platform.'));
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(
+        _fromAuthException(
+          FirebaseAuthRestClient.classifyGoogleSignInException(e),
+        ),
+      );
+    }
+  }
+
+  Future<FlowyResult<FirebaseAccountInfo, FlowyError>> linkEmailAndPassword({
+    required String freshIdToken,
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final b = await _restClient.linkEmailPassword(
+        idToken: freshIdToken,
+        email: email,
+        password: password,
+      );
+      await _saveSession(
+        uid: b.uid,
+        idToken: b.idToken,
+        refreshToken: b.refreshToken,
+        expiresInSeconds: b.expiresInSeconds,
+        email: email.trim(),
+        displayName: b.displayName,
+      );
+      final info = await _restClient.lookupAccount(b.idToken);
+      return FlowyResult.success(info);
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(_authError('Failed to link email/password: $e'));
+    }
+  }
+
+  Future<FlowyResult<FirebaseAccountInfo, FlowyError>> linkGoogleAccount({
+    required String freshIdToken,
+  }) async {
+    try {
+      String? googleIdToken;
+      String? googleAccessToken;
+      if (Platform.isAndroid) {
+        final token = await _androidGoogleAuth.obtainFreshGoogleTokenForReauth();
+        googleIdToken = token.idToken;
+        googleAccessToken = token.accessToken;
+      } else if (Platform.isLinux || Platform.isMacOS || Platform.isWindows) {
+        final payload = await _obtainDesktopGoogleTokens();
+        googleIdToken = payload?['googleIdToken'] as String?;
+        googleAccessToken = payload?['googleAccessToken'] as String?;
+      }
+      if (googleIdToken == null || googleIdToken.isEmpty) {
+        return FlowyResult.failure(
+          _authError('Could not obtain Google OAuth ID token for linking.'),
+        );
+      }
+      final b = await _restClient.signInWithGoogleIdToken(
+        googleIdToken: googleIdToken,
+        googleAccessToken: googleAccessToken,
+        existingIdToken: freshIdToken,
+      );
+      await _saveSession(
+        uid: b.uid,
+        idToken: b.idToken,
+        refreshToken: b.refreshToken,
+        expiresInSeconds: b.expiresInSeconds,
+        email: b.email,
+        displayName: b.displayName,
+      );
+      final info = await _restClient.lookupAccount(b.idToken);
+      return FlowyResult.success(info);
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(_authError('Failed linking Google account: $e'));
+    }
+  }
+
+  Future<FlowyResult<FirebaseAccountInfo, FlowyError>> unlinkProvider({
+    required String freshIdToken,
+    required String providerId,
+  }) async {
+    try {
+      final info = await _restClient.unlinkProvider(
+        idToken: freshIdToken,
+        providerId: providerId,
+      );
+      return FlowyResult.success(info);
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(_authError('Failed unlinking provider: $e'));
+    }
+  }
+
+  Future<FlowyResult<void, FlowyError>> changeEmail({
+    required String freshIdToken,
+    required String newEmail,
+  }) async {
+    try {
+      final b = await _restClient.changeEmail(
+        idToken: freshIdToken,
+        newEmail: newEmail,
+      );
+      await _saveSession(
+        uid: b.uid,
+        idToken: b.idToken,
+        refreshToken: b.refreshToken,
+        expiresInSeconds: b.expiresInSeconds,
+        email: newEmail.trim(),
+        displayName: b.displayName,
+      );
+      await _ensureLocalWorkspaceUser(
+        displayName: b.displayName,
+        email: newEmail.trim(),
+      );
+      return FlowyResult.success(null);
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(_authError('Failed changing email: $e'));
+    }
+  }
+
+  Future<FlowyResult<void, FlowyError>> changePassword({
+    required String freshIdToken,
+    required String newPassword,
+  }) async {
+    try {
+      final b = await _restClient.changePassword(
+        idToken: freshIdToken,
+        newPassword: newPassword,
+      );
+      final session = await readSavedSession();
+      await _saveSession(
+        uid: b.uid.isNotEmpty ? b.uid : (session?.uid ?? ''),
+        idToken: b.idToken.isNotEmpty ? b.idToken : freshIdToken,
+        refreshToken: b.refreshToken.isNotEmpty
+            ? b.refreshToken
+            : (session?.refreshToken ?? ''),
+        expiresInSeconds: b.expiresInSeconds,
+        email: session?.email,
+        displayName: session?.displayName,
+      );
+      return FlowyResult.success(null);
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(_authError('Failed changing password: $e'));
+    }
+  }
+
+  Future<FlowyResult<void, FlowyError>> deleteFirebaseAccount({
+    required String freshIdToken,
+  }) async {
+    try {
+      await _restClient.deleteAccount(freshIdToken);
+      await _clearSession();
+      if (Platform.isAndroid) {
+        await _androidGoogleAuth.signOut();
+      }
+      return FlowyResult.success(null);
+    } on NotelyAuthException catch (e) {
+      return FlowyResult.failure(_fromAuthException(e));
+    } catch (e) {
+      return FlowyResult.failure(_authError('Failed deleting account: $e'));
+    }
   }
 
   @override
   Future<void> signOut() async {
     await _clearSession();
+    if (Platform.isAndroid) {
+      await _androidGoogleAuth.signOut();
+    }
     await _localBackendAuth.signOut();
   }
 
@@ -371,7 +861,7 @@ class FirebaseAuthService implements AuthService {
     return UserBackendService.getCurrentUserProfile();
   }
 
-  String _googleSignInHtml(int port) {
+  String _googleSignInHtml(int port, {bool includeOAuthToken = false}) {
     return '''<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -381,8 +871,8 @@ class FirebaseAuthService implements AuthService {
   <style>
     body { font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 16px; box-sizing: border-box; background: #111827; color: #f9fafb; }
     .card { background: #1f2937; padding: 32px; border-radius: 12px; text-align: center; max-width: 400px; width: 100%; box-shadow: 0 10px 25px rgba(0,0,0,.4); }
-    button { background: #4f46e5; color: white; border: none; padding: 12px 20px; border-radius: 8px; font-size: 15px; cursor: pointer; margin-top: 16px; }
-    button:hover { background: #4338ca; }
+    button { background: #1A6DC4; color: white; border: none; padding: 12px 20px; border-radius: 8px; font-size: 15px; cursor: pointer; margin-top: 16px; }
+    button:hover { background: #1558a0; }
     #status { color: #9ca3af; margin-top: 12px; font-size: 14px; }
   </style>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -402,23 +892,26 @@ class FirebaseAuthService implements AuthService {
       appId: "${FirebaseConfig.appId}"
     });
 
-    const isMobile = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
-
-    async function sendUserToApp(user) {
+    async function sendUserToApp(user, oauthCred) {
       const status = document.getElementById('status');
       status.textContent = 'Completing sign-in...';
       const idToken = await user.getIdToken();
+      const body = {
+        uid: user.uid,
+        idToken: idToken,
+        refreshToken: user.refreshToken,
+        email: user.email,
+        displayName: user.displayName,
+        photoUrl: user.photoURL
+      };
+      if (${includeOAuthToken ? 'true' : 'false'} && oauthCred) {
+        body.googleIdToken = oauthCred.idToken || '';
+        body.googleAccessToken = oauthCred.accessToken || '';
+      }
       const resp = await fetch('http://localhost:$port/callback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          uid: user.uid,
-          idToken: idToken,
-          refreshToken: user.refreshToken,
-          email: user.email,
-          displayName: user.displayName,
-          photoUrl: user.photoURL
-        })
+        body: JSON.stringify(body)
       });
       if (!resp.ok) {
         throw new Error('Callback failed with status ' + resp.status);
@@ -432,23 +925,15 @@ class FirebaseAuthService implements AuthService {
       try {
         const redirectResult = await firebase.auth().getRedirectResult();
         if (redirectResult && redirectResult.user) {
-          sessionStorage.removeItem('notely_redirect_started');
-          await sendUserToApp(redirectResult.user);
+          await sendUserToApp(redirectResult.user, redirectResult.credential);
           return;
         }
         const currentUser = firebase.auth().currentUser;
-        if (currentUser) {
-          sessionStorage.removeItem('notely_redirect_started');
-          await sendUserToApp(currentUser);
-          return;
-        }
-        if (sessionStorage.getItem('notely_redirect_started') === '1') {
-          sessionStorage.removeItem('notely_redirect_started');
-          status.textContent = 'Tap the button below to finish signing in.';
+        if (currentUser && !${includeOAuthToken ? 'true' : 'false'}) {
+          await sendUserToApp(currentUser, null);
           return;
         }
       } catch (err) {
-        sessionStorage.removeItem('notely_redirect_started');
         status.textContent = 'Sign-in error: ' + (err.message || err);
         return;
       }
@@ -460,16 +945,10 @@ class FirebaseAuthService implements AuthService {
       try {
         status.textContent = 'Waiting for Google authentication...';
         const provider = new firebase.auth.GoogleAuthProvider();
-        if (isMobile) {
-          sessionStorage.setItem('notely_redirect_started', '1');
-          await firebase.auth().signInWithRedirect(provider);
-          return;
-        }
         const result = await firebase.auth().signInWithPopup(provider);
-        await sendUserToApp(result.user);
+        await sendUserToApp(result.user, result.credential);
       } catch (err) {
         if (!manualClick && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
-          sessionStorage.setItem('notely_redirect_started', '1');
           await firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider());
           return;
         }

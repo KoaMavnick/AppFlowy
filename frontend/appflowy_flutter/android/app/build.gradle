@@ -74,9 +74,8 @@ android {
     }
     buildTypes {
         release {
-            // use release instead when publishing the application to google play.
-            // signingConfig signingConfigs.release
-            signingConfig signingConfigs.debug
+            // Use upload/release keystore when key.properties is supplied; fall back to debug for CI unsigned builds.
+            signingConfig keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
             minifyEnabled false
             shrinkResources false
         }
@@ -110,4 +109,8 @@ flutter {
 dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
     implementation "androidx.multidex:multidex:2.0.1"
+}
+
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
 }

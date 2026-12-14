@@ -7,6 +7,7 @@ import 'package:appflowy/user/domain/auth_state.dart';
 import 'package:appflowy/user/presentation/helpers/helpers.dart';
 import 'package:appflowy/user/presentation/router.dart';
 import 'package:appflowy/user/presentation/screens/screens.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -72,8 +73,37 @@ class SplashScreen extends StatelessWidget {
     );
   }
 
-  void _handleUnauthenticated(BuildContext context, Unauthenticated result) {
-    // replace Splash screen as root page
+  Future<void> _handleUnauthenticated(
+    BuildContext context,
+    Unauthenticated result,
+  ) async {
+    final showSignIn =
+        await NotelyAuthStartupPolicy.shouldShowSignInScreenOnBoot();
+    if (!context.mounted) return;
+    if (!showSignIn) {
+      // Offline-first: never block app startup on login. Provision/open a local
+      // workspace immediately; user can sign in from Settings anytime.
+      final guestRes = await getIt<AuthService>().signUpAsGuest();
+      if (!context.mounted) return;
+      final bootedOffline = await guestRes.fold(
+        (_) async {
+          final wsRes = await FolderEventGetCurrentWorkspaceSetting().send();
+          return wsRes.fold(
+            (_) {
+              if (context.mounted) {
+                getIt<SplashRouter>().goHomeScreen(context);
+              }
+              return true;
+            },
+            (_) => false,
+          );
+        },
+        (_) async => false,
+      );
+      if (bootedOffline) return;
+    }
+
+    if (!context.mounted) return;
     if (isAuthEnabled || UniversalPlatform.isMobile) {
       context.go(SignInScreen.routeName);
     } else {

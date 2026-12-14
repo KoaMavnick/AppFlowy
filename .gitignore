@@ -42,3 +42,11 @@ frontend/*.deb
 **/Cargo.toml.bak
 
 **/.cargo/**
+
+# Firebase & Android signing secrets (never commit credentials)
+**/google-services.json
+**/GoogleService-Info.plist
+**/key.properties
+**/*.jks
+**/*.keystore
+frontend/appflowy_flutter/lib/user/application/auth/firebase_local_overrides.dart

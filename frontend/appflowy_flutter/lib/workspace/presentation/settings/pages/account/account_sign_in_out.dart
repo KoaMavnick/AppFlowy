@@ -6,6 +6,7 @@ import 'package:appflowy/user/application/auth/auth_service.dart';
 import 'package:appflowy/user/application/password/password_bloc.dart';
 import 'package:appflowy/user/application/prelude.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/continue_with/continue_with_email_and_password.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy/util/navigator_context_extension.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/password/change_password.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/password/setup_password.dart';
@@ -82,6 +83,7 @@ class AccountSignInOutButton extends StatelessWidget {
       description: LocaleKeys.settings_menu_logoutPrompt.tr(),
       confirmLabel: LocaleKeys.button_yes.tr(),
       onConfirm: (_) async {
+        await NotelyAuthStartupPolicy.markExplicitSignInRequested(true);
         await getIt<AuthService>().signOut();
         onAction();
       },
@@ -216,8 +218,10 @@ class _SignInDialogContent extends StatelessWidget {
                   const VSpace(20),
                   const _OrDivider(),
                   const VSpace(10),
+                  const SignInStatusBanner(),
                   SettingThirdPartyLogin(
                     didLogin: () {
+                      NotelyAuthStartupPolicy.markExplicitSignInRequested(false);
                       context.popToHome();
                     },
                   ),
