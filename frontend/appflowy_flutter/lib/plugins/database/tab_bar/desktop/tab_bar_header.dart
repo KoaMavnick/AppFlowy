@@ -10,6 +10,7 @@ import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialog_v2.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy/workspace/presentation/widgets/pop_up_action.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/size.dart';
@@ -75,7 +76,15 @@ class TabBarHeader extends StatelessWidget {
     final tabBar = state.tabBars[state.selectedIndex];
     final controller =
         state.tabBarControllerByViewId[tabBar.viewId]!.controller;
-    return tabBar.builder.settingBar(context, controller);
+    return ValueListenableBuilder<DatabaseLayoutPB>(
+      valueListenable: controller.databaseLayoutNotifier,
+      builder: (context, activeLayout, _) {
+        return tabBar.builderForLayout(activeLayout).settingBar(
+              context,
+              controller,
+            );
+      },
+    );
   }
 }
 

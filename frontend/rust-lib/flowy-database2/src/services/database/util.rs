@@ -18,7 +18,7 @@ pub(crate) fn database_view_setting_pb_from_view(view: DatabaseView) -> Database
         let board_setting = layout_setting.clone().into();
         DatabaseLayoutSettingPB::from_board(board_setting)
       },
-      DatabaseLayout::Calendar => {
+      DatabaseLayout::Calendar | DatabaseLayout::Timeline => {
         let calendar_setting = layout_setting.clone().into();
         DatabaseLayoutSettingPB::from_calendar(calendar_setting)
       },

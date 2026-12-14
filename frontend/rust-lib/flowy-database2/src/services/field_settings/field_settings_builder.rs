@@ -46,9 +46,11 @@ impl FieldSettingsBuilder {
 #[inline]
 pub fn default_field_visibility(layout_type: DatabaseLayout) -> FieldVisibility {
   match layout_type {
-    DatabaseLayout::Grid => FieldVisibility::AlwaysShown,
-    DatabaseLayout::Board => FieldVisibility::HideWhenEmpty,
-    DatabaseLayout::Calendar => FieldVisibility::HideWhenEmpty,
+    DatabaseLayout::Grid | DatabaseLayout::List => FieldVisibility::AlwaysShown,
+    DatabaseLayout::Board
+    | DatabaseLayout::Calendar
+    | DatabaseLayout::Gallery
+    | DatabaseLayout::Timeline => FieldVisibility::HideWhenEmpty,
   }
 }
 

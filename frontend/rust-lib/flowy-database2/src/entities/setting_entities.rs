@@ -46,6 +46,9 @@ pub enum DatabaseLayoutPB {
   Grid = 0,
   Board = 1,
   Calendar = 2,
+  Gallery = 3,
+  List = 4,
+  Timeline = 5,
 }
 
 impl std::convert::From<DatabaseLayout> for DatabaseLayoutPB {
@@ -54,6 +57,9 @@ impl std::convert::From<DatabaseLayout> for DatabaseLayoutPB {
       DatabaseLayout::Grid => DatabaseLayoutPB::Grid,
       DatabaseLayout::Board => DatabaseLayoutPB::Board,
       DatabaseLayout::Calendar => DatabaseLayoutPB::Calendar,
+      DatabaseLayout::Gallery => DatabaseLayoutPB::Gallery,
+      DatabaseLayout::List => DatabaseLayoutPB::List,
+      DatabaseLayout::Timeline => DatabaseLayoutPB::Timeline,
     }
   }
 }
@@ -64,6 +70,9 @@ impl std::convert::From<DatabaseLayoutPB> for DatabaseLayout {
       DatabaseLayoutPB::Grid => DatabaseLayout::Grid,
       DatabaseLayoutPB::Board => DatabaseLayout::Board,
       DatabaseLayoutPB::Calendar => DatabaseLayout::Calendar,
+      DatabaseLayoutPB::Gallery => DatabaseLayout::Gallery,
+      DatabaseLayoutPB::List => DatabaseLayout::List,
+      DatabaseLayoutPB::Timeline => DatabaseLayout::Timeline,
     }
   }
 }
@@ -192,7 +201,11 @@ pub struct LayoutSettingChangeset {
 impl LayoutSettingChangeset {
   pub fn is_valid(&self) -> bool {
     self.board.is_some() && self.layout_type == DatabaseLayout::Board
-      || self.calendar.is_some() && self.layout_type == DatabaseLayout::Calendar
+      || self.calendar.is_some()
+        && matches!(
+          self.layout_type,
+          DatabaseLayout::Calendar | DatabaseLayout::Timeline
+        )
   }
 }
 

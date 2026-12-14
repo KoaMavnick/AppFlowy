@@ -5,6 +5,7 @@ import 'package:appflowy/plugins/trash/application/trash_service.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/log.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/setting_entities.pbenum.dart';
 import 'package:appflowy_backend/protobuf/flowy-document/entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
@@ -98,12 +99,16 @@ class ViewBackendService {
     required String databaseId,
     required ViewLayoutPB layoutType,
     required String name,
+    DatabaseLayoutPB? databaseLayout,
   }) {
     return createView(
       layoutType: layoutType,
       parentViewId: parentViewId,
       name: name,
-      ext: {'database_id': databaseId},
+      ext: {
+        'database_id': databaseId,
+        if (databaseLayout != null) 'database_layout': '${databaseLayout.value}',
+      },
     );
   }
 

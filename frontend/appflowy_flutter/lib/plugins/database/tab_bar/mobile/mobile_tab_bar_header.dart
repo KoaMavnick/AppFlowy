@@ -51,7 +51,10 @@ class MobileTabBarHeader extends StatelessWidget {
                       MobileDatabaseControlFeatures.sort,
                       MobileDatabaseControlFeatures.filter,
                     ],
-                  _ => [],
+                  _ => [
+                      MobileDatabaseControlFeatures.sort,
+                      MobileDatabaseControlFeatures.filter,
+                    ],
                 },
               );
             },

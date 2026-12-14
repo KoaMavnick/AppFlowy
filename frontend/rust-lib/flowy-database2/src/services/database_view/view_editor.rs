@@ -910,7 +910,7 @@ impl DatabaseViewEditor {
   pub async fn v_get_layout_settings(&self, layout_ty: &DatabaseLayout) -> LayoutSettingParams {
     let mut layout_setting = LayoutSettingParams::default();
     match layout_ty {
-      DatabaseLayout::Grid => {},
+      DatabaseLayout::Grid | DatabaseLayout::Gallery | DatabaseLayout::List => {},
       DatabaseLayout::Board => {
         if let Some(value) = self
           .delegate
@@ -920,7 +920,7 @@ impl DatabaseViewEditor {
           layout_setting.board = Some(value.into());
         }
       },
-      DatabaseLayout::Calendar => {
+      DatabaseLayout::Calendar | DatabaseLayout::Timeline => {
         if let Some(value) = self
           .delegate
           .get_layout_setting(&self.view_id, layout_ty)
@@ -968,7 +968,7 @@ impl DatabaseViewEditor {
 
         Some(DatabaseLayoutSettingPB::from_board(layout_setting))
       },
-      DatabaseLayout::Calendar => {
+      DatabaseLayout::Calendar | DatabaseLayout::Timeline => {
         let layout_setting = params.calendar.unwrap();
 
         if let Some(field) = self.delegate.get_field(&layout_setting.field_id).await {

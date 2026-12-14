@@ -38,7 +38,7 @@ impl DatabaseLayoutDepsResolver {
     Option<FieldSettingsByFieldIdMap>,
   ) {
     match self.database_layout {
-      DatabaseLayout::Grid => (None, None, None),
+      DatabaseLayout::Grid | DatabaseLayout::Gallery | DatabaseLayout::List => (None, None, None),
       DatabaseLayout::Board => {
         let layout_settings = BoardLayoutSetting::new().into();
 
@@ -65,7 +65,7 @@ impl DatabaseLayoutDepsResolver {
           Some(field_settings_map.into()),
         )
       },
-      DatabaseLayout::Calendar => {
+      DatabaseLayout::Calendar | DatabaseLayout::Timeline => {
         match self
           .database
           .read()
@@ -95,7 +95,7 @@ impl DatabaseLayoutDepsResolver {
     let fields = database.get_fields(None);
     // Insert the layout setting if it's not exist
     match &self.database_layout {
-      DatabaseLayout::Grid => {},
+      DatabaseLayout::Grid | DatabaseLayout::Gallery | DatabaseLayout::List => {},
       DatabaseLayout::Board => {
         if database
           .get_layout_setting::<BoardLayoutSetting>(view_id, &self.database_layout)
@@ -105,7 +105,7 @@ impl DatabaseLayoutDepsResolver {
           database.insert_layout_setting(view_id, &self.database_layout, layout_setting);
         }
       },
-      DatabaseLayout::Calendar => {
+      DatabaseLayout::Calendar | DatabaseLayout::Timeline => {
         let date_field_id = match fields
           .into_iter()
           .find(|field| FieldType::from(field.field_type) == FieldType::DateTime)

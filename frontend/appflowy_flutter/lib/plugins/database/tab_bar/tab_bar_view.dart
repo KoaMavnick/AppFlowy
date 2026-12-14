@@ -23,6 +23,7 @@ import 'package:appflowy/workspace/presentation/widgets/more_view_actions/more_v
 import 'package:appflowy/workspace/presentation/widgets/tab_bar_item.dart';
 import 'package:appflowy/workspace/presentation/widgets/view_title_bar.dart';
 import 'package:appflowy_backend/log.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -301,12 +302,17 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
     final tab = state.tabBars[state.selectedIndex];
     final controller = state.tabBarControllerByViewId[tab.viewId]!.controller;
 
-    return tab.builder.content(
-      context,
-      tab.view,
-      controller,
-      widget.shrinkWrap,
-      widget.initialRowId,
+    return ValueListenableBuilder<DatabaseLayoutPB>(
+      valueListenable: controller.databaseLayoutNotifier,
+      builder: (context, activeLayout, _) {
+        return tab.builderForLayout(activeLayout).content(
+              context,
+              tab.view,
+              controller,
+              widget.shrinkWrap,
+              widget.initialRowId,
+            );
+      },
     );
   }
 
@@ -320,15 +326,21 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
     final tabBar = state.tabBars[state.selectedIndex];
     final controller =
         state.tabBarControllerByViewId[tabBar.viewId]!.controller;
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal:
-            context.read<DatabasePluginWidgetBuilderSize>().horizontalPadding,
-      ),
-      child: tabBar.builder.settingBarExtension(
-        context,
-        controller,
-      ),
+    return ValueListenableBuilder<DatabaseLayoutPB>(
+      valueListenable: controller.databaseLayoutNotifier,
+      builder: (context, activeLayout, _) {
+        return Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context
+                .read<DatabasePluginWidgetBuilderSize>()
+                .horizontalPadding,
+          ),
+          child: tabBar.builderForLayout(activeLayout).settingBarExtension(
+                context,
+                controller,
+              ),
+        );
+      },
     );
   }
 }

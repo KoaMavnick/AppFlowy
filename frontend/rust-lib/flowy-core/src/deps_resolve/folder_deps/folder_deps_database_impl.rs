@@ -199,7 +199,7 @@ impl FolderOperationHandler for DatabaseFolderOperation {
         ViewData::Empty => Ok(None),
       },
       Some(database_params) => {
-        let layout = match params.layout {
+        let fallback_layout = match params.layout {
           ViewLayoutPB::Board => DatabaseLayoutPB::Board,
           ViewLayoutPB::Calendar => DatabaseLayoutPB::Calendar,
           ViewLayoutPB::Grid => DatabaseLayoutPB::Grid,
@@ -209,6 +209,11 @@ impl FolderOperationHandler for DatabaseFolderOperation {
             );
           },
         };
+        let layout = database_params
+          .database_layout
+          .as_deref()
+          .and_then(parse_database_layout_str)
+          .unwrap_or(fallback_layout);
         let name = params.name.to_string();
         let database_view_id = params.view_id.to_string();
         let database_parent_view_id = params.parent_view_id.to_string();
@@ -350,6 +355,20 @@ impl FolderOperationHandler for DatabaseFolderOperation {
 #[derive(Debug, serde::Deserialize)]
 struct CreateDatabaseExtParams {
   database_id: String,
+  #[serde(default)]
+  database_layout: Option<String>,
+}
+
+fn parse_database_layout_str(raw: &str) -> Option<DatabaseLayoutPB> {
+  match raw.to_ascii_lowercase().as_str() {
+    "0" | "grid" => Some(DatabaseLayoutPB::Grid),
+    "1" | "board" => Some(DatabaseLayoutPB::Board),
+    "2" | "calendar" => Some(DatabaseLayoutPB::Calendar),
+    "3" | "gallery" => Some(DatabaseLayoutPB::Gallery),
+    "4" | "list" => Some(DatabaseLayoutPB::List),
+    "5" | "timeline" => Some(DatabaseLayoutPB::Timeline),
+    _ => None,
+  }
 }
 
 impl CreateDatabaseExtParams {

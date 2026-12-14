@@ -70,6 +70,9 @@ List<DatabaseSettingAction> actionsForDatabaseLayout(DatabaseLayoutPB? layout) {
         DatabaseSettingAction.showCalendarLayout,
       ];
     case DatabaseLayoutPB.Grid:
+    case DatabaseLayoutPB.Gallery:
+    case DatabaseLayoutPB.List_:
+    case DatabaseLayoutPB.Timeline:
       return [
         DatabaseSettingAction.showProperties,
         DatabaseSettingAction.showLayout,

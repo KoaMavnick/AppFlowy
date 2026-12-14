@@ -8,9 +8,12 @@ ViewLayoutPB viewLayoutFromDatabaseLayout(DatabaseLayoutPB databaseLayout) {
     case DatabaseLayoutPB.Calendar:
       return ViewLayoutPB.Calendar;
     case DatabaseLayoutPB.Grid:
+    case DatabaseLayoutPB.Gallery:
+    case DatabaseLayoutPB.List_:
+    case DatabaseLayoutPB.Timeline:
       return ViewLayoutPB.Grid;
     default:
-      throw UnimplementedError;
+      return ViewLayoutPB.Grid;
   }
 }
 
@@ -23,6 +26,6 @@ DatabaseLayoutPB databaseLayoutFromViewLayout(ViewLayoutPB viewLayout) {
     case ViewLayoutPB.Grid:
       return DatabaseLayoutPB.Grid;
     default:
-      throw UnimplementedError;
+      return DatabaseLayoutPB.Grid;
   }
 }

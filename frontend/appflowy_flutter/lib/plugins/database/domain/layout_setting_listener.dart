@@ -15,13 +15,19 @@ class DatabaseLayoutSettingListener {
 
   PublishNotifier<LayoutSettingsValue<DatabaseLayoutSettingPB>>?
       _settingNotifier = PublishNotifier();
+  PublishNotifier<DatabaseLayoutMetaPB>? _databaseLayoutNotifier =
+      PublishNotifier();
   DatabaseNotificationListener? _listener;
 
   void start({
     required void Function(LayoutSettingsValue<DatabaseLayoutSettingPB>)
         onLayoutChanged,
+    void Function(DatabaseLayoutMetaPB)? onDatabaseLayoutChanged,
   }) {
     _settingNotifier?.addPublishListener(onLayoutChanged);
+    if (onDatabaseLayoutChanged != null) {
+      _databaseLayoutNotifier?.addPublishListener(onDatabaseLayoutChanged);
+    }
     _listener = DatabaseNotificationListener(
       objectId: viewId,
       handler: _handler,
@@ -40,6 +46,15 @@ class DatabaseLayoutSettingListener {
           (error) => _settingNotifier?.value = FlowyResult.failure(error),
         );
         break;
+      case DatabaseNotification.DidUpdateDatabaseLayout:
+        result.fold(
+          (payload) =>
+              _databaseLayoutNotifier?.value = DatabaseLayoutMetaPB.fromBuffer(
+            payload,
+          ),
+          (_) {},
+        );
+        break;
       default:
         break;
     }
@@ -49,5 +64,7 @@ class DatabaseLayoutSettingListener {
     await _listener?.stop();
     _settingNotifier?.dispose();
     _settingNotifier = null;
+    _databaseLayoutNotifier?.dispose();
+    _databaseLayoutNotifier = null;
   }
 }

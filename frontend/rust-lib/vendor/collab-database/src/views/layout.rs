@@ -17,6 +17,9 @@ pub enum DatabaseLayout {
   Grid = 0,
   Board = 1,
   Calendar = 2,
+  Gallery = 3,
+  List = 4,
+  Timeline = 5,
 }
 
 impl DatabaseLayout {
@@ -31,6 +34,9 @@ impl AsRef<str> for DatabaseLayout {
       DatabaseLayout::Grid => "0",
       DatabaseLayout::Board => "1",
       DatabaseLayout::Calendar => "2",
+      DatabaseLayout::Gallery => "3",
+      DatabaseLayout::List => "4",
+      DatabaseLayout::Timeline => "5",
     }
   }
 }
@@ -39,10 +45,13 @@ impl FromStr for DatabaseLayout {
   type Err = anyhow::Error;
 
   fn from_str(s: &str) -> Result<Self, Self::Err> {
-    match s {
-      "0" => Ok(DatabaseLayout::Grid),
-      "1" => Ok(DatabaseLayout::Board),
-      "2" => Ok(DatabaseLayout::Calendar),
+    match s.to_ascii_lowercase().as_str() {
+      "0" | "grid" => Ok(DatabaseLayout::Grid),
+      "1" | "board" => Ok(DatabaseLayout::Board),
+      "2" | "calendar" => Ok(DatabaseLayout::Calendar),
+      "3" | "gallery" => Ok(DatabaseLayout::Gallery),
+      "4" | "list" => Ok(DatabaseLayout::List),
+      "5" | "timeline" => Ok(DatabaseLayout::Timeline),
       _ => bail!("Invalid layout type"),
     }
   }
@@ -60,6 +69,9 @@ impl From<i64> for DatabaseLayout {
       0 => DatabaseLayout::Grid,
       1 => DatabaseLayout::Board,
       2 => DatabaseLayout::Calendar,
+      3 => DatabaseLayout::Gallery,
+      4 => DatabaseLayout::List,
+      5 => DatabaseLayout::Timeline,
       _ => Self::default(),
     }
   }

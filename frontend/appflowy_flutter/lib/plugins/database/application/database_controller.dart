@@ -91,6 +91,8 @@ class DatabaseController {
   final DatabaseViewBackendService _databaseViewBackendSvc;
   final FieldController fieldController;
   DatabaseLayoutPB databaseLayout;
+  late final ValueNotifier<DatabaseLayoutPB> databaseLayoutNotifier =
+      ValueNotifier(databaseLayout);
   DatabaseLayoutSettingPB? databaseLayoutSetting;
   late DatabaseViewCache _viewCache;
 
@@ -176,6 +178,9 @@ class DatabaseController {
       return result.fold(
         (DatabasePB database) async {
           databaseLayout = database.layoutType;
+          if (databaseLayoutNotifier.value != database.layoutType) {
+            databaseLayoutNotifier.value = database.layoutType;
+          }
 
           // Load the actual database field data.
           final fieldsOrFail = await fieldController.loadFields(
@@ -259,12 +264,14 @@ class DatabaseController {
     await _databaseViewBackendSvc.closeView();
     await fieldController.dispose();
     await _groupListener.stop();
+    await _layoutListener.stop();
     await _viewCache.dispose();
     _databaseCallbacks.clear();
     _groupCallbacks.clear();
     _layoutCallbacks.clear();
     _compactModeCallbacks.clear();
     _isLoading.dispose();
+    databaseLayoutNotifier.dispose();
   }
 
   Future<void> _loadGroups() async {
@@ -395,6 +402,13 @@ class DatabaseController {
           },
           (r) => Log.error(r),
         );
+      },
+      onDatabaseLayoutChanged: (meta) {
+        databaseLayout = meta.layout;
+        if (databaseLayoutNotifier.value != meta.layout) {
+          databaseLayoutNotifier.value = meta.layout;
+        }
+        unawaited(_loadLayoutSetting());
       },
     );
   }

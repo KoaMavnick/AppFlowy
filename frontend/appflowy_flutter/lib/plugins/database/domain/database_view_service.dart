@@ -23,12 +23,18 @@ class DatabaseViewBackendService {
   static Future<FlowyResult<ViewPB, FlowyError>> updateLayout({
     required String viewId,
     required DatabaseLayoutPB layout,
-  }) {
+  }) async {
     final payload = UpdateViewPayloadPB.create()
       ..viewId = viewId
       ..layout = viewLayoutFromDatabaseLayout(layout);
 
-    return FolderEventUpdateView(payload).send();
+    final folderResult = await FolderEventUpdateView(payload).send();
+    await DatabaseEventUpdateDatabaseSetting(
+      DatabaseSettingChangesetPB()
+        ..viewId = viewId
+        ..layoutType = layout,
+    ).send();
+    return folderResult;
   }
 
   Future<FlowyResult<DatabasePB, FlowyError>> openDatabase() async {

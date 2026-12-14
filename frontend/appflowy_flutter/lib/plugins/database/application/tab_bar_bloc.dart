@@ -59,7 +59,7 @@ class DatabaseTabBarBloc
             }
           },
           createView: (layout, name) {
-            _createLinkedView(layout.layoutType, name ?? layout.layoutName);
+            _createLinkedView(layout, name ?? layout.layoutName);
           },
           deleteView: (String viewId) async {
             final result = await ViewBackendService.deleteView(viewId: viewId);
@@ -177,7 +177,10 @@ class DatabaseTabBarBloc
     return tabBarControllerByViewId;
   }
 
-  Future<void> _createLinkedView(ViewLayoutPB layoutType, String name) async {
+  Future<void> _createLinkedView(
+    DatabaseLayoutPB databaseLayout,
+    String name,
+  ) async {
     final viewId = state.parentView.id;
     final databaseIdOrError =
         await DatabaseViewBackendService(viewId: viewId).getDatabaseId();
@@ -187,7 +190,8 @@ class DatabaseTabBarBloc
             await ViewBackendService.createDatabaseLinkedView(
           parentViewId: viewId,
           databaseId: databaseId,
-          layoutType: layoutType,
+          layoutType: databaseLayout.layoutType,
+          databaseLayout: databaseLayout,
           name: name,
         );
 
@@ -285,10 +289,15 @@ class DatabaseTabBar extends Equatable {
 
   final ViewPB view;
   final DatabaseTabBarItemBuilder _builder;
+  final Map<DatabaseLayoutPB, DatabaseTabBarItemBuilder> _buildersByLayout = {};
 
   String get viewId => view.id;
 
   DatabaseTabBarItemBuilder get builder => _builder;
+
+  DatabaseTabBarItemBuilder builderForLayout(DatabaseLayoutPB layout) {
+    return _buildersByLayout.putIfAbsent(layout, () => layout.tabBarBuilder());
+  }
 
   ViewLayoutPB get layout => view.layout;
 
@@ -297,6 +306,10 @@ class DatabaseTabBar extends Equatable {
 
   void dispose() {
     _builder.dispose();
+    for (final b in _buildersByLayout.values) {
+      b.dispose();
+    }
+    _buildersByLayout.clear();
   }
 }
 
