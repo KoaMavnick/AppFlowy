@@ -47,7 +47,6 @@ class DraggableViewItem extends StatefulWidget {
 
 class _DraggableViewItemState extends State<DraggableViewItem> {
   DraggableHoverPosition position = DraggableHoverPosition.none;
-  final hoverColor = const Color(0xFF00C8FF);
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +94,7 @@ class _DraggableViewItemState extends State<DraggableViewItem> {
   }
 
   Widget _buildDesktopDraggableItem() {
+    final hoverColor = Theme.of(context).colorScheme.primary;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

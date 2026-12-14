@@ -321,10 +321,10 @@ class _ColorsState extends State<_Colors> {
             decoration: selectedColor == color
                 ? ShapeDecoration(
                     shape: RoundedRectangleBorder(
-                      side: const BorderSide(
+                      side: BorderSide(
                         width: 1.50,
                         strokeAlign: BorderSide.strokeAlignOutside,
-                        color: Color(0xFF00BCF0),
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                       borderRadius: BorderRadius.circular(20),
                     ),

@@ -1,6 +1,5 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
-import 'package:appflowy/util/theme_extension.dart';
 import 'package:appflowy/workspace/application/sidebar/folder/folder_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
@@ -147,9 +146,7 @@ class SpacePermissionButton extends StatelessWidget {
       rightIcon: showArrow
           ? const FlowySvg(FlowySvgs.space_permission_dropdown_s)
           : null,
-      borderColor: Theme.of(context).isLightMode
-          ? const Color(0x1E171717)
-          : const Color(0xFF3A3F49),
+      borderColor: Theme.of(context).dividerColor,
       text: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -695,10 +692,10 @@ class _SpaceSearchFieldState extends State<SpaceSearchField> {
       clipBehavior: Clip.antiAlias,
       decoration: ShapeDecoration(
         shape: RoundedRectangleBorder(
-          side: const BorderSide(
+          side: BorderSide(
             width: 1.20,
             strokeAlign: BorderSide.strokeAlignOutside,
-            color: Color(0xFF00BCF0),
+            color: Theme.of(context).colorScheme.primary,
           ),
           borderRadius: BorderRadius.circular(8),
         ),

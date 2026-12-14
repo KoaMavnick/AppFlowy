@@ -8,6 +8,7 @@ import 'package:appflowy/user/application/user_settings_service.dart';
 import 'package:appflowy/util/color_to_hex_string.dart';
 import 'package:appflowy/workspace/application/appearance_defaults.dart';
 import 'package:appflowy/workspace/application/settings/appearance/base_appearance.dart';
+import 'package:appflowy/workspace/application/settings/appearance/custom_theme_service.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/date_time.pbenum.dart';
@@ -101,7 +102,10 @@ class AppearanceSettingsCubit extends Cubit<AppearanceSettingsState> {
     _appearanceSettings.theme = themeName;
     unawaited(_saveAppearanceSettings());
     try {
-      final theme = await AppTheme.fromName(themeName);
+      final custom = await CustomThemeService.instance.resolveThemeByName(
+        themeName,
+      );
+      final theme = custom ?? await AppTheme.fromName(themeName);
       emit(state.copyWith(appTheme: theme));
     } catch (e) {
       Log.error("Error setting theme: $e");

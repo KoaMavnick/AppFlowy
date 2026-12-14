@@ -102,6 +102,21 @@ class DesktopAppearance extends BaseAppearance {
       highlightColor: theme.main1,
       indicatorColor: theme.main1,
       cardColor: theme.input,
+      popupMenuTheme: PopupMenuThemeData(
+        color: theme.input,
+        elevation: 6,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: theme.borderColor),
+        ),
+      ),
+      dialogTheme: DialogTheme(
+        backgroundColor: theme.input,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: theme.borderColor),
+        ),
+      ),
       colorScheme: colorScheme,
 
       extensions: [

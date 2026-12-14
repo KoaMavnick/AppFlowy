@@ -11,6 +11,7 @@ import 'package:appflowy/util/font_family_extension.dart';
 import 'package:appflowy/workspace/application/appearance_defaults.dart';
 import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
 import 'package:appflowy/workspace/application/settings/appearance/base_appearance.dart';
+import 'package:appflowy/workspace/application/settings/appearance/custom_theme_service.dart';
 import 'package:appflowy/workspace/application/settings/date_time/date_format_ext.dart';
 import 'package:appflowy/workspace/application/settings/date_time/time_format_ext.dart';
 import 'package:appflowy/workspace/application/settings/workspace/workspace_settings_bloc.dart';
@@ -29,6 +30,7 @@ import 'package:appflowy/workspace/presentation/settings/shared/settings_dropdow
 import 'package:appflowy/workspace/presentation/settings/shared/settings_input_field.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/settings_radio_select.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/single_setting_action.dart';
+import 'package:appflowy/workspace/presentation/settings/widgets/custom_theme_editor_dialog.dart';
 import 'package:appflowy/workspace/presentation/settings/widgets/theme_upload/theme_upload_view.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy/workspace/presentation/widgets/toggle/toggle.dart';
@@ -629,92 +631,157 @@ class _ThemeDropdown extends StatelessWidget {
             ready: (ps) => ps.map((p) => p.theme).whereType<AppTheme>(),
           );
 
-          return SettingsDropdown<String>(
-            key: const Key('ThemeSelectorDropdown'),
-            actions: [
-              SettingAction(
-                tooltip: LocaleKeys
-                    .settings_workspacePage_theme_uploadCustomThemeTooltip
-                    .tr(),
-                icon: const FlowySvg(FlowySvgs.folder_m, size: Size.square(20)),
-                onPressed: () => Dialogs.show(
-                  context,
-                  child: BlocProvider<DynamicPluginBloc>.value(
-                    value: context.read<DynamicPluginBloc>(),
-                    child: const FlowyDialog(
-                      constraints: BoxConstraints(maxHeight: 300),
-                      child: ThemeUploadWidget(),
-                    ),
+          return FutureBuilder<List<CustomThemeDefinition>>(
+            future: CustomThemeService.instance.loadCustomThemes(),
+            builder: (context, snapshot) {
+              final userThemes = snapshot.data ?? const <CustomThemeDefinition>[];
+              final allOfflineCustom = [
+                ...CustomThemeService.curatedPresets,
+                ...userThemes,
+              ];
+
+              return SettingsDropdown<String>(
+                key: const Key('ThemeSelectorDropdown'),
+                actions: [
+                  SettingAction(
+                    tooltip: 'Create or customize theme',
+                    icon: const Icon(Icons.palette_outlined, size: 19),
+                    onPressed: () {
+                      final activeDef = allOfflineCustom
+                          .where(
+                            (d) => d.name == appearance.appTheme.themeName,
+                          )
+                          .firstOrNull;
+                      showCustomThemeEditorDialog(
+                        context,
+                        initial: activeDef,
+                      );
+                    },
                   ),
-                ).then((val) {
-                  if (val != null && context.mounted) {
-                    showSnackBarMessage(
+                  SettingAction(
+                    tooltip: LocaleKeys
+                        .settings_workspacePage_theme_uploadCustomThemeTooltip
+                        .tr(),
+                    icon: const FlowySvg(FlowySvgs.folder_m, size: Size.square(20)),
+                    onPressed: () => Dialogs.show(
                       context,
-                      LocaleKeys.settings_appearance_themeUpload_uploadSuccess
-                          .tr(),
-                    );
-                  }
-                }),
-              ),
-              SettingAction(
-                icon: const FlowySvg(
-                  FlowySvgs.restore_s,
-                  size: Size.square(20),
-                ),
-                label: LocaleKeys.settings_common_reset.tr(),
-                onPressed: () => context
-                    .read<AppearanceSettingsCubit>()
-                    .setTheme(AppTheme.builtins.first.themeName),
-              ),
-            ],
-            onChanged: (theme) =>
-                context.read<AppearanceSettingsCubit>().setTheme(theme),
-            selectedOption: appearance.appTheme.themeName,
-            options: [
-              ...AppTheme.builtins.map(
-                (t) {
-                  final theme = isLightMode ? t.lightTheme : t.darkTheme;
-
-                  return buildDropdownMenuEntry<String>(
-                    context,
-                    selectedValue: appearance.appTheme.themeName,
-                    value: t.themeName,
-                    label: t.themeName,
-                    leadingWidget: _ThemeLeading(color: theme.sidebarBg),
-                  );
-                },
-              ),
-              ...?customThemes?.map(
-                (t) {
-                  final theme = isLightMode ? t.lightTheme : t.darkTheme;
-
-                  return buildDropdownMenuEntry<String>(
-                    context,
-                    selectedValue: appearance.appTheme.themeName,
-                    value: t.themeName,
-                    label: t.themeName,
-                    leadingWidget: _ThemeLeading(color: theme.sidebarBg),
-                    trailingWidget: FlowyIconButton(
-                      icon: const FlowySvg(FlowySvgs.delete_s),
-                      iconColorOnHover: Theme.of(context).colorScheme.onSurface,
-                      onPressed: () {
-                        context.read<DynamicPluginBloc>().add(
-                              DynamicPluginEvent.removePlugin(
-                                name: t.themeName,
-                              ),
-                            );
-
-                        if (appearance.appTheme.themeName == t.themeName) {
-                          context
-                              .read<AppearanceSettingsCubit>()
-                              .setTheme(AppTheme.builtins.first.themeName);
-                        }
-                      },
+                      child: BlocProvider<DynamicPluginBloc>.value(
+                        value: context.read<DynamicPluginBloc>(),
+                        child: const FlowyDialog(
+                          constraints: BoxConstraints(maxHeight: 300),
+                          child: ThemeUploadWidget(),
+                        ),
+                      ),
+                    ).then((val) {
+                      if (val != null && context.mounted) {
+                        showSnackBarMessage(
+                          context,
+                          LocaleKeys
+                              .settings_appearance_themeUpload_uploadSuccess
+                              .tr(),
+                        );
+                      }
+                    }),
+                  ),
+                  SettingAction(
+                    icon: const FlowySvg(
+                      FlowySvgs.restore_s,
+                      size: Size.square(20),
                     ),
-                  );
-                },
-              ),
-            ],
+                    label: LocaleKeys.settings_common_reset.tr(),
+                    onPressed: () => context
+                        .read<AppearanceSettingsCubit>()
+                        .setTheme(AppTheme.builtins.first.themeName),
+                  ),
+                ],
+                onChanged: (theme) =>
+                    context.read<AppearanceSettingsCubit>().setTheme(theme),
+                selectedOption: appearance.appTheme.themeName,
+                options: [
+                  ...AppTheme.builtins.map(
+                    (t) {
+                      final theme = isLightMode ? t.lightTheme : t.darkTheme;
+
+                      return buildDropdownMenuEntry<String>(
+                        context,
+                        selectedValue: appearance.appTheme.themeName,
+                        value: t.themeName,
+                        label: t.themeName,
+                        leadingWidget: _ThemeLeading(color: theme.sidebarBg),
+                      );
+                    },
+                  ),
+                  ...CustomThemeService.curatedPresets.map((def) {
+                    final appT = def.toAppTheme();
+                    final theme = isLightMode ? appT.lightTheme : appT.darkTheme;
+                    return buildDropdownMenuEntry<String>(
+                      context,
+                      selectedValue: appearance.appTheme.themeName,
+                      value: def.name,
+                      label: def.name,
+                      leadingWidget: _ThemeLeading(color: theme.sidebarBg),
+                    );
+                  }),
+                  ...userThemes.map((def) {
+                    final appT = def.toAppTheme();
+                    final theme = isLightMode ? appT.lightTheme : appT.darkTheme;
+                    return buildDropdownMenuEntry<String>(
+                      context,
+                      selectedValue: appearance.appTheme.themeName,
+                      value: def.name,
+                      label: '${def.name} (Custom)',
+                      leadingWidget: _ThemeLeading(color: theme.sidebarBg),
+                      trailingWidget: FlowyIconButton(
+                        icon: const FlowySvg(FlowySvgs.delete_s),
+                        iconColorOnHover:
+                            Theme.of(context).colorScheme.onSurface,
+                        onPressed: () async {
+                          await CustomThemeService.instance
+                              .deleteCustomTheme(def.name);
+                          if (context.mounted &&
+                              appearance.appTheme.themeName == def.name) {
+                            await context
+                                .read<AppearanceSettingsCubit>()
+                                .setTheme(AppTheme.builtins.first.themeName);
+                          }
+                        },
+                      ),
+                    );
+                  }),
+                  ...?customThemes?.map(
+                    (t) {
+                      final theme = isLightMode ? t.lightTheme : t.darkTheme;
+
+                      return buildDropdownMenuEntry<String>(
+                        context,
+                        selectedValue: appearance.appTheme.themeName,
+                        value: t.themeName,
+                        label: t.themeName,
+                        leadingWidget: _ThemeLeading(color: theme.sidebarBg),
+                        trailingWidget: FlowyIconButton(
+                          icon: const FlowySvg(FlowySvgs.delete_s),
+                          iconColorOnHover:
+                              Theme.of(context).colorScheme.onSurface,
+                          onPressed: () {
+                            context.read<DynamicPluginBloc>().add(
+                                  DynamicPluginEvent.removePlugin(
+                                    name: t.themeName,
+                                  ),
+                                );
+
+                            if (appearance.appTheme.themeName == t.themeName) {
+                              context
+                                  .read<AppearanceSettingsCubit>()
+                                  .setTheme(AppTheme.builtins.first.themeName);
+                            }
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              );
+            },
           );
         },
       ),

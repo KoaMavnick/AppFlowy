@@ -16,6 +16,8 @@ import 'package:appflowy/workspace/application/command_palette/command_palette_b
 import 'package:appflowy/workspace/application/notification/notification_service.dart';
 import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
 import 'package:appflowy/workspace/application/settings/appearance/base_appearance.dart';
+import 'package:appflowy/workspace/application/settings/appearance/custom_theme_service.dart';
+import 'package:appflowy/workspace/application/settings/appearance/semantic_theme_bridge.dart';
 import 'package:appflowy/workspace/application/settings/notifications/notification_settings_cubit.dart';
 import 'package:appflowy/workspace/application/sidebar/rename_view/rename_view_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
@@ -252,9 +254,11 @@ class _ApplicationWidgetState extends State<ApplicationWidget> {
                           .fontFamilyName;
 
                       return AnimatedAppFlowyTheme(
-                        data: brightness == Brightness.light
-                            ? themeBuilder.light(fontFamily: fontFamily)
-                            : themeBuilder.dark(fontFamily: fontFamily),
+                        data: NotelySemanticThemeBridge.build(
+                          appTheme: state.appTheme,
+                          brightness: brightness,
+                          fontFamily: fontFamily,
+                        ),
                         child: MediaQuery(
                           // use the 1.0 as the textScaleFactor to avoid the text size
                           //  affected by the system setting.
@@ -313,6 +317,9 @@ Future<AppTheme> appTheme(String themeName) async {
     return AppTheme.fallback;
   } else {
     try {
+      final custom =
+          await CustomThemeService.instance.resolveThemeByName(themeName);
+      if (custom != null) return custom;
       return await AppTheme.fromName(themeName);
     } catch (e) {
       return AppTheme.fallback;
