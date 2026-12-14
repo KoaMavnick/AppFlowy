@@ -3,6 +3,7 @@ import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:appflowy/plugins/security/security_vault_service.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-search/notification.pb.dart';
@@ -72,8 +73,11 @@ class SearchResponseStream {
 
     if (searchState.hasResponse()) {
       if (searchState.response.hasSearchResult()) {
+        final safeItems = searchState.response.searchResult.items
+            .where((it) => !SecurityVaultService.instance.isViewLocked(it.id))
+            .toList();
         _onServerItems?.call(
-          searchState.response.searchResult.items,
+          safeItems,
           searchId,
           searchState.response.searching,
           searchState.response.generatingAiSummary,
@@ -89,8 +93,11 @@ class SearchResponseStream {
       }
 
       if (searchState.response.hasLocalSearchResult()) {
+        final safeLocal = searchState.response.localSearchResult.items
+            .where((it) => !SecurityVaultService.instance.isViewLocked(it.id))
+            .toList();
         _onLocalItems?.call(
-          searchState.response.localSearchResult.items,
+          safeLocal,
           searchId,
         );
       }

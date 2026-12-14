@@ -3,6 +3,8 @@ import 'package:appflowy/features/share_tab/data/models/share_access_level.dart'
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/security/security_vault_service.dart';
+import 'package:appflowy/plugins/security/security_widgets.dart';
 import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
@@ -164,6 +166,16 @@ class _MoreViewActionsState extends State<MoreViewActions> {
             margin: const EdgeInsets.symmetric(horizontal: 6),
             onTap: () {
               PopoverContainer.of(context).close();
+              if (SecurityVaultService.instance.isViewLocked(view.id)) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Unlock encrypted page before exporting as template.',
+                    ),
+                  ),
+                );
+                return;
+              }
               showSaveAsTemplateDialog(context, view: view);
             },
             leftIconBuilder: (_) => Icon(
@@ -178,6 +190,32 @@ class _MoreViewActionsState extends State<MoreViewActions> {
             ),
           ),
         ),
+        if (widget.view.isDocument)
+          Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(vertical: 2.0),
+            child: FlowyIconTextButton(
+              margin: const EdgeInsets.symmetric(horizontal: 6),
+              onTap: () {
+                PopoverContainer.of(context).close();
+                showPageEncryptionDialog(context, view: view);
+              },
+              leftIconBuilder: (_) => Icon(
+                SecurityVaultService.instance.isViewLocked(view.id)
+                    ? Icons.lock_open_rounded
+                    : Icons.enhanced_encryption_outlined,
+                size: 16,
+                color: Theme.of(context).iconTheme.color,
+              ),
+              iconPadding: 10.0,
+              textBuilder: (_) => FlowyText(
+                SecurityVaultService.instance.isViewLocked(view.id)
+                    ? 'Unlock encrypted page...'
+                    : 'Encrypt & lock page...',
+                figmaLineHeight: 18.0,
+              ),
+            ),
+          ),
         ViewAction(
           type: ViewMoreActionType.divider,
           view: view,

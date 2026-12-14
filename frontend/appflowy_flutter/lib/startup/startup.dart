@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:appflowy/plugins/security/security_vault_service.dart';
 import 'package:appflowy/workspace/application/settings/appearance/custom_font_service.dart';
 import 'package:appflowy/workspace/application/sidebar/sidebar_customization_service.dart';
 import 'package:synchronized/synchronized.dart';
@@ -338,5 +339,6 @@ class _LoadNotelyCustomizationTask extends LaunchTask {
     await super.initialize(context);
     unawaited(CustomFontService.instance.loadCustomFonts());
     unawaited(SidebarCustomizationService.instance.load());
+    unawaited(SecurityVaultService.instance.initialize());
   }
 }

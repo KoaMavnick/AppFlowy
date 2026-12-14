@@ -71,7 +71,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **44.** Media/file storage provider abstraction (Local default, Firebase Storage fully wired, S3-compatible provider R2/B2/MinIO) — `MediaStorageProvider` (`LocalMediaStorageProvider`, wired `FirebaseMediaStorageProvider`, `S3CompatibleMediaStorageProvider` w/ AWS SigV4, plus `GoogleDriveMediaStorageStub` stub) + Settings UI in Manage Data
 
 ## K. Security
-- [ ] **45.** Optional App Lock (PIN/password + biometrics + auto-lock timeout) & per-page/per-wiki AES-256-GCM encryption at rest (excluded from search previews, AI context, exports unless unlocked)
+- [x] **45.** Optional App Lock (PIN/password + biometrics + auto-lock timeout) & per-page/per-wiki AES-256-GCM encryption at rest (excluded from search previews, AI context, exports unless unlocked) — Pure-Dart NIST-verified AES-256-GCM + PBKDF2-HMAC-SHA256 (`NotelyCrypto`, `SecurityVaultService`), `AppLockGate` inactivity timer, search/AI/export exclusion, explicit unrecoverable-password warning (Android `BiometricPrompt` deferred to PIN/password in headless-safe baseline)
 
 ## L. Productivity, Widgets & Notifications
 - [ ] **46.** Global Tasks / To-do aggregator view pulling todos across workspace + quick-add

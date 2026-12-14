@@ -1,0 +1,377 @@
+import 'package:appflowy/plugins/ai_byok/notely_ai_byok_service.dart';
+import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
+import 'package:appflowy/plugins/document/application/document_service.dart';
+import 'package:appflowy/plugins/security/security_vault_service.dart';
+import 'package:appflowy/workspace/presentation/settings/shared/settings_category.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:flutter/material.dart';
+
+/// Wraps a workspace root screen with inactivity tracking and the App Lock
+/// screen when enabled and locked.
+class AppLockGate extends StatefulWidget {
+  const AppLockGate({
+    super.key,
+    required this.child,
+  });
+
+  final Widget child;
+
+  @override
+  State<AppLockGate> createState() => _AppLockGateState();
+}
+
+class _AppLockGateState extends State<AppLockGate> {
+  final TextEditingController _pinCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    SecurityVaultService.instance.initialize();
+  }
+
+  @override
+  void dispose() {
+    _pinCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _attemptUnlock() async {
+    final ok = await SecurityVaultService.instance.unlockAppWithPassword(
+      _pinCtrl.text,
+    );
+    if (!mounted) return;
+    if (ok) {
+      _pinCtrl.clear();
+      setState(() => _error = null);
+    } else {
+      setState(() => _error = 'Incorrect PIN or password.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => SecurityVaultService.instance.recordActivity(),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: SecurityVaultService.instance.appLockedNotifier,
+        builder: (context, locked, _) {
+          return Stack(
+            children: [
+              widget.child,
+              if (locked)
+                Positioned.fill(
+                  child: Material(
+                    color: theme.scaffoldBackgroundColor,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 360),
+                        child: Card(
+                          elevation: 4,
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 40,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                const SizedBox(height: 12),
+                                const Text(
+                                  'Notely is Locked',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Enter your App Lock password or PIN to continue.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: theme.hintColor,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                TextField(
+                                  controller: _pinCtrl,
+                                  obscureText: true,
+                                  autofocus: true,
+                                  decoration: InputDecoration(
+                                    labelText: 'PIN / Password',
+                                    errorText: _error,
+                                    isDense: true,
+                                    border: const OutlineInputBorder(),
+                                  ),
+                                  onSubmitted: (_) => _attemptUnlock(),
+                                ),
+                                const SizedBox(height: 14),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: FilledButton(
+                                    onPressed: _attemptUnlock,
+                                    child: const Text('Unlock Notely'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class NotelySecuritySettingsSection extends StatefulWidget {
+  const NotelySecuritySettingsSection({super.key});
+
+  @override
+  State<NotelySecuritySettingsSection> createState() =>
+      _NotelySecuritySettingsSectionState();
+}
+
+class _NotelySecuritySettingsSectionState
+    extends State<NotelySecuritySettingsSection> {
+  final TextEditingController _pinCtrl = TextEditingController();
+  late AppLockConfig _cfg = SecurityVaultService.instance.config;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SecurityVaultService.instance.initialize().then((_) {
+      if (mounted) {
+        setState(() {
+          _cfg = SecurityVaultService.instance.config;
+          _ready = true;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _pinCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_ready) return const SizedBox.shrink();
+    return SettingsCategory(
+      title: 'Security & App Lock',
+      description:
+          'Protect your local Notely workspace with an App Lock PIN/password and auto-lock timeout.',
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Enable App Lock'),
+          value: _cfg.enabled,
+          onChanged: (v) async {
+            if (!v) {
+              await SecurityVaultService.instance.configureAppLock(
+                enabled: false,
+              );
+              if (mounted) setState(() => _cfg = SecurityVaultService.instance.config);
+            } else {
+              setState(() => _cfg = _cfg.copyWith(enabled: true));
+            }
+          },
+        ),
+        if (_cfg.enabled) ...[
+          TextField(
+            controller: _pinCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Set / Change PIN or Password',
+              isDense: true,
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            // ignore: deprecated_member_use
+            value: _cfg.autoLockMinutes,
+            decoration: const InputDecoration(
+              labelText: 'Auto-lock inactivity timeout',
+              isDense: true,
+              border: OutlineInputBorder(),
+            ),
+            items: const [
+              DropdownMenuItem(value: 1, child: Text('1 minute')),
+              DropdownMenuItem(value: 5, child: Text('5 minutes')),
+              DropdownMenuItem(value: 15, child: Text('15 minutes')),
+              DropdownMenuItem(value: 0, child: Text('Never (manual only)')),
+            ],
+            onChanged: (mins) {
+              if (mins != null) {
+                setState(() => _cfg = _cfg.copyWith(autoLockMinutes: mins));
+              }
+            },
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            children: [
+              FilledButton(
+                onPressed: () async {
+                  await SecurityVaultService.instance.configureAppLock(
+                    enabled: true,
+                    newPinOrPassword:
+                        _pinCtrl.text.isEmpty ? null : _pinCtrl.text,
+                    autoLockMinutes: _cfg.autoLockMinutes,
+                    biometricsEnabled: _cfg.biometricsEnabled,
+                  );
+                  _pinCtrl.clear();
+                  if (context.mounted) {
+                    setState(() => _cfg = SecurityVaultService.instance.config);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('App Lock settings saved.')),
+                    );
+                  }
+                },
+                child: const Text('Save App Lock'),
+              ),
+              OutlinedButton.icon(
+                onPressed: SecurityVaultService.instance.lockAppNow,
+                icon: const Icon(Icons.lock_rounded, size: 15),
+                label: const Text('Lock Now'),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Dialog for encrypting/locking or decrypting/unlocking an individual page or
+/// wiki locally using AES-256-GCM.
+Future<void> showPageEncryptionDialog(
+  BuildContext context, {
+  required ViewPB view,
+}) async {
+  await SecurityVaultService.instance.initialize();
+  if (!context.mounted) return;
+  final isLocked = SecurityVaultService.instance.isViewLocked(view.id);
+  final pwCtrl = TextEditingController();
+  String? errorMsg;
+
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) => AlertDialog(
+        title: Text(
+          isLocked
+              ? 'Unlock Encrypted Page'
+              : 'Encrypt & Lock Page (AES-256-GCM)',
+        ),
+        content: SizedBox(
+          width: 390,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!isLocked)
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    color: Theme.of(ctx)
+                        .colorScheme
+                        .error
+                        .withValues(alpha: 0.10),
+                    border: Border.all(
+                      color: Theme.of(ctx)
+                          .colorScheme
+                          .error
+                          .withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: const Text(
+                    'WARNING: If you forget this password, this encrypted page CANNOT be recovered. Notely has no password reset or backdoor. Locked pages are hidden from search previews, AI context, and exports.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+              TextField(
+                controller: pwCtrl,
+                obscureText: true,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Encryption Password',
+                  errorText: errorMsg,
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final pw = pwCtrl.text;
+              if (pw.length < 4) {
+                setLocal(() => errorMsg = 'Use at least 4 characters.');
+                return;
+              }
+              try {
+                if (isLocked) {
+                  await SecurityVaultService.instance.unlockAndDecryptView(
+                    viewId: view.id,
+                    password: pw,
+                  );
+                } else {
+                  Map<String, dynamic>? docJson;
+                  final active = NotelyActiveEditorRegistry.get(view.id);
+                  if (active != null) {
+                    docJson = active.document.toJson();
+                  } else {
+                    final res = await DocumentService().openDocument(
+                      documentId: view.id,
+                    );
+                    res.fold(
+                      (pb) => docJson = pb.toDocument()?.toJson(),
+                      (_) {},
+                    );
+                  }
+                  if (docJson == null) {
+                    setLocal(() => errorMsg = 'Could not read document.');
+                    return;
+                  }
+                  await SecurityVaultService.instance.encryptViewDocument(
+                    viewId: view.id,
+                    password: pw,
+                    documentJson: docJson!,
+                  );
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+              } catch (e) {
+                setLocal(() => errorMsg = e.toString());
+              }
+            },
+            child: Text(isLocked ? 'Unlock Page' : 'Encrypt & Lock'),
+          ),
+        ],
+      ),
+    ),
+  );
+  pwCtrl.dispose();
+}

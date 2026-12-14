@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/plugins/blank/blank.dart';
+import 'package:appflowy/plugins/security/security_widgets.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/startup/tasks/memory_leak_detector.dart';
@@ -155,12 +156,14 @@ class DesktopHomeScreen extends StatelessWidget {
                       },
                       child: HomeHotKeys(
                         userProfile: userProfile,
-                        child: FlowyContainer(
-                          Theme.of(context).colorScheme.surface,
-                          child: _buildBody(
-                            context,
-                            userProfile,
-                            workspaceLatest,
+                        child: AppLockGate(
+                          child: FlowyContainer(
+                            Theme.of(context).colorScheme.surface,
+                            child: _buildBody(
+                              context,
+                              userProfile,
+                              workspaceLatest,
+                            ),
                           ),
                         ),
                       ),
