@@ -1,6 +1,9 @@
 package io.appflowy.appflowy
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -16,12 +19,52 @@ import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
   private val secureChannel = "io.notely.app/secure_store"
+  private val widgetChannel = "io.notely.app/widget"
+  private val notifChannel = "io.notely.app/notifications"
   private val keyAlias = "notely_master_aes_key_v1"
   private val prefsName = "notely_secure_keystore_blobs"
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
-    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, secureChannel)
+    val messenger = flutterEngine.dartExecutor.binaryMessenger
+
+    MethodChannel(messenger, widgetChannel)
+      .setMethodCallHandler { call, result ->
+        when (call.method) {
+          "updateWidgetSnapshot" -> {
+            val json = call.argument<String>("snapshotJson") ?: "{}"
+            NotelyWidgetProvider.pushSnapshot(this, json)
+            result.success(null)
+          }
+          else -> result.notImplemented()
+        }
+      }
+
+    MethodChannel(messenger, notifChannel)
+      .setMethodCallHandler { call, result ->
+        when (call.method) {
+          "requestPermission" -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+              checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+              requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4001)
+            }
+            NotelyReminderReceiver.ensureChannel(this)
+            result.success(null)
+          }
+          "scheduleReminder" -> {
+            val id = call.argument<Int>("id") ?: 1
+            val title = call.argument<String>("title") ?: "Notely"
+            val body = call.argument<String>("body") ?: ""
+            val triggerAtMs = call.argument<Number>("triggerAtMs")?.toLong() ?: 0L
+            NotelyReminderReceiver.scheduleAlarm(this, id, title, body, triggerAtMs)
+            result.success(null)
+          }
+          else -> result.notImplemented()
+        }
+      }
+
+    MethodChannel(messenger, secureChannel)
       .setMethodCallHandler { call, result ->
         try {
           when (call.method) {

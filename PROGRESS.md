@@ -74,10 +74,10 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked
 - [x] **45.** Optional App Lock (PIN/password + biometrics + auto-lock timeout) & per-page/per-wiki AES-256-GCM encryption at rest (excluded from search previews, AI context, exports unless unlocked) — Pure-Dart NIST-verified AES-256-GCM + PBKDF2-HMAC-SHA256 (`NotelyCrypto`, `SecurityVaultService`), `AppLockGate` inactivity timer, search/AI/export exclusion, explicit unrecoverable-password warning (Android `BiometricPrompt` deferred to PIN/password in headless-safe baseline)
 
 ## L. Productivity, Widgets & Notifications
-- [ ] **46.** Global Tasks / To-do aggregator view pulling todos across workspace + quick-add
-- [ ] **47.** Habit tracker (daily check-ins, streaks, GitHub-style contribution heatmap, notes)
-- [ ] **48.** Desktop mini-window / system tray quick tasks+habits & Android native home-screen widget (Kotlin AppWidgetProvider)
-- [ ] **49.** Local notifications on Linux desktop (`local_notifier`) and Android (`NotificationManager`/scheduled alarms surviving reboot for tasks/habits/calendar)
+- [x] **46.** Global Tasks / To-do aggregator view pulling todos across workspace + quick-add — `ProductivityStore` + `GlobalTasksPanel` (`/tasks`) scanning unlocked workspace todo blocks + meeting action items + quick-add
+- [x] **47.** Habit tracker (daily check-ins, streaks, GitHub-style contribution heatmap, notes) — `HabitTrackerPanel` (`/habit`) with daily toggles, streak tracking, and 26-week contribution heatmap `CustomPainter`
+- [x] **48.** Desktop mini-window / system tray quick tasks+habits & Android native home-screen widget (Kotlin AppWidgetProvider) — Desktop pinned always-on-top mini focus window (`window_manager`) + native Kotlin `NotelyWidgetProvider` synced via `io.notely.app/widget` (note: desktop uses an in-app sidebar launcher + always-on-top window rather than an OS system-tray icon)
+- [x] **49.** Local notifications on Linux desktop (`local_notifier`) and Android (`NotificationManager`/scheduled alarms surviving reboot for tasks/habits/calendar) — Desktop `local_notifier` poll scheduler + Android `NotelyReminderReceiver` (`POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM` / inexact fallback, `BOOT_COMPLETED` alarm restoration)
 
 ## Final Steps
 - [ ] **50.** Full regression pass (Linux & Android builds verified, tests green, `PROGRESS.md` finalized, `docs/CHANGELOG.md` written)

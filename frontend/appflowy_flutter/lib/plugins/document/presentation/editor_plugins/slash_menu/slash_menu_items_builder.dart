@@ -157,6 +157,8 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     // dashboard, layout & media blocks
     tabbedBlockSlashMenuItem,
     calendarMeetingsSlashMenuItem,
+    globalTasksSlashMenuItem,
+    habitTrackerSlashMenuItem,
     breadcrumbsSlashMenuItem,
     actionButtonSlashMenuItem,
     syncedBlockSlashMenuItem,
@@ -232,6 +234,8 @@ List<SelectionMenuItem> _simpleTableSlashMenuItems() {
     // dashboard, layout & media blocks
     tabbedBlockSlashMenuItem,
     calendarMeetingsSlashMenuItem,
+    globalTasksSlashMenuItem,
+    habitTrackerSlashMenuItem,
     breadcrumbsSlashMenuItem,
     actionButtonSlashMenuItem,
     syncedBlockSlashMenuItem,

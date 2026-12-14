@@ -1,5 +1,6 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/productivity/productivity_blocks.dart';
 import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
@@ -32,13 +33,29 @@ class SidebarFooter extends StatelessWidget {
           valueListenable: SidebarCustomizationService.instance.notifier,
           builder: (context, cfg, _) {
             final showTrash = cfg.isVisible(SidebarSectionId.trash);
-            return Row(
+            return Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const Expanded(child: SidebarTemplateButton()),
-                if (showTrash) ...[
-                  _buildVerticalDivider(context),
-                  const Expanded(child: SidebarTrashButton()),
-                ],
+                SidebarFooterButton(
+                  leftIconSize: const Size.square(16.0),
+                  leftIcon: Icon(
+                    Icons.checklist_rtl_rounded,
+                    size: 16,
+                    color: Theme.of(context).iconTheme.color,
+                  ),
+                  text: 'Tasks & Habits Mini',
+                  onTap: () => openDesktopMiniTasksWindow(context),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Expanded(child: SidebarTemplateButton()),
+                    if (showTrash) ...[
+                      _buildVerticalDivider(context),
+                      const Expanded(child: SidebarTrashButton()),
+                    ],
+                  ],
+                ),
               ],
             );
           },

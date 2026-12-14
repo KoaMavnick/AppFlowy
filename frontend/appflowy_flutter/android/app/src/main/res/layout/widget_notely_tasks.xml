@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="#FF191919">
+
+    <TextView
+        android:id="@+id/notely_widget_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Notely Tasks &amp; Habits"
+        android:textColor="#FFEBEBEB"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:paddingBottom="6dp" />
+
+    <TextView
+        android:id="@+id/notely_widget_item_0"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingVertical="4dp"
+        android:text="Tap to complete or open Notely"
+        android:textColor="#FFD0D0CE"
+        android:textSize="12.5sp" />
+
+    <TextView
+        android:id="@+id/notely_widget_item_1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingVertical="4dp"
+        android:textColor="#FFD0D0CE"
+        android:textSize="12.5sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/notely_widget_item_2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingVertical="4dp"
+        android:textColor="#FFD0D0CE"
+        android:textSize="12.5sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/notely_widget_item_3"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingVertical="4dp"
+        android:textColor="#FF9B9A97"
+        android:textSize="12sp"
+        android:visibility="gone" />
+</LinearLayout>

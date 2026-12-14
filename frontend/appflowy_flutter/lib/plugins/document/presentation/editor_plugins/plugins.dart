@@ -1,4 +1,5 @@
 export 'package:appflowy/plugins/calendar_meetings/calendar_meetings_block.dart';
+export 'package:appflowy/plugins/productivity/productivity_blocks.dart';
 export 'actions/block_action_list.dart';
 export 'actions/option/option_actions.dart';
 export 'ai/ai_writer_block_component.dart';

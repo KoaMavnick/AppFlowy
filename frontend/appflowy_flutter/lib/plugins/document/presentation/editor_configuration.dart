@@ -478,6 +478,12 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
     CalendarMeetingsBlockKeys.type: CalendarMeetingsBlockComponentBuilder(
       configuration: configuration,
     ),
+    GlobalTasksBlockKeys.type: GlobalTasksBlockComponentBuilder(
+      configuration: configuration,
+    ),
+    HabitTrackerBlockKeys.type: HabitTrackerBlockComponentBuilder(
+      configuration: configuration,
+    ),
     ...NotelyWritingFormats.buildBlockBuilders(configuration),
   };
 
