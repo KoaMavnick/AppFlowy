@@ -385,15 +385,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
         // customize the context menu items
         contextMenuItems: customContextMenuItems,
         // customize the header and footer.
-        header: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.header != null) widget.header!,
-            if (!isViewDeleted && isEditable && !widget.shrinkWrap)
-              NotelyStudioQuickBar(editorState: widget.editorState),
-          ],
-        ),
+        header: widget.header,
         autoScrollEdgeOffset: UniversalPlatform.isDesktopOrWeb
             ? 250
             : appFlowyEditorAutoScrollEdgeOffset,

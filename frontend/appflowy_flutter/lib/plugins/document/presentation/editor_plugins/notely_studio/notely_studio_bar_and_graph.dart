@@ -1,228 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:appflowy/plugins/document/application/document_bloc.dart';
-import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/mind_map_canvas_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_note_linker.dart';
-import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_writing_formats.dart';
-import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/visual_wiki_board_block.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:universal_platform/universal_platform.dart';
-
-/// Quick action bar placed above every note for 1-click access to:
-/// - Mind Map & Freeform Canvas
-/// - Canva-style Visual Wiki Studio
-/// - Obsidian `[[Wiki-Link]]` note linker / creator
-/// - Interactive Knowledge Graph & Backlinks
-class NotelyStudioQuickBar extends StatelessWidget {
-  const NotelyStudioQuickBar({
-    super.key,
-    required this.editorState,
-  });
-
-  final EditorState editorState;
-
-  /// Screenplay + Novel formatting menu: turns the current line into any
-  /// writing element, or inserts a full template.
-  Widget _buildWritingMenu(BuildContext context) {
-    return PopupMenuButton<String>(
-      tooltip: 'Screenplay & novel formats',
-      onSelected: (value) async {
-        if (value == '__screenplay_template') {
-          await NotelyWritingFormats.insertNodes(
-            editorState,
-            NotelyWritingFormats.screenplayTemplate(),
-          );
-        } else if (value == '__novel_template') {
-          await NotelyWritingFormats.insertNodes(
-            editorState,
-            NotelyWritingFormats.novelTemplate(),
-          );
-        } else {
-          await NotelyWritingFormats.convertSelectionTo(editorState, value);
-        }
-      },
-      itemBuilder: (_) => [
-        const PopupMenuItem<String>(
-          enabled: false,
-          height: 28,
-          child: Text(
-            'SCREENPLAY  (Tab cycles type, Enter flows to next)',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-          ),
-        ),
-        for (final e in NotelyWritingFormats.screenplayElements)
-          PopupMenuItem<String>(
-            value: e.type,
-            height: 36,
-            child: Row(
-              children: [
-                Icon(e.icon, size: 17),
-                const SizedBox(width: 10),
-                Text(e.label),
-              ],
-            ),
-          ),
-        const PopupMenuItem<String>(
-          value: '__screenplay_template',
-          height: 36,
-          child: Text('+ Insert screenplay template'),
-        ),
-        const PopupMenuDivider(),
-        const PopupMenuItem<String>(
-          enabled: false,
-          height: 28,
-          child: Text(
-            'NOVEL / FICTION',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-          ),
-        ),
-        for (final e in NotelyWritingFormats.novelElements)
-          PopupMenuItem<String>(
-            value: e.type,
-            height: 36,
-            child: Row(
-              children: [
-                Icon(e.icon, size: 17),
-                const SizedBox(width: 10),
-                Text(e.label),
-              ],
-            ),
-          ),
-        const PopupMenuItem<String>(
-          value: '__novel_template',
-          height: 36,
-          child: Text('+ Insert novel template'),
-        ),
-      ],
-      child: const _StudioChipBody(
-        icon: Icons.edit_note_rounded,
-        color: Color(0xFFF59E0B),
-        label: 'Writing formats \u25be',
-      ),
-    );
-  }
-
-  Future<void> _insertStudioNode(Node newNode) async {
-    final selection = editorState.selection;
-    final rootChildren = editorState.document.root.children;
-    final insertIndex = selection != null && selection.end.path.isNotEmpty
-        ? (selection.end.path.first + 1).clamp(0, rootChildren.length)
-        : rootChildren.length;
-    final txn = editorState.transaction
-      ..insertNode([insertIndex], newNode)
-      ..insertNode([insertIndex + 1], paragraphNode());
-    await editorState.apply(txn);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final docBloc = context.read<DocumentBloc?>();
-    final currentViewId = docBloc?.documentId ?? '';
-    final horizontalPad = UniversalPlatform.isMobile ? 16.0 : 44.0;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(horizontalPad, 6, horizontalPad, 4),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            _StudioActionChip(
-              icon: Icons.account_tree_rounded,
-              color: const Color(0xFF4F46E5),
-              label: '+ Mind Map / Canvas',
-              onTap: () => _insertStudioNode(mindMapCanvasNode()),
-            ),
-            const SizedBox(width: 8),
-            _StudioActionChip(
-              icon: Icons.dashboard_customize_rounded,
-              color: const Color(0xFFEC4899),
-              label: '+ Visual Wiki (Canva)',
-              onTap: () => _insertStudioNode(visualWikiBoardNode()),
-            ),
-            const SizedBox(width: 8),
-            _StudioActionChip(
-              icon: Icons.link_rounded,
-              color: const Color(0xFF0EA5E9),
-              label: '[[ Link Note',
-              onTap: () => NotelyNoteLinker.insertInlineWikiLink(
-                context,
-                editorState,
-                currentViewId,
-              ),
-            ),
-            const SizedBox(width: 8),
-            _StudioActionChip(
-              icon: Icons.hub_rounded,
-              color: const Color(0xFF10B981),
-              label: 'Note Graph & Backlinks',
-              onTap: () => showNotelyKnowledgeGraphDialog(
-                context,
-                editorState: editorState,
-                currentViewId: currentViewId,
-              ),
-            ),
-            const SizedBox(width: 8),
-            _buildWritingMenu(context),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StudioActionChip extends StatelessWidget {
-  const _StudioActionChip({
-    required this.icon,
-    required this.color,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color color;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: isDark ? 0.18 : 0.10),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: color.withValues(alpha: 0.35),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 14.5, color: color),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? Colors.white : const Color(0xFF1E293B),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Obsidian-style Backlinks & Outgoing Links panel shown in the document footer.
 class NotelyBacklinksFooter extends StatefulWidget {
@@ -241,6 +23,7 @@ class NotelyBacklinksFooter extends StatefulWidget {
 
 class _NotelyBacklinksFooterState extends State<NotelyBacklinksFooter> {
   Future<NotelyGraphData>? _graphFuture;
+  bool _expanded = false;
 
   @override
   void initState() {
@@ -270,7 +53,8 @@ class _NotelyBacklinksFooterState extends State<NotelyBacklinksFooter> {
     }
 
     final horizontalPad = UniversalPlatform.isMobile ? 16.0 : 44.0;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return FutureBuilder<NotelyGraphData>(
       future: _graphFuture,
@@ -282,88 +66,117 @@ class _NotelyBacklinksFooterState extends State<NotelyBacklinksFooter> {
         }
 
         return Padding(
-          padding: EdgeInsets.fromLTRB(horizontalPad, 24, horizontalPad, 16),
+          padding: EdgeInsets.fromLTRB(horizontalPad, 20, horizontalPad, 14),
           child: Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: isDark
-                  ? const Color(0xFF1E293B).withValues(alpha: 0.55)
-                  : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(12),
+              color: theme.cardColor.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(8),
               border: Border.all(
-                color: Theme.of(context).dividerColor.withValues(alpha: 0.4),
+                color: theme.dividerColor.withValues(alpha: 0.5),
               ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.hub_rounded,
-                      size: 16,
-                      color: Color(0xFF10B981),
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => setState(() => _expanded = !_expanded),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _expanded
+                              ? Icons.expand_more_rounded
+                              : Icons.chevron_right_rounded,
+                          size: 16,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.link_rounded,
+                          size: 14,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Backlinks (${data.incomingToCurrent.length}) · Outgoing (${data.outgoingFromCurrent.length})',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        if (_expanded) ...[
+                          IconButton(
+                            tooltip: 'Refresh links',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.refresh_rounded,
+                              size: 14,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            onPressed: _refresh,
+                          ),
+                          TextButton(
+                            onPressed: () => showNotelyKnowledgeGraphDialog(
+                              context,
+                              editorState: widget.editorState,
+                              currentViewId: widget.currentViewId,
+                            ),
+                            child: const Text(
+                              'Graph',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(width: 6),
+                  ),
+                ),
+                if (_expanded) ...[
+                  if (data.incomingToCurrent.isNotEmpty) ...[
+                    const SizedBox(height: 6),
                     Text(
-                      'Connected Notes (${data.incomingToCurrent.length} backlinks · ${data.outgoingFromCurrent.length} outgoing)',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
+                      'Backlinks',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const Spacer(),
-                    IconButton(
-                      tooltip: 'Refresh links',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.refresh_rounded, size: 15),
-                      onPressed: _refresh,
-                    ),
-                    TextButton.icon(
-                      onPressed: () => showNotelyKnowledgeGraphDialog(
-                        context,
-                        editorState: widget.editorState,
-                        currentViewId: widget.currentViewId,
-                      ),
-                      icon: const Icon(Icons.bubble_chart_rounded, size: 15),
-                      label: const Text(
-                        'Open Graph',
-                        style: TextStyle(fontSize: 12),
-                      ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final v in data.incomingToCurrent)
+                          _buildNoteLinkButton(context, v),
+                      ],
                     ),
                   ],
-                ),
-                if (data.incomingToCurrent.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Linked to this note (Backlinks):',
-                    style: TextStyle(fontSize: 11.5, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final v in data.incomingToCurrent)
-                        _buildNotePill(context, v, incoming: true),
-                    ],
-                  ),
-                ],
-                if (data.outgoingFromCurrent.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Outgoing links from this note:',
-                    style: TextStyle(fontSize: 11.5, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final v in data.outgoingFromCurrent)
-                        _buildNotePill(context, v, incoming: false),
-                    ],
-                  ),
+                  if (data.outgoingFromCurrent.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Outgoing links',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final v in data.outgoingFromCurrent)
+                          _buildNoteLinkButton(context, v),
+                      ],
+                    ),
+                  ],
                 ],
               ],
             ),
@@ -373,28 +186,37 @@ class _NotelyBacklinksFooterState extends State<NotelyBacklinksFooter> {
     );
   }
 
-  Widget _buildNotePill(
-    BuildContext context,
-    ViewPB view, {
-    required bool incoming,
-  }) {
-    final color = incoming ? const Color(0xFF10B981) : const Color(0xFF6366F1);
+  Widget _buildNoteLinkButton(BuildContext context, ViewPB view) {
+    final theme = Theme.of(context);
     final iconStr = view.icon.value.isNotEmpty ? view.icon.value : '📄';
-    return ActionChip(
-      visualDensity: VisualDensity.compact,
-      avatar: Text(iconStr, style: const TextStyle(fontSize: 12)),
-      label: Text(
-        view.name,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-      onPressed: () => NotelyNoteLinker.openLinkedNote(
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => NotelyNoteLinker.openLinkedNote(
         context,
         widget.editorState,
         view.id,
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: theme.dividerColor.withValues(alpha: 0.6)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(iconStr, style: const TextStyle(fontSize: 12)),
+            const SizedBox(width: 5),
+            Text(
+              view.name,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -724,45 +546,4 @@ class _GraphEdgePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GraphEdgePainter oldDelegate) => true;
-}
-
-/// Pill used as the visual for popup-menu chips in the studio bar.
-class _StudioChipBody extends StatelessWidget {
-  const _StudioChipBody({
-    required this.icon,
-    required this.color,
-    required this.label,
-  });
-
-  final IconData icon;
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.18 : 0.10),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14.5, color: color),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: isDark ? Colors.white : const Color(0xFF1E293B),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
