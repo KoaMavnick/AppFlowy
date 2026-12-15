@@ -262,14 +262,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: notely-latest
+          target_commitish: ${{ github.sha }}
+          make_latest: true
           name: Notely (Linux & Android)
           body: |
-            Automated Notely build combining AppFlowy + Notion + Obsidian + Canva:
-            - Interactive Mind Map & Freeform Canvas (`/mindmap` or top Studio bar)
-            - Drag-and-drop Visual Wiki Studio (`/wiki` or top Studio bar)
-            - Bidirectional `[[Wiki-Links]]`, Backlinks footer & Force-Directed Knowledge Graph
-            - Firebase Auth (Google Sign-In + Email/Password) & offline-first real-time Firestore sync
-            - Built-in GitHub Release Auto-Updater for Linux & Android
+            Automated Notely build (Linux AppImage / .deb / .tar.gz + Android APK):
+            - Offline-first Workspace, Databases, Linked Views, Formulas, Rollups & Timeline View
+            - Project-based Writing Studio (Novel / Screenplay), Beat Boards, Fountain & PDF export
+            - Infinite Whiteboard canvas, `/card` & `/cardgroup` blocks, and Column editing isolation
+            - User Templates & Template Edit Mode, Calendar & Meetings, Global Tasks & Habit Tracker
+            - BYOK AI, AES-256-GCM Page Locks (preserving titles), Firebase Sync & Auto-Updater
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
