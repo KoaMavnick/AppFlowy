@@ -4,10 +4,14 @@ import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/templates/built_in_template_bundles.dart';
+import 'package:appflowy/workspace/application/templates/template_edit_session_service.dart';
 import 'package:appflowy/workspace/application/templates/template_engine_service.dart';
 import 'package:appflowy/workspace/application/templates/workspace_template_bundle.dart';
+import 'package:appflowy/workspace/presentation/settings/shared/settings_category.dart';
+import 'package:appflowy/workspace/presentation/settings/shared/single_setting_action.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -87,8 +91,10 @@ Future<void> showSaveAsTemplateDialog(
     description: result.description,
     icon: result.icon,
     category: result.category,
+    includeDatabaseRows: result.includeDatabaseRows,
   );
   await TemplateEngineService.instance.saveCustomTemplate(bundle);
+  await TemplateEngineService.instance.mirrorCustomTemplatesToBackupFile();
 
   if (result.alsoExportFile) {
     final exportedPath =
@@ -99,6 +105,95 @@ Future<void> showSaveAsTemplateDialog(
     }
   }
   showToastNotification(message: 'Saved "${bundle.name}" to My Templates');
+}
+
+/// Saves a selected group of editor blocks (including synced blocks & embedded
+/// database views) into a reusable user template in My Templates.
+Future<void> showSaveBlocksAsTemplateDialog(
+  BuildContext context, {
+  required List<Node> nodes,
+  String defaultTitle = 'Block Snippet',
+}) async {
+  if (nodes.isEmpty) return;
+  final result = await showDialog<_SaveTemplateFormResult>(
+    context: context,
+    builder: (_) => _SaveAsTemplateDialog(initialName: defaultTitle),
+  );
+  if (result == null) return;
+
+  final bundle =
+      await TemplateEngineService.instance.exportSelectedBlocksAsBundle(
+    selectedNodes: nodes,
+    name: result.name,
+    description: result.description,
+    icon: result.icon,
+    category: result.category,
+    includeDatabaseRows: result.includeDatabaseRows,
+  );
+  await TemplateEngineService.instance.saveCustomTemplate(bundle);
+  await TemplateEngineService.instance.mirrorCustomTemplatesToBackupFile();
+
+  if (result.alsoExportFile) {
+    final exportedPath =
+        await TemplateEngineService.instance.exportBundleToFile(bundle);
+    if (exportedPath != null) {
+      showToastNotification(message: 'Saved & exported to $exportedPath');
+      return;
+    }
+  }
+  showToastNotification(message: 'Saved "${bundle.name}" to My Templates');
+}
+
+/// Settings -> Manage Data card exposing the offline Template Manager and full
+/// user template backup export/restore.
+class NotelyTemplateSettingsSection extends StatelessWidget {
+  const NotelyTemplateSettingsSection({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsCategory(
+      title: 'Templates & Backups',
+      children: [
+        SingleSettingAction(
+          labelMaxLines: 3,
+          label:
+              'Manage user-made templates (rename, edit, duplicate, delete, or import/export .notelytpl files).',
+          buttonLabel: 'Template Manager',
+          onPressed: () => showTemplateGalleryDialog(context),
+        ),
+        const SizedBox(height: 8),
+        SingleSettingAction(
+          labelMaxLines: 3,
+          label:
+              'Back up all custom templates into a single portable JSON file (also mirrored automatically in your data directory).',
+          buttonLabel: 'Export Templates Backup',
+          onPressed: () async {
+            final saved = await TemplateEngineService.instance
+                .exportAllUserTemplatesBackupToFile();
+            if (saved != null) {
+              showToastNotification(message: 'Backed up templates to $saved');
+            }
+          },
+        ),
+        const SizedBox(height: 8),
+        SingleSettingAction(
+          labelMaxLines: 3,
+          label:
+              'Restore user templates from a previous backup (.json) or single .notelytpl file.',
+          buttonLabel: 'Restore Templates',
+          onPressed: () async {
+            final count = await TemplateEngineService.instance
+                .importUserTemplatesBackupFromFile();
+            if (count > 0) {
+              showToastNotification(
+                message: 'Restored $count user template(s)',
+              );
+            }
+          },
+        ),
+      ],
+    );
+  }
 }
 
 /// Notion-style starter pills shown inside empty documents & quick starters.
@@ -310,6 +405,7 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
   Future<void> _deleteCustom(TemplateBundle bundle) async {
     if (bundle.isBuiltIn) return;
     await TemplateEngineService.instance.deleteCustomTemplate(bundle.id);
+    await TemplateEngineService.instance.mirrorCustomTemplatesToBackupFile();
     await _load();
     if (mounted) {
       setState(() {
@@ -318,6 +414,196 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
         }
       });
     }
+  }
+
+  Future<void> _renameCustom(TemplateBundle bundle) async {
+    if (bundle.isBuiltIn) return;
+    final ctrl = TextEditingController(text: bundle.name);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename Template'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Template name'),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+            child: const Text('Rename'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (newName == null || newName.trim().isEmpty) return;
+    final renamed = await TemplateEngineService.instance.renameCustomTemplate(
+      bundle.id,
+      newName,
+    );
+    if (renamed != null) {
+      await _load();
+      if (mounted) {
+        setState(() => _selected = renamed);
+      }
+      showToastNotification(message: 'Renamed template to "${renamed.name}"');
+    }
+  }
+
+  Future<void> _duplicateTemplate(TemplateBundle bundle) async {
+    final copy = await TemplateEngineService.instance.duplicateTemplate(bundle);
+    await _load();
+    if (mounted) {
+      setState(() => _selected = copy);
+    }
+    showToastNotification(message: 'Duplicated "${copy.name}" to My Templates');
+  }
+
+  Future<void> _editTemplate(TemplateBundle bundle) async {
+    final navigator = Navigator.of(context);
+    await TemplateEditSessionService.instance.openTemplateForEditing(
+      context,
+      bundle,
+    );
+    if (mounted) {
+      navigator.pop();
+    }
+  }
+
+  Future<void> _backupAllUserTemplates() async {
+    final saved = await TemplateEngineService.instance
+        .exportAllUserTemplatesBackupToFile();
+    if (saved != null) {
+      showToastNotification(message: 'Backed up user templates to $saved');
+    }
+  }
+
+  Future<void> _restoreUserTemplatesBackup() async {
+    final count = await TemplateEngineService.instance
+        .importUserTemplatesBackupFromFile();
+    if (count > 0) {
+      await _load();
+      showToastNotification(message: 'Restored $count user template(s)');
+    }
+  }
+
+  Widget _buildSectionHeader(String label, int count, ThemeData theme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
+      child: Text(
+        '$label ($count)',
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.4,
+          color: theme.hintColor,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTemplateListItem(TemplateBundle t, ThemeData theme) {
+    final selected = _selected?.id == t.id;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => setState(() => _selected = t),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            color: selected
+                ? theme.colorScheme.primary.withValues(alpha: 0.1)
+                : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+            border: Border.all(
+              color: selected
+                  ? theme.colorScheme.primary
+                  : theme.dividerColor.withValues(alpha: 0.35),
+            ),
+          ),
+          child: Row(
+            children: [
+              Text(t.icon, style: const TextStyle(fontSize: 22)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            t.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(4),
+                            color: theme.dividerColor.withValues(alpha: 0.25),
+                          ),
+                          child: Text(
+                            t.isBuiltIn ? t.category : 'My Template',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: theme.hintColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      t.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.hintColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!t.isBuiltIn) ...[
+                IconButton(
+                  tooltip: 'Edit template',
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  onPressed: () => _editTemplate(t),
+                ),
+                IconButton(
+                  tooltip: 'Rename template',
+                  icon: const Icon(Icons.drive_file_rename_outline, size: 17),
+                  onPressed: () => _renameCustom(t),
+                ),
+                IconButton(
+                  tooltip: 'Delete custom template',
+                  icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                  onPressed: () => _deleteCustom(t),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -344,22 +630,50 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Offline Template Gallery',
+                          'Offline Template Gallery & Manager',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         Text(
-                          'All templates include full page trees, databases, relations, linked views & formats offline.',
+                          'Manage My Templates and built-in packs; supports {{date}}, {{time}}, and {{title}} placeholders.',
                           style: TextStyle(fontSize: 12, color: theme.hintColor),
                         ),
                       ],
                     ),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _importTemplate,
-                    icon: const Icon(Icons.file_upload_outlined, size: 16),
-                    label: const Text('Import .notelytpl'),
+                  PopupMenuButton<String>(
+                    tooltip: 'Import / Backup Templates',
+                    onSelected: (v) {
+                      if (v == 'import_tpl') {
+                        _importTemplate();
+                      } else if (v == 'backup_all') {
+                        _backupAllUserTemplates();
+                      } else if (v == 'restore_all') {
+                        _restoreUserTemplatesBackup();
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'import_tpl',
+                        child: Text('Import .notelytpl template...'),
+                      ),
+                      PopupMenuItem(
+                        value: 'backup_all',
+                        child: Text('Export all My Templates backup (.json)...'),
+                      ),
+                      PopupMenuItem(
+                        value: 'restore_all',
+                        child: Text('Restore backup (.json)...'),
+                      ),
+                    ],
+                    child: IgnorePointer(
+                      child: OutlinedButton.icon(
+                        onPressed: () {},
+                        icon: const Icon(Icons.file_upload_outlined, size: 16),
+                        label: const Text('Import / Backup'),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 8),
                   IconButton(
@@ -417,106 +731,39 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
                       children: [
                         Expanded(
                           flex: 5,
-                          child: ListView.separated(
-                            padding: const EdgeInsets.all(12),
-                            itemCount: visible.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (_, index) {
-                              final t = visible[index];
-                              final selected = _selected?.id == t.id;
-                              return InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: () => setState(() => _selected = t),
-                                child: Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(8),
-                                    color: selected
-                                        ? theme.colorScheme.primary
-                                            .withValues(alpha: 0.1)
-                                        : theme.colorScheme.surfaceContainerHighest
-                                            .withValues(alpha: 0.25),
-                                    border: Border.all(
-                                      color: selected
-                                          ? theme.colorScheme.primary
-                                          : theme.dividerColor
-                                              .withValues(alpha: 0.35),
+                          child: Builder(
+                            builder: (context) {
+                              final userTemplates =
+                                  visible.where((t) => !t.isBuiltIn).toList();
+                              final builtInTemplates =
+                                  visible.where((t) => t.isBuiltIn).toList();
+                              if (visible.isEmpty) {
+                                return const Center(
+                                  child: Text('No matching templates'),
+                                );
+                              }
+                              return ListView(
+                                padding: const EdgeInsets.all(12),
+                                children: [
+                                  if (userTemplates.isNotEmpty) ...[
+                                    _buildSectionHeader(
+                                      'My Templates',
+                                      userTemplates.length,
+                                      theme,
                                     ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Text(
-                                        t.icon,
-                                        style: const TextStyle(fontSize: 22),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                Text(
-                                                  t.name,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                    fontSize: 13.5,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 8),
-                                                Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 1.5,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                      4,
-                                                    ),
-                                                    color: theme.dividerColor
-                                                        .withValues(alpha: 0.25),
-                                                  ),
-                                                  child: Text(
-                                                    t.isBuiltIn
-                                                        ? t.category
-                                                        : 'Custom',
-                                                    style: TextStyle(
-                                                      fontSize: 10.5,
-                                                      color: theme.hintColor,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              t.description,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: theme.hintColor,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (!t.isBuiltIn)
-                                        IconButton(
-                                          tooltip: 'Delete custom template',
-                                          icon: const Icon(
-                                            Icons.delete_outline_rounded,
-                                            size: 18,
-                                          ),
-                                          onPressed: () => _deleteCustom(t),
-                                        ),
-                                    ],
-                                  ),
-                                ),
+                                    for (final t in userTemplates)
+                                      _buildTemplateListItem(t, theme),
+                                  ],
+                                  if (builtInTemplates.isNotEmpty) ...[
+                                    _buildSectionHeader(
+                                      'Built-in Templates',
+                                      builtInTemplates.length,
+                                      theme,
+                                    ),
+                                    for (final t in builtInTemplates)
+                                      _buildTemplateListItem(t, theme),
+                                  ],
+                                ],
                               );
                             },
                           ),
@@ -624,14 +871,34 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
               OutlinedButton.icon(
                 onPressed: _exportSelected,
                 icon: const Icon(Icons.download_outlined, size: 16),
                 label: const Text('Export'),
               ),
-              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _selected == null
+                    ? null
+                    : () => _duplicateTemplate(_selected!),
+                icon: const Icon(Icons.copy_outlined, size: 16),
+                label: const Text('Duplicate'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _selected == null
+                    ? null
+                    : () => _editTemplate(_selected!),
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: Text(_selected?.isBuiltIn == true ? 'Copy & Edit' : 'Edit'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
               Expanded(
                 child: FilledButton.icon(
                   onPressed: _creating ? null : _useSelected,
@@ -659,6 +926,7 @@ class _SaveTemplateFormResult {
     required this.description,
     required this.icon,
     required this.category,
+    required this.includeDatabaseRows,
     required this.alsoExportFile,
   });
 
@@ -666,13 +934,15 @@ class _SaveTemplateFormResult {
   final String description;
   final String icon;
   final String category;
+  final bool includeDatabaseRows;
   final bool alsoExportFile;
 }
 
 class _SaveAsTemplateDialog extends StatefulWidget {
-  const _SaveAsTemplateDialog({required this.view});
+  const _SaveAsTemplateDialog({this.view, this.initialName});
 
-  final ViewPB view;
+  final ViewPB? view;
+  final String? initialName;
 
   @override
   State<_SaveAsTemplateDialog> createState() => _SaveAsTemplateDialogState();
@@ -680,13 +950,18 @@ class _SaveAsTemplateDialog extends StatefulWidget {
 
 class _SaveAsTemplateDialogState extends State<_SaveAsTemplateDialog> {
   late final TextEditingController _nameCtrl = TextEditingController(
-    text: widget.view.name.isEmpty ? 'Untitled Template' : widget.view.name,
+    text: (widget.view != null && widget.view!.name.isNotEmpty)
+        ? widget.view!.name
+        : (widget.initialName ?? 'Untitled Template'),
   );
   final TextEditingController _descCtrl = TextEditingController();
   late final TextEditingController _iconCtrl = TextEditingController(
-    text: widget.view.icon.value.isEmpty ? '📄' : widget.view.icon.value,
+    text: (widget.view != null && widget.view!.icon.value.isNotEmpty)
+        ? widget.view!.icon.value
+        : '📄',
   );
   String _category = 'Custom';
+  bool _includeDatabaseRows = true;
   bool _alsoExport = false;
 
   @override
@@ -755,6 +1030,13 @@ class _SaveAsTemplateDialogState extends State<_SaveAsTemplateDialog> {
             const SizedBox(height: 6),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
+              title: const Text('Include database sample rows (include data)'),
+              value: _includeDatabaseRows,
+              onChanged: (v) =>
+                  setState(() => _includeDatabaseRows = v ?? true),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
               title: const Text('Also export as .notelytpl file'),
               value: _alsoExport,
               onChanged: (v) => setState(() => _alsoExport = v ?? false),
@@ -775,6 +1057,7 @@ class _SaveAsTemplateDialogState extends State<_SaveAsTemplateDialog> {
                 description: _descCtrl.text,
                 icon: _iconCtrl.text,
                 category: _category,
+                includeDatabaseRows: _includeDatabaseRows,
                 alsoExportFile: _alsoExport,
               ),
             );

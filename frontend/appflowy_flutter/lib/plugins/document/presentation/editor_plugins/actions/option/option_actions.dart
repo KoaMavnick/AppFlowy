@@ -75,7 +75,10 @@ enum OptionAction {
 
   // Simple table
   setToPageWidth,
-  distributeColumnsEvenly;
+  distributeColumnsEvenly,
+
+  // Notely templates
+  saveAsTemplate;
 
   FlowySvgData get svg {
     switch (this) {
@@ -103,6 +106,8 @@ enum OptionAction {
         return FlowySvgs.table_set_to_page_width_s;
       case OptionAction.distributeColumnsEvenly:
         return FlowySvgs.table_distribute_columns_evenly_s;
+      case OptionAction.saveAsTemplate:
+        return FlowySvgs.copy_s;
     }
   }
 
@@ -136,6 +141,8 @@ enum OptionAction {
         return LocaleKeys
             .document_plugins_simpleTable_moreActions_distributeColumnsWidth
             .tr();
+      case OptionAction.saveAsTemplate:
+        return 'Save as template';
     }
   }
 }

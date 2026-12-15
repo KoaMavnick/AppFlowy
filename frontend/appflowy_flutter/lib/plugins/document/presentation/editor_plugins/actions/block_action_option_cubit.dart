@@ -55,6 +55,7 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
       case OptionAction.divider:
       case OptionAction.depth:
       case OptionAction.turnInto:
+      case OptionAction.saveAsTemplate:
         throw UnimplementedError();
     }
 

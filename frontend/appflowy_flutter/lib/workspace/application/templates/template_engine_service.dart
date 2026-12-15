@@ -14,10 +14,12 @@ import 'package:appflowy/plugins/database/domain/layout_service.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/document/application/page_appearance_service.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/header/document_cover_widget.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/synced_block/synced_block_component.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/synced_block/synced_block_store.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/application/settings/application_data_storage.dart';
 import 'package:appflowy/workspace/application/templates/built_in_template_bundles.dart';
 import 'package:appflowy/workspace/application/templates/workspace_template_bundle.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
@@ -115,13 +117,20 @@ class TemplateEngineService {
     required TemplateBundle bundle,
     required String parentViewId,
     ViewSectionPB? section,
+    String? titleOverride,
+    DateTime? nowOverride,
   }) async {
     final remapper = TemplateIdRemapper.allocate(bundle);
+    final now = nowOverride ?? DateTime.now();
 
     // 1. Seed synced blocks in store upfront with fresh UUID sync_ids
     for (final sb in bundle.syncedBlocks) {
       final realSyncId = remapper.resolve(sb.refId);
-      final resolvedChildren = remapper.remapNodes(sb.childrenNodes);
+      final resolvedChildren = TemplatePlaceholderResolver.resolveNodes(
+        remapper.remapNodes(sb.childrenNodes),
+        title: titleOverride ?? bundle.name,
+        now: now,
+      );
       await SyncedBlockStore.instance.save(
         syncId: realSyncId,
         childrenJson: resolvedChildren,
@@ -142,7 +151,22 @@ class TemplateEngineService {
         resolveRef: remapper.resolve,
       );
 
-      final resolvedNodes = remapper.remapNodes(page.documentNodes);
+      final rawTitle = (page.refId == bundle.rootRef &&
+              titleOverride != null &&
+              titleOverride.trim().isNotEmpty)
+          ? titleOverride.trim()
+          : page.title;
+      final pageTitle = TemplatePlaceholderResolver.resolveString(
+        rawTitle,
+        title: rawTitle.contains('{{title}}') ? bundle.name : rawTitle,
+        now: now,
+      );
+
+      final resolvedNodes = TemplatePlaceholderResolver.resolveNodes(
+        remapper.remapNodes(page.documentNodes),
+        title: pageTitle,
+        now: now,
+      );
       final doc = Document.fromJson({
         'document': {
           'type': 'page',
@@ -151,13 +175,20 @@ class TemplateEngineService {
               : resolvedNodes,
         },
       });
+      if (page.coverType != null && page.coverType!.isNotEmpty) {
+        doc.root.updateAttributes({
+          DocumentHeaderBlockKeys.coverType: page.coverType,
+          if (page.coverDetails != null)
+            DocumentHeaderBlockKeys.coverDetails: page.coverDetails,
+        });
+      }
       final docBytes = DocumentDataPBFromTo.fromDocument(doc)?.writeToBuffer();
 
       final result = await ViewBackendService.createView(
         viewId: realPageId,
         layoutType: ViewLayoutPB.Document,
         parentViewId: realParentId,
-        name: page.title,
+        name: pageTitle,
         initialDataBytes: docBytes,
         section: realParentId == parentViewId ? section : null,
       );
@@ -555,6 +586,7 @@ class TemplateEngineService {
     String description = '',
     String icon = '📄',
     String category = 'Custom',
+    bool includeDatabaseRows = true,
   }) async {
     final allViews = <ViewPB>[];
     final visited = <String>{};
@@ -660,6 +692,11 @@ class TemplateEngineService {
                 .map((n) => normalizeNode(n.toJson()))
                 .toList();
         final pageAppearance = await PageAppearanceService.instance.load(v.id);
+        final rootAttrs = docData?.root.attributes;
+        final coverType =
+            rootAttrs?[DocumentHeaderBlockKeys.coverType]?.toString();
+        final coverDetails =
+            rootAttrs?[DocumentHeaderBlockKeys.coverDetails]?.toString();
 
         pages.add(
           TemplatePageSpec(
@@ -667,6 +704,10 @@ class TemplateEngineService {
             parentRef: parentRef,
             title: v.name.isEmpty ? 'Untitled' : v.name,
             icon: v.icon.value,
+            coverType: (coverType != null && coverType != 'CoverType.none')
+                ? coverType
+                : null,
+            coverDetails: coverDetails,
             fullWidth: pageAppearance.fullWidth,
             smallText: pageAppearance.smallText,
             fontStyle: pageAppearance.fontStyle.storageKey,
@@ -688,6 +729,7 @@ class TemplateEngineService {
           databaseId: dbId,
           allViews: allViews,
           idToRef: idToRef,
+          includeRows: includeDatabaseRows,
         );
         databases.add(dbSpec);
       }
@@ -750,7 +792,311 @@ class TemplateEngineService {
     if (parsed == null) return null;
     final imported = parsed.copyWith(id: nanoid(12), isBuiltIn: false);
     await saveCustomTemplate(imported);
+    await mirrorCustomTemplatesToBackupFile();
     return imported;
+  }
+
+  /// Captures a selected group of editor blocks (preserving synced blocks &
+  /// embedded database view references) as a reusable user [TemplateBundle].
+  Future<TemplateBundle> exportSelectedBlocksAsBundle({
+    required List<Node> selectedNodes,
+    required String name,
+    String description = '',
+    String icon = '🧩',
+    String category = 'Custom',
+    String? coverType,
+    String? coverDetails,
+    bool includeDatabaseRows = true,
+  }) async {
+    final normalizedNodes = <Map<String, dynamic>>[];
+    final syncedIds = <String>{};
+    final embeddedViewIds = <String>{};
+
+    void scanAndNormalize(Map<String, dynamic> nodeMap) {
+      final type = nodeMap['type'] as String? ?? '';
+      final attrs = (nodeMap['data'] as Map<String, dynamic>?) ??
+          (nodeMap['attributes'] as Map<String, dynamic>?);
+      if (attrs != null) {
+        if (type == SyncedBlockKeys.type && attrs['sync_id'] is String) {
+          final syncId = attrs['sync_id'] as String;
+          syncedIds.add(syncId);
+          attrs['sync_id'] = '@ref:sync_$syncId';
+        }
+        for (final key in ['view_id', 'viewId']) {
+          final vId = attrs[key];
+          if (vId is String && vId.isNotEmpty) {
+            embeddedViewIds.add(vId);
+            attrs[key] = '@ref:db_$vId';
+          }
+        }
+      }
+      final children = nodeMap['children'];
+      if (children is List) {
+        for (final child in children.whereType<Map<String, dynamic>>()) {
+          scanAndNormalize(child);
+        }
+      }
+    }
+
+    for (final node in selectedNodes) {
+      final copy = Map<String, dynamic>.from(
+        jsonDecode(
+          jsonEncode(
+            node.toJson(),
+            toEncodable: (v) => v is Enum ? v.name : v.toString(),
+          ),
+        ) as Map,
+      );
+      scanAndNormalize(copy);
+      normalizedNodes.add(copy);
+    }
+
+    final databases = <TemplateDatabaseSpec>[];
+    final seenDbIds = <String>{};
+    for (final viewId in embeddedViewIds) {
+      final v = await ViewBackendService.getView(viewId)
+          .then((r) => r.fold<ViewPB?>((s) => s, (_) => null));
+      if (v == null || v.layout == ViewLayoutPB.Document) continue;
+      final dbId = await DatabaseViewBackendService(viewId: v.id)
+          .getDatabaseId()
+          .fold((id) => id, (_) => v.id);
+      if (!seenDbIds.add(dbId)) continue;
+      final dbSpec = await _exportDatabaseSpec(
+        view: v,
+        refId: 'db_${v.id}',
+        parentRef: 'root',
+        databaseId: dbId,
+        allViews: [v],
+        idToRef: {v.id: 'db_${v.id}'},
+        includeRows: includeDatabaseRows,
+      );
+      databases.add(dbSpec);
+    }
+
+    final syncedBlocks = <TemplateSyncedBlockSpec>[];
+    for (final syncId in syncedIds) {
+      final record = await SyncedBlockStore.instance.load(syncId);
+      if (record != null) {
+        final normalizedChildren = record.childrenJson.map((c) {
+          final cloned = Map<String, dynamic>.from(
+            jsonDecode(jsonEncode(c)) as Map,
+          );
+          scanAndNormalize(cloned);
+          return cloned;
+        }).toList();
+        syncedBlocks.add(
+          TemplateSyncedBlockSpec(
+            refId: 'sync_$syncId',
+            childrenNodes: normalizedChildren,
+          ),
+        );
+      }
+    }
+
+    final cleanName = name.trim().isEmpty ? 'Block Snippet Template' : name.trim();
+    return TemplateBundle(
+      id: nanoid(12),
+      name: cleanName,
+      description: description.trim().isEmpty
+          ? 'Saved from selected editor blocks'
+          : description.trim(),
+      icon: icon.isEmpty ? '🧩' : icon,
+      category: category,
+      rootRef: 'root',
+      pages: [
+        TemplatePageSpec(
+          refId: 'root',
+          title: cleanName,
+          icon: icon.isEmpty ? '🧩' : icon,
+          coverType: coverType,
+          coverDetails: coverDetails,
+          documentNodes: normalizedNodes,
+        ),
+      ],
+      databases: databases,
+      syncedBlocks: syncedBlocks,
+    );
+  }
+
+  Future<TemplateBundle?> renameCustomTemplate(
+    String templateId,
+    String newName,
+  ) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return null;
+    final all = await loadCustomTemplates();
+    final idx = all.indexWhere((t) => t.id == templateId);
+    if (idx < 0) return null;
+    final updated = all[idx].copyWith(name: trimmed);
+    await saveCustomTemplate(updated);
+    await mirrorCustomTemplatesToBackupFile();
+    return updated;
+  }
+
+  Future<TemplateBundle> duplicateTemplate(
+    TemplateBundle source, {
+    String? newName,
+  }) async {
+    final copyName = (newName != null && newName.trim().isNotEmpty)
+        ? newName.trim()
+        : '${source.name} (Copy)';
+    final duplicated = source.copyWith(
+      id: nanoid(12),
+      name: copyName,
+      isBuiltIn: false,
+      category: source.isBuiltIn ? 'Custom' : source.category,
+    );
+    await saveCustomTemplate(duplicated);
+    await mirrorCustomTemplatesToBackupFile();
+    return duplicated;
+  }
+
+  /// Updates the root page of a saved custom [template] from an edited
+  /// [document] WITHOUT touching any workspace pages previously created from it.
+  Future<TemplateBundle> updateCustomTemplateFromEditorDocument({
+    required TemplateBundle template,
+    required String title,
+    required String icon,
+    required Document document,
+  }) async {
+    final nodesJson = document.root.children
+        .map(
+          (n) => Map<String, dynamic>.from(
+            jsonDecode(
+              jsonEncode(
+                n.toJson(),
+                toEncodable: (v) => v is Enum ? v.name : v.toString(),
+              ),
+            ) as Map,
+          ),
+        )
+        .toList();
+    final rootAttrs = document.root.attributes;
+    final coverType = rootAttrs[DocumentHeaderBlockKeys.coverType]?.toString();
+    final coverDetails =
+        rootAttrs[DocumentHeaderBlockKeys.coverDetails]?.toString();
+
+    final pages = List<TemplatePageSpec>.from(template.pages);
+    final rootIndex = pages.indexWhere((p) => p.refId == template.rootRef);
+    final existingRoot = rootIndex >= 0
+        ? pages[rootIndex]
+        : TemplatePageSpec(
+            refId: template.rootRef,
+            title: template.name,
+            icon: template.icon,
+          );
+    final updatedRoot = existingRoot.copyWith(
+      title: title.trim().isEmpty ? existingRoot.title : title.trim(),
+      icon: icon.isEmpty ? existingRoot.icon : icon,
+      coverType: (coverType != null && coverType != 'CoverType.none')
+          ? coverType
+          : null,
+      coverDetails: coverDetails,
+      documentNodes: nodesJson,
+    );
+    if (rootIndex >= 0) {
+      pages[rootIndex] = updatedRoot;
+    } else {
+      pages.insert(0, updatedRoot);
+    }
+
+    final updatedBundle = template.copyWith(
+      name: updatedRoot.title,
+      icon: updatedRoot.icon,
+      isBuiltIn: false,
+      pages: pages,
+    );
+    await saveCustomTemplate(updatedBundle);
+    await mirrorCustomTemplatesToBackupFile();
+    return updatedBundle;
+  }
+
+  static String encodeUserTemplatesBackupJson(List<TemplateBundle> templates) {
+    return const JsonEncoder.withIndent('  ').convert({
+      'formatVersion': notelyTemplateFormatVersion,
+      'kind': 'notely_user_templates_backup',
+      'exportedAtIso': DateTime.now().toIso8601String(),
+      'templates': templates.map((t) => t.toJson()).toList(),
+    });
+  }
+
+  static List<TemplateBundle> decodeUserTemplatesBackupJson(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        final list = decoded['templates'];
+        if (list is List) {
+          return list
+              .whereType<Map<String, dynamic>>()
+              .map((j) => TemplateBundle.fromJson(j).copyWith(isBuiltIn: false))
+              .toList();
+        }
+        // Also support single .notelytpl JSON file passed into restore
+        final single = TemplateBundle.tryParseJson(raw);
+        if (single != null) {
+          return [single.copyWith(isBuiltIn: false)];
+        }
+      } else if (decoded is List) {
+        return decoded
+            .whereType<Map<String, dynamic>>()
+            .map((j) => TemplateBundle.fromJson(j).copyWith(isBuiltIn: false))
+            .toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<String?> mirrorCustomTemplatesToBackupFile({
+    Directory? backupDir,
+  }) async {
+    try {
+      final custom = await loadCustomTemplates();
+      Directory? targetDir = backupDir;
+      if (targetDir == null && getIt.isRegistered<ApplicationDataStorage>()) {
+        final path = await getIt<ApplicationDataStorage>().getPath();
+        targetDir = Directory(path);
+      }
+      if (targetDir == null) return null;
+      if (!await targetDir.exists()) {
+        await targetDir.create(recursive: true);
+      }
+      final file = File('${targetDir.path}/notely_templates_backup.json');
+      await file.writeAsString(encodeUserTemplatesBackupJson(custom));
+      return file.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> exportAllUserTemplatesBackupToFile() async {
+    final custom = await loadCustomTemplates();
+    final path = await getIt<FilePickerService>().saveFile(
+      dialogTitle: 'Backup All User Templates (.json)',
+      fileName: 'notely_user_templates_backup.json',
+    );
+    if (path == null || path.isEmpty) return null;
+    final targetPath = path.endsWith('.json') ? path : '$path.json';
+    await File(targetPath).writeAsString(
+      encodeUserTemplatesBackupJson(custom),
+    );
+    return targetPath;
+  }
+
+  Future<int> importUserTemplatesBackupFromFile() async {
+    final res = await getIt<FilePickerService>().pickFiles(
+      dialogTitle: 'Restore User Templates Backup (.json / .notelytpl)',
+    );
+    final filePath = res?.files.firstOrNull?.path;
+    if (filePath == null || filePath.isEmpty) return 0;
+    final raw = await File(filePath).readAsString();
+    final parsed = decodeUserTemplatesBackupJson(raw);
+    for (final tpl in parsed) {
+      await saveCustomTemplate(tpl);
+    }
+    if (parsed.isNotEmpty) {
+      await mirrorCustomTemplatesToBackupFile();
+    }
+    return parsed.length;
   }
 
   Future<TemplateDatabaseSpec> _exportDatabaseSpec({
@@ -760,6 +1106,7 @@ class TemplateEngineService {
     required String databaseId,
     required List<ViewPB> allViews,
     required Map<String, String> idToRef,
+    bool includeRows = true,
   }) async {
     final dbPb = await DatabaseViewBackendService(viewId: view.id)
         .openDatabase()
@@ -841,7 +1188,7 @@ class TemplateEngineService {
     }
 
     final rows = <TemplateRowSpec>[];
-    if (dbPb != null) {
+    if (includeRows && dbPb != null) {
       for (final rowMeta in dbPb.rows) {
         final cells = <String, String>{};
         for (final f in fields) {

@@ -11,6 +11,7 @@ import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/share_log_files.dart';
 import 'package:appflowy/workspace/application/settings/setting_file_importer_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/toast.dart';
+import 'package:appflowy/workspace/presentation/templates/template_gallery_dialog.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/fix_data_widget.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/settings_body.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/settings_category.dart';
@@ -189,6 +190,7 @@ class SettingsManageDataView extends StatelessWidget {
               ),
               const NotelySecuritySettingsSection(),
               const NotelyMediaStorageSettingsSection(),
+              const NotelyTemplateSettingsSection(),
             ],
           );
         },

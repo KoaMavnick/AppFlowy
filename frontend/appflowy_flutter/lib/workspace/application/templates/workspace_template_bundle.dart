@@ -266,6 +266,8 @@ class TemplatePageSpec {
     this.parentRef,
     required this.title,
     this.icon = '',
+    this.coverType,
+    this.coverDetails,
     this.fullWidth = false,
     this.smallText = false,
     this.fontStyle = 'default',
@@ -278,6 +280,8 @@ class TemplatePageSpec {
       parentRef: json['parentRef'] as String?,
       title: json['title'] as String? ?? 'Untitled',
       icon: json['icon'] as String? ?? '',
+      coverType: json['coverType'] as String?,
+      coverDetails: json['coverDetails'] as String?,
       fullWidth: json['fullWidth'] == true,
       smallText: json['smallText'] == true,
       fontStyle: json['fontStyle'] as String? ?? 'default',
@@ -291,16 +295,47 @@ class TemplatePageSpec {
   final String? parentRef;
   final String title;
   final String icon;
+  final String? coverType;
+  final String? coverDetails;
   final bool fullWidth;
   final bool smallText;
   final String fontStyle;
   final List<Map<String, dynamic>> documentNodes;
+
+  TemplatePageSpec copyWith({
+    String? refId,
+    String? parentRef,
+    String? title,
+    String? icon,
+    String? coverType,
+    String? coverDetails,
+    bool? fullWidth,
+    bool? smallText,
+    String? fontStyle,
+    List<Map<String, dynamic>>? documentNodes,
+  }) {
+    return TemplatePageSpec(
+      refId: refId ?? this.refId,
+      parentRef: parentRef ?? this.parentRef,
+      title: title ?? this.title,
+      icon: icon ?? this.icon,
+      coverType: coverType ?? this.coverType,
+      coverDetails: coverDetails ?? this.coverDetails,
+      fullWidth: fullWidth ?? this.fullWidth,
+      smallText: smallText ?? this.smallText,
+      fontStyle: fontStyle ?? this.fontStyle,
+      documentNodes: documentNodes ?? this.documentNodes,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'refId': refId,
         if (parentRef != null) 'parentRef': parentRef,
         'title': title,
         if (icon.isNotEmpty) 'icon': icon,
+        if (coverType != null && coverType!.isNotEmpty) 'coverType': coverType,
+        if (coverDetails != null && coverDetails!.isNotEmpty)
+          'coverDetails': coverDetails,
         if (fullWidth) 'fullWidth': fullWidth,
         if (smallText) 'smallText': smallText,
         if (fontStyle != 'default') 'fontStyle': fontStyle,
@@ -405,6 +440,9 @@ class TemplateBundle {
     String? icon,
     String? category,
     bool? isBuiltIn,
+    List<TemplatePageSpec>? pages,
+    List<TemplateDatabaseSpec>? databases,
+    List<TemplateSyncedBlockSpec>? syncedBlocks,
   }) {
     return TemplateBundle(
       id: id ?? this.id,
@@ -415,9 +453,9 @@ class TemplateBundle {
       isBuiltIn: isBuiltIn ?? this.isBuiltIn,
       formatVersion: formatVersion,
       rootRef: rootRef,
-      pages: pages,
-      databases: databases,
-      syncedBlocks: syncedBlocks,
+      pages: pages ?? this.pages,
+      databases: databases ?? this.databases,
+      syncedBlocks: syncedBlocks ?? this.syncedBlocks,
     );
   }
 
@@ -550,6 +588,91 @@ class TemplateIdRemapper {
       copy['children'] = children
           .whereType<Map<String, dynamic>>()
           .map(_remapNode)
+          .toList();
+    }
+    return copy;
+  }
+}
+
+/// Substitutes simple dynamic placeholders (`{{date}}`, `{{time}}`, `{{title}}`)
+/// inside instantiated page titles, row templates, and rich-text document nodes.
+class TemplatePlaceholderResolver {
+  const TemplatePlaceholderResolver._();
+
+  static final RegExp _tokenPattern = RegExp(
+    r'\{\{\s*(date|time|title)\s*\}\}',
+    caseSensitive: false,
+  );
+
+  static String resolveString(
+    String input, {
+    required String title,
+    DateTime? now,
+  }) {
+    if (!input.contains('{{')) return input;
+    final current = now ?? DateTime.now();
+    final dateStr = '${current.year.toString().padLeft(4, '0')}-'
+        '${current.month.toString().padLeft(2, '0')}-'
+        '${current.day.toString().padLeft(2, '0')}';
+    final timeStr = '${current.hour.toString().padLeft(2, '0')}:'
+        '${current.minute.toString().padLeft(2, '0')}';
+
+    return input.replaceAllMapped(_tokenPattern, (match) {
+      switch ((match.group(1) ?? '').toLowerCase()) {
+        case 'date':
+          return dateStr;
+        case 'time':
+          return timeStr;
+        case 'title':
+          return title;
+        default:
+          return match.group(0) ?? '';
+      }
+    });
+  }
+
+  static List<Map<String, dynamic>> resolveNodes(
+    List<Map<String, dynamic>> nodes, {
+    required String title,
+    DateTime? now,
+  }) {
+    return nodes
+        .map((n) => resolveNode(n, title: title, now: now))
+        .toList();
+  }
+
+  static Map<String, dynamic> resolveNode(
+    Map<String, dynamic> raw, {
+    required String title,
+    DateTime? now,
+  }) {
+    final copy = _deepCloneJsonSafe(raw);
+    final attrs = (copy['data'] as Map<String, dynamic>?) ??
+        (copy['attributes'] as Map<String, dynamic>?);
+    if (attrs != null) {
+      for (final key in ['title', 'description', 'text', 'caption']) {
+        final v = attrs[key];
+        if (v is String && v.contains('{{')) {
+          attrs[key] = resolveString(v, title: title, now: now);
+        }
+      }
+      final delta = attrs['delta'];
+      if (delta is List) {
+        for (final op in delta) {
+          if (op is Map<String, dynamic> && op['insert'] is String) {
+            final text = op['insert'] as String;
+            if (text.contains('{{')) {
+              op['insert'] = resolveString(text, title: title, now: now);
+            }
+          }
+        }
+      }
+    }
+    final children = copy['children'];
+    if (children is List) {
+      copy['children'] = children
+          .whereType<Map<String, dynamic>>()
+          .map((c) => resolveNode(c, title: title, now: now))
           .toList();
     }
     return copy;

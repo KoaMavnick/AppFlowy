@@ -8,6 +8,7 @@ import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_page_templates.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/application/templates/workspace_template_bundle.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -277,9 +278,18 @@ class DatabaseRowTemplateService {
     String? targetRowId,
     String? groupId,
   }) async {
-    final effectiveTitle = (titleOverride != null && titleOverride.isNotEmpty)
+    final now = DateTime.now();
+    final rawTitle = (titleOverride != null && titleOverride.isNotEmpty)
         ? titleOverride
         : (template?.defaultTitle ?? '');
+    final baseTitleForToken = rawTitle.contains('{{title}}')
+        ? (template?.name ?? 'Untitled')
+        : rawTitle;
+    final effectiveTitle = TemplatePlaceholderResolver.resolveString(
+      rawTitle,
+      title: baseTitleForToken,
+      now: now,
+    );
 
     final result = await RowBackendService.createRow(
       viewId: viewId,
@@ -293,7 +303,12 @@ class DatabaseRowTemplateService {
         if (template == null) return;
         for (final entry in template.cellValues.entries) {
           if (entry.value.isNotEmpty) {
-            builder.build()[entry.key] = entry.value;
+            builder.build()[entry.key] =
+                TemplatePlaceholderResolver.resolveString(
+              entry.value,
+              title: effectiveTitle,
+              now: now,
+            );
           }
         }
       },
@@ -308,7 +323,14 @@ class DatabaseRowTemplateService {
         template.bodyText.trim().isNotEmpty;
 
     if (hasBody && createdRow.documentId.isNotEmpty) {
-      final doc = _buildDocumentForTemplate(template);
+      final resolvedTemplate = template.copyWith(
+        bodyText: TemplatePlaceholderResolver.resolveString(
+          template.bodyText,
+          title: effectiveTitle.isNotEmpty ? effectiveTitle : template.name,
+          now: now,
+        ),
+      );
+      final doc = _buildDocumentForTemplate(resolvedTemplate);
       final bytes = DocumentDataPBFromTo.fromDocument(doc)?.writeToBuffer();
       await ViewBackendService.createOrphanView(
         viewId: createdRow.documentId,

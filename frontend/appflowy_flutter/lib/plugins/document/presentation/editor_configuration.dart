@@ -164,6 +164,7 @@ List<OptionAction> _buildOptionActions(BuildContext context, String type) {
   final standardActions = [
     OptionAction.delete,
     OptionAction.duplicate,
+    OptionAction.saveAsTemplate,
   ];
 
   // filter out the copy link to block option if in local mode

@@ -19,6 +19,7 @@ import 'package:appflowy/shared/icon_emoji_picker/tab.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
 import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
+import 'package:appflowy/workspace/application/templates/template_edit_session_service.dart';
 import 'package:appflowy/workspace/application/view/prelude.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy_backend/log.dart';
@@ -245,6 +246,10 @@ class _DocumentPageState extends State<DocumentPage>
             // the banner only shows on desktop
             if (state.isDeleted && UniversalPlatform.isDesktop)
               buildBanner(context),
+            TemplateEditModeBanner(
+              viewId: widget.view.id,
+              editorState: editorState,
+            ),
             Expanded(child: child),
           ],
         ),

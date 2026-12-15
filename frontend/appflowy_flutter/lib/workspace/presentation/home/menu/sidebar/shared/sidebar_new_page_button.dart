@@ -7,6 +7,8 @@ import 'package:appflowy/plugins/writing/writing_project_models.dart';
 import 'package:appflowy/workspace/application/menu/sidebar_sections_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/templates/built_in_template_bundles.dart';
+import 'package:appflowy/workspace/application/templates/template_engine_service.dart';
+import 'package:appflowy/workspace/application/templates/workspace_template_bundle.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/sidebar_selection_service.dart';
@@ -27,10 +29,19 @@ class SidebarNewPageButton extends StatefulWidget {
 }
 
 class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
+  List<TemplateBundle> _customTemplates = const [];
+
   @override
   void initState() {
     super.initState();
     createNewPageNotifier.addListener(_createNewPage);
+    _refreshCustomTemplates();
+  }
+
+  Future<void> _refreshCustomTemplates() async {
+    final loaded = await TemplateEngineService.instance.loadCustomTemplates();
+    if (!mounted) return;
+    setState(() => _customTemplates = loaded);
   }
 
   @override
@@ -62,11 +73,12 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
               ),
             ),
           ),
-          // Notely: page formats + offline full workspace templates
+          // Notely: page formats + offline full workspace & user templates
           PopupMenuButton<String>(
-            tooltip: 'New template, screenplay, novel or whiteboard',
+            tooltip: 'New page from template, screenplay, novel or whiteboard',
             icon: const Icon(Icons.expand_more_rounded, size: 20),
             padding: EdgeInsets.zero,
+            onOpened: _refreshCustomTemplates,
             onSelected: (value) {
               if (value == '__new_novel__') {
                 showNewWritingProjectDialog(context);
@@ -80,7 +92,17 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
                 return;
               }
               if (value == '__gallery__') {
-                showTemplateGalleryDialog(context);
+                showTemplateGalleryDialog(context).then(
+                  (_) => _refreshCustomTemplates(),
+                );
+                return;
+              }
+              if (value.startsWith('custom:')) {
+                final bundleId = value.substring('custom:'.length);
+                final match = _customTemplates.where((b) => b.id == bundleId);
+                if (match.isNotEmpty) {
+                  instantiateTemplateAndOpen(context, match.first);
+                }
                 return;
               }
               if (value.startsWith('bundle:')) {
@@ -138,6 +160,34 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
                   ),
                 ),
               const PopupMenuDivider(),
+              if (_customTemplates.isNotEmpty) ...[
+                const PopupMenuItem<String>(
+                  enabled: false,
+                  height: 26,
+                  child: Text(
+                    'My Templates',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                for (final bundle in _customTemplates.take(6))
+                  PopupMenuItem<String>(
+                    value: 'custom:${bundle.id}',
+                    child: Row(
+                      children: [
+                        Text(bundle.icon, style: const TextStyle(fontSize: 16)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            bundle.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const PopupMenuDivider(),
+              ],
               for (final bundle in BuiltInTemplateBundles.all.where(
                 (b) => b.id != 'blank',
               ))
@@ -158,7 +208,7 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
                   children: [
                     Icon(Icons.auto_awesome_mosaic_outlined, size: 18),
                     SizedBox(width: 10),
-                    Text('Template Gallery & Import...'),
+                    Text('New Page from Template & Manager...'),
                   ],
                 ),
               ),

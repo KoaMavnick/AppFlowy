@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/block_action_option_cubit.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/option/option_actions.dart';
 import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
+import 'package:appflowy/workspace/presentation/templates/template_gallery_dialog.dart';
 import 'package:appflowy/workspace/presentation/widgets/pop_up_action.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_popover/appflowy_popover.dart';
@@ -127,6 +130,17 @@ class _BlockOptionButtonState extends State<BlockOptionButton> {
     PopoverController controller,
   ) {
     if (action is! OptionActionWrapper) {
+      return;
+    }
+
+    if (action.inner == OptionAction.saveAsTemplate) {
+      final selection = widget.editorState.selection;
+      final nodes = (widget.editorState.selectionType == SelectionType.block &&
+              selection != null)
+          ? widget.editorState.getNodesInSelection(selection.normalized)
+          : [widget.blockComponentContext.node];
+      controller.close();
+      unawaited(showSaveBlocksAsTemplateDialog(context, nodes: nodes));
       return;
     }
 

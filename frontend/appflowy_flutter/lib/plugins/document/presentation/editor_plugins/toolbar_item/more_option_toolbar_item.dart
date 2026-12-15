@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
@@ -8,6 +10,7 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/desktop_to
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/plugins/document/presentation/editor_style.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/presentation/templates/template_gallery_dialog.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 // ignore: implementation_imports
@@ -210,6 +213,31 @@ class _MoreOptionActionListState extends State<MoreOptionActionList> {
                 fontWeight: FontWeight.w400,
               ),
             ),
+          SizedBox(
+            height: 36,
+            child: FlowyButton(
+              leftIconSize: const Size.square(20),
+              leftIcon: const FlowySvg(FlowySvgs.copy_s),
+              iconPadding: 12,
+              text: const FlowyText(
+                'Save selection as template',
+                figmaLineHeight: 20,
+                fontWeight: FontWeight.w400,
+              ),
+              onTap: () {
+                final sel = editorState.selection;
+                final nodes = sel != null
+                    ? editorState.getNodesInSelection(sel.normalized)
+                    : <Node>[];
+                popoverController.close();
+                if (nodes.isNotEmpty) {
+                  unawaited(
+                    showSaveBlocksAsTemplateDialog(context, nodes: nodes),
+                  );
+                }
+              },
+            ),
+          ),
         ],
       ),
     );

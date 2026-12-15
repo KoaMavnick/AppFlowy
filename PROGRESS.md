@@ -31,10 +31,10 @@ Branch: `feat/columns-cards-templates-lock-fixes`
 - [x] **15.** Android Card interactions (tap to open, long-press edit/delete) & light/dark WCAG AA contrast — mobile long-press sheet + theme-token colors in `notely_card_block.dart`.
 
 ## E. User-made templates
-- [ ] **16.** "Save as template" on any page or selected block group (structure, content, embedded databases w/ optional "include data", icon, cover) + Template Manager (list, rename, edit, duplicate, delete, import/export).
-- [ ] **17.** Edit a template in dedicated template-edit mode with visible banner + save without mutating existing instantiated pages.
-- [ ] **18.** Instantiate templates from new-page starter, sidebar `+`, and database default row templates + dynamic placeholders (`{{date}}`, `{{time}}`, `{{title}}`).
-- [ ] **19.** Local template storage, backup inclusion, separation of Built-in vs User templates.
+- [x] **16.** "Save as template" on any page or selected block group (structure, content, embedded databases w/ optional "include data", icon, cover) + Template Manager (list, rename, edit, duplicate, delete, import/export) — `exportViewSubtreeAsBundle`, `exportSelectedBlocksAsBundle`, `showSaveBlocksAsTemplateDialog`, `OptionAction.saveAsTemplate`, and Settings/Gallery Template Manager.
+- [x] **17.** Edit a template in dedicated template-edit mode with visible banner + save without mutating existing instantiated pages — `TemplateEditSessionService`, `TemplateEditModeBanner` inside `DocumentPage`, and `updateCustomTemplateFromEditorDocument`.
+- [x] **18.** Instantiate templates from new-page starter, sidebar `+`, and database default row templates + dynamic placeholders (`{{date}}`, `{{time}}`, `{{title}}`) — `TemplatePlaceholderResolver` integrated across `instantiateBundle` and `DatabaseRowTemplateService`, plus custom templates listed in `SidebarNewPageButton`.
+- [x] **19.** Local template storage, backup inclusion, separation of Built-in vs User templates — mirrored in `notely_templates_backup.json` inside `ApplicationDataStorage` + backup/restore JSON UI in Settings Manage Data & Gallery, with dedicated `My Templates` section.
 
 ## F. Locked and encrypted pages: keep the name
 - [ ] **20.** Preserve page title, icon & sidebar position when locking/encrypting (encrypt content only; lock badge without replacing title; unlock restores identical content & title; optional "Hide title when locked" toggle default OFF; exclude locked content from search while keeping unhidden titles searchable; safe backward-compatible handling of older locked notes) + automated tests.
