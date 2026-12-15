@@ -56,4 +56,70 @@ void main() {
       nowOverride: day3,
     );
   });
+
+  test('Legacy task/habit JSON loads untouched & delete/archive/undo preserves history', () async {
+    SharedPreferences.setMockInitialValues({
+      'notely_global_tasks_v1':
+          '[{"id":"legacy_t1","title":"Old task","done":false,"source":"quick_add"}]',
+      'notely_habits_v1':
+          '[{"id":"legacy_h1","name":"Old habit","notes":"","reminderHour":9,"reminderMinute":0,"completedDates":["2026-06-10","2026-06-11"]}]',
+    });
+
+    final tasks = await ProductivityStore.instance.loadQuickTasks();
+    expect(tasks.single.title, 'Old task');
+    expect(tasks.single.repeatRule, 'none');
+    expect(tasks.single.listGroup, 'Inbox');
+
+    await ProductivityStore.instance.updateQuickTask(
+      tasks.single.copyWith(title: 'Edited inline', repeatRule: 'weekly'),
+    );
+    expect(
+      (await ProductivityStore.instance.loadQuickTasks()).single.title,
+      'Edited inline',
+    );
+
+    final undoTask = await ProductivityStore.instance.deleteQuickTasksWithUndo(
+      {'legacy_t1'},
+    );
+    expect(await ProductivityStore.instance.loadQuickTasks(), isEmpty);
+    await undoTask();
+    expect(
+      (await ProductivityStore.instance.loadQuickTasks()).single.title,
+      'Edited inline',
+    );
+
+    final habits = await ProductivityStore.instance.loadHabits();
+    expect(habits.single.archived, isFalse);
+    expect(habits.single.hasHistory, isTrue);
+
+    await ProductivityStore.instance.archiveHabits({'legacy_h1'}, archived: true);
+    expect(
+      (await ProductivityStore.instance.loadHabits()).single.archived,
+      isTrue,
+    );
+
+    final undoHabit = await ProductivityStore.instance.deleteHabitsWithUndo(
+      {'legacy_h1'},
+    );
+    expect(await ProductivityStore.instance.loadHabits(), isEmpty);
+    await undoHabit();
+    final restored = (await ProductivityStore.instance.loadHabits()).single;
+    expect(restored.completedDates, ['2026-06-10', '2026-06-11']);
+
+    // Default list config is none + comfortable; custom settings persist per viewKey
+    final defCfg = await ProductivityStore.instance.loadListConfig('tasks_default');
+    expect(defCfg.maxHeightPreset, NotelyListMaxHeightPreset.none);
+    expect(defCfg.density, NotelyListDensity.comfortable);
+    await ProductivityStore.instance.saveListConfig(
+      'tasks_default',
+      const NotelyListViewConfig(
+        maxHeightPreset: NotelyListMaxHeightPreset.custom,
+        customMaxHeightPx: 280,
+        density: NotelyListDensity.compact,
+      ),
+    );
+    final savedCfg = await ProductivityStore.instance.loadListConfig('tasks_default');
+    expect(savedCfg.resolvedMaxHeight, 280);
+    expect(savedCfg.density, NotelyListDensity.compact);
+  });
 }

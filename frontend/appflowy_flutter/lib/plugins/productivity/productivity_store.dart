@@ -1,15 +1,98 @@
 import 'dart:convert';
 
+import 'package:appflowy/plugins/ai_byok/notely_ai_byok_service.dart';
 import 'package:appflowy/plugins/calendar_meetings/calendar_meetings_service.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/security/security_vault_service.dart';
+import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
+import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:nanoid/nanoid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+enum NotelyListMaxHeightPreset {
+  none,
+  small,
+  medium,
+  large,
+  custom;
+
+  static NotelyListMaxHeightPreset fromName(String? raw) {
+    return NotelyListMaxHeightPreset.values.firstWhere(
+      (e) => e.name == raw,
+      orElse: () => NotelyListMaxHeightPreset.none,
+    );
+  }
+
+  double? resolveHeight(double? customPx) {
+    return switch (this) {
+      none => null,
+      small => 220,
+      medium => 340,
+      large => 480,
+      custom => (customPx ?? 320).clamp(120, 1200),
+    };
+  }
+}
+
+enum NotelyListDensity {
+  comfortable,
+  compact;
+
+  static NotelyListDensity fromName(String? raw) {
+    return NotelyListDensity.values.firstWhere(
+      (e) => e.name == raw,
+      orElse: () => NotelyListDensity.comfortable,
+    );
+  }
+}
+
+class NotelyListViewConfig {
+  const NotelyListViewConfig({
+    this.maxHeightPreset = NotelyListMaxHeightPreset.none,
+    this.customMaxHeightPx,
+    this.density = NotelyListDensity.comfortable,
+  });
+
+  factory NotelyListViewConfig.fromJson(Map<String, dynamic> json) =>
+      NotelyListViewConfig(
+        maxHeightPreset: NotelyListMaxHeightPreset.fromName(
+          json['maxHeightPreset']?.toString(),
+        ),
+        customMaxHeightPx: (json['customMaxHeightPx'] as num?)?.toDouble(),
+        density: NotelyListDensity.fromName(json['density']?.toString()),
+      );
+
+  final NotelyListMaxHeightPreset maxHeightPreset;
+  final double? customMaxHeightPx;
+  final NotelyListDensity density;
+
+  double? get resolvedMaxHeight =>
+      maxHeightPreset.resolveHeight(customMaxHeightPx);
+
+  NotelyListViewConfig copyWith({
+    NotelyListMaxHeightPreset? maxHeightPreset,
+    double? customMaxHeightPx,
+    bool clearCustomPx = false,
+    NotelyListDensity? density,
+  }) =>
+      NotelyListViewConfig(
+        maxHeightPreset: maxHeightPreset ?? this.maxHeightPreset,
+        customMaxHeightPx:
+            clearCustomPx ? null : (customMaxHeightPx ?? this.customMaxHeightPx),
+        density: density ?? this.density,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'maxHeightPreset': maxHeightPreset.name,
+        if (customMaxHeightPx != null) 'customMaxHeightPx': customMaxHeightPx,
+        'density': density.name,
+      };
+}
 
 class GlobalTaskItem {
   const GlobalTaskItem({
@@ -17,6 +100,9 @@ class GlobalTaskItem {
     required this.title,
     this.done = false,
     this.dueAtMs,
+    this.reminderAtMs,
+    this.repeatRule = 'none',
+    this.listGroup = 'Inbox',
     this.source = 'quick_add',
     this.sourceViewId,
     this.sourceNodeId,
@@ -27,6 +113,9 @@ class GlobalTaskItem {
         title: json['title']?.toString() ?? '',
         done: json['done'] as bool? ?? false,
         dueAtMs: (json['dueAtMs'] as num?)?.toInt(),
+        reminderAtMs: (json['reminderAtMs'] as num?)?.toInt(),
+        repeatRule: json['repeatRule']?.toString() ?? 'none',
+        listGroup: json['listGroup']?.toString() ?? 'Inbox',
         source: json['source']?.toString() ?? 'quick_add',
         sourceViewId: json['sourceViewId']?.toString(),
         sourceNodeId: json['sourceNodeId']?.toString(),
@@ -36,6 +125,9 @@ class GlobalTaskItem {
   final String title;
   final bool done;
   final int? dueAtMs;
+  final int? reminderAtMs;
+  final String repeatRule;
+  final String listGroup;
   final String source;
   final String? sourceViewId;
   final String? sourceNodeId;
@@ -44,13 +136,22 @@ class GlobalTaskItem {
     String? title,
     bool? done,
     int? dueAtMs,
+    bool clearDueAt = false,
+    int? reminderAtMs,
+    bool clearReminder = false,
+    String? repeatRule,
+    String? listGroup,
+    String? source,
   }) =>
       GlobalTaskItem(
         id: id,
         title: title ?? this.title,
         done: done ?? this.done,
-        dueAtMs: dueAtMs ?? this.dueAtMs,
-        source: source,
+        dueAtMs: clearDueAt ? null : (dueAtMs ?? this.dueAtMs),
+        reminderAtMs: clearReminder ? null : (reminderAtMs ?? this.reminderAtMs),
+        repeatRule: repeatRule ?? this.repeatRule,
+        listGroup: listGroup ?? this.listGroup,
+        source: source ?? this.source,
         sourceViewId: sourceViewId,
         sourceNodeId: sourceNodeId,
       );
@@ -60,6 +161,9 @@ class GlobalTaskItem {
         'title': title,
         'done': done,
         if (dueAtMs != null) 'dueAtMs': dueAtMs,
+        if (reminderAtMs != null) 'reminderAtMs': reminderAtMs,
+        if (repeatRule != 'none') 'repeatRule': repeatRule,
+        if (listGroup != 'Inbox') 'listGroup': listGroup,
         'source': source,
         if (sourceViewId != null) 'sourceViewId': sourceViewId,
         if (sourceNodeId != null) 'sourceNodeId': sourceNodeId,
@@ -73,6 +177,10 @@ class HabitItem {
     this.notes = '',
     this.reminderHour = 9,
     this.reminderMinute = 0,
+    this.reminderEnabled = false,
+    this.repeatRule = 'daily',
+    this.dueAtMs,
+    this.archived = false,
     this.completedDates = const [],
   });
 
@@ -82,6 +190,10 @@ class HabitItem {
         notes: json['notes']?.toString() ?? '',
         reminderHour: (json['reminderHour'] as num?)?.toInt() ?? 9,
         reminderMinute: (json['reminderMinute'] as num?)?.toInt() ?? 0,
+        reminderEnabled: json['reminderEnabled'] as bool? ?? false,
+        repeatRule: json['repeatRule']?.toString() ?? 'daily',
+        dueAtMs: (json['dueAtMs'] as num?)?.toInt(),
+        archived: json['archived'] as bool? ?? false,
         completedDates: (json['completedDates'] as List<dynamic>? ?? const [])
             .map((e) => e.toString())
             .toList(),
@@ -92,7 +204,13 @@ class HabitItem {
   final String notes;
   final int reminderHour;
   final int reminderMinute;
+  final bool reminderEnabled;
+  final String repeatRule;
+  final int? dueAtMs;
+  final bool archived;
   final List<String> completedDates;
+
+  bool get hasHistory => completedDates.isNotEmpty;
 
   static String dateKey(DateTime dt) =>
       '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
@@ -114,6 +232,31 @@ class HabitItem {
     return streak;
   }
 
+  HabitItem copyWith({
+    String? name,
+    String? notes,
+    int? reminderHour,
+    int? reminderMinute,
+    bool? reminderEnabled,
+    String? repeatRule,
+    int? dueAtMs,
+    bool clearDueAt = false,
+    bool? archived,
+    List<String>? completedDates,
+  }) =>
+      HabitItem(
+        id: id,
+        name: name ?? this.name,
+        notes: notes ?? this.notes,
+        reminderHour: reminderHour ?? this.reminderHour,
+        reminderMinute: reminderMinute ?? this.reminderMinute,
+        reminderEnabled: reminderEnabled ?? this.reminderEnabled,
+        repeatRule: repeatRule ?? this.repeatRule,
+        dueAtMs: clearDueAt ? null : (dueAtMs ?? this.dueAtMs),
+        archived: archived ?? this.archived,
+        completedDates: completedDates ?? this.completedDates,
+      );
+
   HabitItem toggleDate(DateTime dt) {
     final k = dateKey(dt);
     final set = completedDates.toSet();
@@ -123,14 +266,7 @@ class HabitItem {
       set.add(k);
     }
     final sorted = set.toList()..sort();
-    return HabitItem(
-      id: id,
-      name: name,
-      notes: notes,
-      reminderHour: reminderHour,
-      reminderMinute: reminderMinute,
-      completedDates: sorted,
-    );
+    return copyWith(completedDates: sorted);
   }
 
   Map<String, dynamic> toJson() => {
@@ -139,6 +275,10 @@ class HabitItem {
         'notes': notes,
         'reminderHour': reminderHour,
         'reminderMinute': reminderMinute,
+        if (reminderEnabled) 'reminderEnabled': reminderEnabled,
+        if (repeatRule != 'daily') 'repeatRule': repeatRule,
+        if (dueAtMs != null) 'dueAtMs': dueAtMs,
+        if (archived) 'archived': archived,
         'completedDates': completedDates,
       };
 }
@@ -150,6 +290,7 @@ class ProductivityStore {
 
   static const String _tasksKey = CalendarMeetingsStore.globalTasksKey;
   static const String _habitsKey = 'notely_habits_v1';
+  static const String _listConfigPrefix = 'notely_list_cfg_v1_';
   static const MethodChannel _widgetChannel =
       MethodChannel('io.notely.app/widget');
 
@@ -158,7 +299,34 @@ class ProductivityStore {
   final ValueNotifier<List<HabitItem>> habitsNotifier =
       ValueNotifier(const []);
 
+  Future<NotelyListViewConfig> loadListConfig(String viewKey) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$_listConfigPrefix$viewKey');
+    if (raw == null || raw.isEmpty) {
+      return const NotelyListViewConfig();
+    }
+    try {
+      return NotelyListViewConfig.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return const NotelyListViewConfig();
+    }
+  }
+
+  Future<void> saveListConfig(
+    String viewKey,
+    NotelyListViewConfig config,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      '$_listConfigPrefix$viewKey',
+      jsonEncode(config.toJson()),
+    );
+  }
+
   Future<List<GlobalTaskItem>> loadQuickTasks() async {
+    await drainNativeWidgetPendingActions();
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_tasksKey);
     final list = <GlobalTaskItem>[];
@@ -181,22 +349,93 @@ class ProductivityStore {
       _tasksKey,
       jsonEncode(items.map((t) => t.toJson()).toList()),
     );
+    NotelyCloudExtrasSync.instance.notifyLocalChange();
     await syncNativeWidgetData();
   }
 
   Future<GlobalTaskItem> addQuickTask({
     required String title,
     DateTime? dueDate,
+    String listGroup = 'Inbox',
+    String repeatRule = 'none',
+    int? reminderAtMs,
   }) async {
     final cur = await loadQuickTasks();
     final item = GlobalTaskItem(
       id: 'task_${nanoid(8)}',
       title: title.trim(),
       dueAtMs: dueDate?.millisecondsSinceEpoch,
+      reminderAtMs: reminderAtMs,
+      repeatRule: repeatRule,
+      listGroup: listGroup,
     );
     final next = [item, ...cur];
     await saveQuickTasks(next);
     return item;
+  }
+
+  Future<void> updateQuickTask(GlobalTaskItem updated) async {
+    final cur = await loadQuickTasks();
+    final next = cur.map((t) => t.id == updated.id ? updated : t).toList();
+    await saveQuickTasks(next);
+  }
+
+  /// Deletes quick tasks matching [ids] and returns an async undo callback
+  /// that restores every deleted task in its original relative position.
+  Future<Future<void> Function()> deleteQuickTasksWithUndo(
+    Set<String> ids,
+  ) async {
+    final snapshot = List<GlobalTaskItem>.from(await loadQuickTasks());
+    final next = snapshot.where((t) => !ids.contains(t.id)).toList();
+    await saveQuickTasks(next);
+    return () async {
+      final current = await loadQuickTasks();
+      final existingIds = current.map((e) => e.id).toSet();
+      final restored = List<GlobalTaskItem>.from(current);
+      for (var i = 0; i < snapshot.length; i++) {
+        final item = snapshot[i];
+        if (ids.contains(item.id) && !existingIds.contains(item.id)) {
+          final insertAt = i.clamp(0, restored.length);
+          restored.insert(insertAt, item);
+        }
+      }
+      await saveQuickTasks(restored);
+    };
+  }
+
+  Future<void> bulkUpdateQuickTasks(
+    Set<String> ids,
+    GlobalTaskItem Function(GlobalTaskItem) transform,
+  ) async {
+    final cur = await loadQuickTasks();
+    final next = cur.map((t) => ids.contains(t.id) ? transform(t) : t).toList();
+    await saveQuickTasks(next);
+  }
+
+  /// Edits or toggles an in-document `- [ ]` to-do node if open in [NotelyActiveEditorRegistry].
+  Future<bool> updateDocumentTodoNode({
+    required String viewId,
+    required String nodeId,
+    String? newTitle,
+    bool? checked,
+  }) async {
+    final editor = NotelyActiveEditorRegistry.get(viewId);
+    if (editor == null) return false;
+    final match = editor.document.root.children
+        .where((n) => n.id == nodeId)
+        .firstOrNull;
+    if (match == null) return false;
+    final txn = editor.transaction;
+    if (newTitle != null) {
+      final oldLen = match.delta?.length ?? 0;
+      if (oldLen > 0) txn.deleteText(match, 0, oldLen);
+      txn.insertText(match, 0, newTitle);
+    }
+    if (checked != null) {
+      txn.updateNode(match, {...match.attributes, 'checked': checked});
+    }
+    await editor.apply(txn);
+    return true;
   }
 
   /// Scans workspace documents (skipping encrypted & locked pages) to collect
@@ -279,16 +518,154 @@ class ProductivityStore {
       _habitsKey,
       jsonEncode(habits.map((h) => h.toJson()).toList()),
     );
+    NotelyCloudExtrasSync.instance.notifyLocalChange();
     await syncNativeWidgetData();
   }
 
-  Future<void> toggleHabitToday(String habitId, [DateTime? dateOverride]) async {
+  Future<void> updateHabit(HabitItem updated) async {
+    final habits = await loadHabits();
+    final next =
+        habits.map((h) => h.id == updated.id ? updated : h).toList();
+    await saveHabits(next);
+  }
+
+  Future<void> archiveHabits(Set<String> ids, {bool archived = true}) async {
+    final habits = await loadHabits();
+    final next = habits
+        .map((h) => ids.contains(h.id) ? h.copyWith(archived: archived) : h)
+        .toList();
+    await saveHabits(next);
+  }
+
+  /// Permanently removes habits in [ids] and returns an async undo callback
+  /// that restores each deleted habit along with its full `completedDates`
+  /// history and streak.
+  Future<Future<void> Function()> deleteHabitsWithUndo(Set<String> ids) async {
+    final snapshot = List<HabitItem>.from(await loadHabits());
+    final next = snapshot.where((h) => !ids.contains(h.id)).toList();
+    await saveHabits(next);
+    return () async {
+      final current = await loadHabits();
+      final existingIds = current.map((e) => e.id).toSet();
+      final restored = List<HabitItem>.from(current);
+      for (var i = 0; i < snapshot.length; i++) {
+        final item = snapshot[i];
+        if (ids.contains(item.id) && !existingIds.contains(item.id)) {
+          restored.insert(i.clamp(0, restored.length), item);
+        }
+      }
+      await saveHabits(restored);
+    };
+  }
+
+  Future<void> toggleHabitToday(
+    String habitId, [
+    DateTime? dateOverride,
+  ]) async {
     final targetDate = dateOverride ?? DateTime.now();
     final habits = await loadHabits();
     final next = habits
         .map((h) => h.id == habitId ? h.toggleDate(targetDate) : h)
         .toList();
     await saveHabits(next);
+  }
+
+  Future<void> bulkCompleteHabits(
+    Set<String> ids,
+    bool completedToday, [
+    DateTime? dateOverride,
+  ]) async {
+    final targetDate = dateOverride ?? DateTime.now();
+    final key = HabitItem.dateKey(targetDate);
+    final habits = await loadHabits();
+    final next = habits.map((h) {
+      if (!ids.contains(h.id)) return h;
+      final set = h.completedDates.toSet();
+      if (completedToday) {
+        set.add(key);
+      } else {
+        set.remove(key);
+      }
+      final sorted = set.toList()..sort();
+      return h.copyWith(completedDates: sorted);
+    }).toList();
+    await saveHabits(next);
+  }
+
+  /// Applies queued complete/delete actions triggered from the native Android
+  /// home-screen widget so widget edits stay in sync with the local store.
+  Future<void> drainNativeWidgetPendingActions() async {
+    if (!defaultTargetPlatform.name.toLowerCase().contains('android')) return;
+    try {
+      final raw = await _widgetChannel.invokeMethod<String>(
+        'drainWidgetActions',
+      );
+      if (raw == null || raw.isEmpty) return;
+      final actions = (jsonDecode(raw) as List<dynamic>)
+          .whereType<Map<String, dynamic>>();
+      final prefs = await SharedPreferences.getInstance();
+      final tasksRaw = prefs.getString(_tasksKey);
+      var tasks = tasksRaw == null || tasksRaw.isEmpty
+          ? <GlobalTaskItem>[]
+          : (jsonDecode(tasksRaw) as List<dynamic>)
+              .whereType<Map<String, dynamic>>()
+              .map(GlobalTaskItem.fromJson)
+              .toList();
+      final habitsRaw = prefs.getString(_habitsKey);
+      var habits = habitsRaw == null || habitsRaw.isEmpty
+          ? <HabitItem>[]
+          : (jsonDecode(habitsRaw) as List<dynamic>)
+              .whereType<Map<String, dynamic>>()
+              .map(HabitItem.fromJson)
+              .toList();
+
+      bool tasksDirty = false;
+      bool habitsDirty = false;
+      final today = DateTime.now();
+
+      for (final act in actions) {
+        final op = act['action']?.toString() ?? '';
+        final kind = act['kind']?.toString() ?? '';
+        final id = act['id']?.toString() ?? '';
+        if (id.isEmpty) continue;
+        if (kind == 'task') {
+          if (op == 'toggle') {
+            tasks = tasks
+                .map((t) => t.id == id ? t.copyWith(done: !t.done) : t)
+                .toList();
+            tasksDirty = true;
+          } else if (op == 'delete') {
+            tasks = tasks.where((t) => t.id != id).toList();
+            tasksDirty = true;
+          }
+        } else if (kind == 'habit') {
+          if (op == 'toggle') {
+            habits = habits
+                .map((h) => h.id == id ? h.toggleDate(today) : h)
+                .toList();
+            habitsDirty = true;
+          } else if (op == 'delete') {
+            habits = habits.where((h) => h.id != id).toList();
+            habitsDirty = true;
+          }
+        }
+      }
+
+      if (tasksDirty) {
+        tasksNotifier.value = tasks;
+        await prefs.setString(
+          _tasksKey,
+          jsonEncode(tasks.map((t) => t.toJson()).toList()),
+        );
+      }
+      if (habitsDirty) {
+        habitsNotifier.value = habits;
+        await prefs.setString(
+          _habitsKey,
+          jsonEncode(habits.map((h) => h.toJson()).toList()),
+        );
+      }
+    } catch (_) {}
   }
 
   /// Syncs a compact JSON snapshot for Android `NotelyWidgetProvider` so home-screen
@@ -304,6 +681,7 @@ class ProductivityStore {
             .map((t) => {'id': t.id, 'title': t.title, 'done': t.done})
             .toList(),
         'habits': habitsNotifier.value
+            .where((h) => !h.archived)
             .take(4)
             .map(
               (h) => {

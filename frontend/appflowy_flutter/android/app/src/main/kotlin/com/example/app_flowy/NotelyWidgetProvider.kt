@@ -15,9 +15,35 @@ class NotelyWidgetProvider : AppWidgetProvider() {
   companion object {
     const val PREFS_NAME = "notely_widget_prefs"
     const val KEY_SNAPSHOT = "snapshot_json"
+    const val KEY_PENDING_ACTIONS = "pending_actions_json"
     const val ACTION_TOGGLE_ITEM = "io.notely.app.WIDGET_TOGGLE_ITEM"
     const val EXTRA_KIND = "kind"
     const val EXTRA_INDEX = "index"
+
+    fun drainPendingActions(context: Context): String {
+      val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      val raw = prefs.getString(KEY_PENDING_ACTIONS, "[]") ?: "[]"
+      prefs.edit().remove(KEY_PENDING_ACTIONS).apply()
+      return raw
+    }
+
+    private fun enqueuePendingAction(
+      context: Context,
+      action: String,
+      kind: String,
+      id: String
+    ) {
+      if (id.isEmpty()) return
+      val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      val raw = prefs.getString(KEY_PENDING_ACTIONS, "[]") ?: "[]"
+      val arr = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+      arr.put(JSONObject().apply {
+        put("action", action)
+        put("kind", kind)
+        put("id", id)
+      })
+      prefs.edit().putString(KEY_PENDING_ACTIONS, arr.toString()).apply()
+    }
 
     fun pushSnapshot(context: Context, json: String) {
       context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -117,6 +143,12 @@ class NotelyWidgetProvider : AppWidgetProvider() {
         if (idx < arr.length()) {
           val item = arr.getJSONObject(idx)
           item.put("done", !item.optBoolean("done", false))
+          enqueuePendingAction(
+            context = context,
+            action = "toggle",
+            kind = kind,
+            id = item.optString("id", "")
+          )
           pushSnapshot(context, obj.toString())
         }
       } catch (_: Exception) {}

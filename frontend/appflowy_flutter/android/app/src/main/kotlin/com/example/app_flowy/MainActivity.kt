@@ -64,6 +64,9 @@ class MainActivity : FlutterActivity() {
             NotelyWidgetProvider.pushSnapshot(this, json)
             result.success(null)
           }
+          "drainWidgetActions" -> {
+            result.success(NotelyWidgetProvider.drainPendingActions(this))
+          }
           else -> result.notImplemented()
         }
       }

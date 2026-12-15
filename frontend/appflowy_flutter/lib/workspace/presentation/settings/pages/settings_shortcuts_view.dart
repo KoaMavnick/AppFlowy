@@ -117,12 +117,94 @@ class _SettingsShortcutsViewState extends State<SettingsShortcutsView> {
                         ),
                       ),
                     ],
+                    _NotelyProductivityShortcutsSection(query: _query),
                   ],
                 );
               },
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _NotelyProductivityShortcutsSection extends StatelessWidget {
+  const _NotelyProductivityShortcutsSection({required this.query});
+
+  final String query;
+
+  static const List<(String label, String shortcut)> _entries = [
+    ('Tasks & Habits: Quick edit inline', 'F2 or E'),
+    ('Tasks & Habits: Save / cancel inline edit', 'Enter / Esc'),
+    ('Tasks & Habits: Complete or toggle item', 'Space or Ctrl+Enter'),
+    ('Tasks & Habits: Delete / archive selected', 'Delete or Backspace'),
+    ('Tasks & Habits: Range multi-select', 'Shift + Click / Arrow'),
+    ('Tasks & Habits: Toggle multi-select item', 'Ctrl/Cmd + Click'),
+    ('Columns: Select all inside active column', 'Ctrl/Cmd + A'),
+    ('Columns: Indent / outdent within column', 'Tab / Shift+Tab'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final q = query.trim().toLowerCase();
+    final filtered = _entries
+        .where(
+          (e) =>
+              q.isEmpty ||
+              e.$1.toLowerCase().contains(q) ||
+              e.$2.toLowerCase().contains(q),
+        )
+        .toList();
+    if (filtered.isEmpty) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Divider(),
+          const SizedBox(height: 8),
+          const FlowyText.semibold(
+            'Tasks, Habits & Columns (Notely)',
+            fontSize: 13.5,
+          ),
+          const SizedBox(height: 8),
+          ...filtered.map(
+            (e) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(e.$1, style: const TextStyle(fontSize: 13)),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest
+                          .withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: theme.dividerColor.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Text(
+                      e.$2,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

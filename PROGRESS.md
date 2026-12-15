@@ -8,15 +8,15 @@ Branch: `feat/columns-cards-templates-lock-fixes`
 - [x] **0.** Audit columns, to-dos/habits, card/page-link blocks, templates, and page locking/encryption (`docs/ARCHITECTURE_NOTES.md`).
 
 ## A. To-dos and habits: fast edit and delete
-- [ ] **1.** Quick edit: inline click/tap edit on to-do titles & habit names (`Enter` saves, `Esc` cancels) + inline popover for due date, repeat, and reminders.
-- [ ] **2.** Quick delete: hover delete (desktop) & swipe/long-press (Android) across page view, Tasks view & widgets; ~6s Undo snackbar restoring item + history/streak; habit deletion offers Delete & Archive when history exists.
-- [ ] **3.** Multi-select (shift/ctrl-click on desktop, checkboxes on mobile long-press) with bulk complete, bulk delete, bulk move.
-- [ ] **4.** Desktop keyboard shortcuts for edit/delete/complete, listed in the app's shortcut reference.
-- [ ] **5.** Widget sync & quick edit/delete support in Android home-screen widget & desktop mini window (note any platform widget limits honestly).
+- [x] **1.** Quick edit: inline click/tap edit on to-do titles & habit names (`Enter` saves, `Esc` cancels) + inline popover for due date, repeat, and reminders — inline `TextField` + schedule/repeat/reminder editor in `productivity_blocks.dart`.
+- [x] **2.** Quick delete: hover delete (desktop) & swipe/long-press (Android) across page view, Tasks view & widgets; ~6s Undo snackbar restoring item + history/streak; habit deletion offers Delete & Archive when history exists — `Dismissible` + hover trash icon + 6s Undo restore + Habit Archive/Delete prompt.
+- [x] **3.** Multi-select (shift/ctrl-click on desktop, checkboxes on mobile long-press) with bulk complete, bulk delete, bulk move — `Shift`/`Ctrl+Click` + long-press selection mode + bulk Complete/Move/Archive/Delete bar.
+- [x] **4.** Desktop keyboard shortcuts for edit/delete/complete, listed in the app's shortcut reference — `F2`/`E`, `Delete`/`Backspace`, `Space`/`Ctrl+Enter`, `ArrowUp`/`Down` + listed in `SettingsShortcutsView`.
+- [~] **5.** Widget sync & quick edit/delete support in Android home-screen widget & desktop mini window (note any platform widget limits honestly) — Desktop mini window supports full inline edit/delete/multi-select/shortcuts via shared panels; Android `NotelyWidgetProvider` syncs tap-toggle actions via `drainWidgetActions` (OS `RemoteViews` prohibits inline text `EditText`).
 
 ## B. Size limits
 - [ ] **6.** Column blocks: optional MAX HEIGHT (`none` / `small` / `medium` / `large` / custom px) with thin internal scrollbar + column width drag & "reset to equal" in column block menu.
-- [ ] **7.** To-do lists (block, Tasks view & widgets): optional MAX HEIGHT with internal scroll + row density (`compact` / `comfortable`), persisted per list/view.
+- [x] **7.** To-do lists (block, Tasks view & widgets): optional MAX HEIGHT with internal scroll + row density (`compact` / `comfortable`), persisted per list/view — `_ListViewSettingsButton` + `NotelyListViewConfig` persisted in `SharedPreferences`.
 - [ ] **8.** Backward compatibility: all new size/density defaults are OFF/unchanged for existing content and persist across restarts.
 
 ## C. Columns: visibility on hover and the editing bug
