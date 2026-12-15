@@ -1,7 +1,7 @@
 import 'package:appflowy/plugins/document/presentation/editor_drop_manager.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/paste_from_file.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/paste_from_image.dart';
-import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_block.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_card_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/shared/patterns/file_type_patterns.dart';
 import 'package:appflowy/workspace/presentation/widgets/draggable_item/draggable_item.dart';
@@ -169,7 +169,19 @@ class EditorDropHandler extends StatelessWidget {
         }
 
         final view = details.data;
-        final node = pageMentionNode(view.id);
+        final targetType = switch (view.layout) {
+          ViewLayoutPB.Grid ||
+          ViewLayoutPB.Board ||
+          ViewLayoutPB.Calendar =>
+            NotelyCardTargetType.database,
+          _ => NotelyCardTargetType.page,
+        };
+        final node = notelyCardNode(
+          title: view.name.isEmpty ? 'Untitled' : view.name,
+          icon: view.icon.value,
+          targetType: targetType,
+          targetId: view.id,
+        );
         final t = editorState.transaction..insertNode(dropPath, node);
         editorState.apply(t);
       }

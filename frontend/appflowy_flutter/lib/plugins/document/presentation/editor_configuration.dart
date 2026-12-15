@@ -4,6 +4,7 @@ import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_page.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/mobile_block_action_buttons.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/code_block/code_block_copy_button.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_card_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/plugins/document/presentation/editor_style.dart';
 import 'package:appflowy_editor/appflowy_editor.dart'
@@ -482,6 +483,12 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
       configuration: configuration,
     ),
     HabitTrackerBlockKeys.type: HabitTrackerBlockComponentBuilder(
+      configuration: configuration,
+    ),
+    NotelyCardBlockKeys.type: NotelyCardBlockComponentBuilder(
+      configuration: configuration,
+    ),
+    NotelyCardGroupBlockKeys.type: NotelyCardGroupBlockComponentBuilder(
       configuration: configuration,
     ),
     ...NotelyWritingFormats.buildBlockBuilders(configuration),

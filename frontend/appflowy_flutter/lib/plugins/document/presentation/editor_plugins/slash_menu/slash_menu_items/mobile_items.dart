@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blo
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/notely_media_blocks.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/tabbed_block_component.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/mind_map_canvas_block.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_card_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/visual_wiki_board_block.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -149,5 +150,7 @@ MobileSelectionMenuItem advancedMobileSlashMenuItem = MobileSelectionMenuItem(
     calendarMeetingsSlashMenuItem,
     globalTasksSlashMenuItem,
     habitTrackerSlashMenuItem,
+    cardSlashMenuItem,
+    cardGroupSlashMenuItem,
   ],
 );

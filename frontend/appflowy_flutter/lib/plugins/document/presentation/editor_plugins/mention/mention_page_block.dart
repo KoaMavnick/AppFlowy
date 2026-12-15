@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emo
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mobile_page_selector_sheet.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_card_block.dart';
 import 'package:appflowy/plugins/trash/application/trash_service.dart';
 import 'package:appflowy/shared/clipboard_state.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
@@ -130,6 +131,13 @@ class _MentionPageBlockState extends State<MentionPageBlock> {
                 widget.node,
                 widget.index,
               ),
+              onLongPress: () => _showMobileMentionCardMenu(
+                context,
+                widget.editorState,
+                view,
+                widget.node,
+                widget.index,
+              ),
             );
           } else {
             return _DesktopMentionPageBlock(
@@ -142,6 +150,14 @@ class _MentionPageBlockState extends State<MentionPageBlock> {
                 widget.editorState,
                 view,
                 blockId: widget.blockId,
+              ),
+              onSecondaryTapDown: (details) => _showDesktopMentionCardMenu(
+                context,
+                details.globalPosition,
+                widget.editorState,
+                view,
+                widget.node,
+                widget.index,
               ),
             );
           }
@@ -231,6 +247,13 @@ class _MentionSubPageBlockState extends State<MentionSubPageBlock> {
                 widget.node,
                 widget.index,
               ),
+              onLongPress: () => _showMobileMentionCardMenu(
+                context,
+                widget.editorState,
+                view,
+                widget.node,
+                widget.index,
+              ),
             );
           } else {
             return _DesktopMentionPageBlock(
@@ -241,6 +264,14 @@ class _MentionSubPageBlockState extends State<MentionSubPageBlock> {
               isChildPage: true,
               handleTap: () =>
                   handleMentionBlockTap(context, widget.editorState, view),
+              onSecondaryTapDown: (details) => _showDesktopMentionCardMenu(
+                context,
+                details.globalPosition,
+                widget.editorState,
+                view,
+                widget.node,
+                widget.index,
+              ),
             );
           }
         },
@@ -608,6 +639,7 @@ class _MobileMentionPageBlock extends StatelessWidget {
     required this.textStyle,
     required this.handleTap,
     required this.handleDoubleTap,
+    this.onLongPress,
     this.showTrashHint = false,
     this.isChildPage = false,
   });
@@ -617,6 +649,7 @@ class _MobileMentionPageBlock extends StatelessWidget {
   final String content;
   final VoidCallback handleTap;
   final VoidCallback handleDoubleTap;
+  final VoidCallback? onLongPress;
   final bool showTrashHint;
   final bool isChildPage;
 
@@ -625,6 +658,7 @@ class _MobileMentionPageBlock extends StatelessWidget {
     return GestureDetector(
       onTap: handleTap,
       onDoubleTap: handleDoubleTap,
+      onLongPress: onLongPress,
       behavior: HitTestBehavior.opaque,
       child: _MentionPageBlockContent(
         view: view,
@@ -643,6 +677,7 @@ class _DesktopMentionPageBlock extends StatelessWidget {
     required this.textStyle,
     required this.handleTap,
     required this.content,
+    this.onSecondaryTapDown,
     this.showTrashHint = false,
     this.isChildPage = false,
   });
@@ -651,6 +686,7 @@ class _DesktopMentionPageBlock extends StatelessWidget {
   final ViewPB view;
   final String? content;
   final VoidCallback handleTap;
+  final GestureTapDownCallback? onSecondaryTapDown;
   final bool showTrashHint;
   final bool isChildPage;
 
@@ -658,6 +694,7 @@ class _DesktopMentionPageBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: handleTap,
+      onSecondaryTapDown: onSecondaryTapDown,
       behavior: HitTestBehavior.opaque,
       child: FlowyHover(
         cursor: SystemMouseCursors.click,
@@ -670,5 +707,104 @@ class _DesktopMentionPageBlock extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Converts a page mention inside [node] into a Notion-style Card block.
+Future<void> convertPageMentionToCard(
+  EditorState editorState,
+  ViewPB view,
+  Node node,
+  int index,
+) async {
+  final card = notelyCardNode(
+    title: view.name.isEmpty ? 'Untitled' : view.name,
+    icon: view.icon.value,
+    targetType: NotelyCardTargetType.fromView(view),
+    targetId: view.id,
+  );
+  final plainText = node.delta?.toPlainText() ?? '';
+  final txn = editorState.transaction;
+  if (plainText == MentionBlockKeys.mentionChar) {
+    txn
+      ..insertNode(node.path, card)
+      ..deleteNode(node);
+  } else {
+    txn
+      ..deleteText(node, index, MentionBlockKeys.mentionChar.length)
+      ..insertNode(
+        [
+          ...node.path.sublist(0, node.path.length - 1),
+          node.path.last + 1,
+        ],
+        card,
+      );
+  }
+  await editorState.apply(txn);
+}
+
+Future<void> _showDesktopMentionCardMenu(
+  BuildContext context,
+  Offset globalPosition,
+  EditorState editorState,
+  ViewPB view,
+  Node node,
+  int index,
+) async {
+  final overlay =
+      Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
+  final overlaySize = overlay?.size ?? const Size(1280, 720);
+  final action = await showMenu<String>(
+    context: context,
+    position: RelativeRect.fromLTRB(
+      globalPosition.dx,
+      globalPosition.dy,
+      overlaySize.width - globalPosition.dx,
+      overlaySize.height - globalPosition.dy,
+    ),
+    items: const [
+      PopupMenuItem<String>(
+        value: 'convert_to_card',
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.crop_16_9_rounded, size: 17),
+            SizedBox(width: 8),
+            Text('Convert to Card'),
+          ],
+        ),
+      ),
+    ],
+  );
+  if (action == 'convert_to_card') {
+    await convertPageMentionToCard(editorState, view, node, index);
+  }
+}
+
+Future<void> _showMobileMentionCardMenu(
+  BuildContext context,
+  EditorState editorState,
+  ViewPB view,
+  Node node,
+  int index,
+) async {
+  final action = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.crop_16_9_rounded),
+            title: const Text('Convert to Card'),
+            onTap: () => Navigator.of(ctx).pop('convert_to_card'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (action == 'convert_to_card') {
+    await convertPageMentionToCard(editorState, view, node, index);
   }
 }

@@ -1,5 +1,6 @@
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/ai/operations/ai_writer_node_extension.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_card_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -169,6 +170,8 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     webBookmarkSlashMenuItem,
     chartEmbedSlashMenuItem,
     inlineMathSlashMenuItem,
+    cardSlashMenuItem,
+    cardGroupSlashMenuItem,
   ];
 }
 
@@ -246,5 +249,7 @@ List<SelectionMenuItem> _simpleTableSlashMenuItems() {
     webBookmarkSlashMenuItem,
     chartEmbedSlashMenuItem,
     inlineMathSlashMenuItem,
+    cardSlashMenuItem,
+    cardGroupSlashMenuItem,
   ];
 }

@@ -24,11 +24,11 @@ Branch: `feat/columns-cards-templates-lock-fixes`
 - [x] **10.** Fix the column editing bug: isolated editing scope per column (Backspace/Delete at start, Tab/Shift+Tab indent, cross-column selection delete/cut, Select All scoped to column, Undo/Redo scoped, deleting last block leaves empty paragraph) + failing-first & regression tests — `simple_column_commands.dart`, `document_rules.dart`, `custom_delete_command.dart`, `custom_cut_command.dart`, and 8/8 tests in `column_isolation_test.dart`.
 
 ## D. Cards (Notion-style)
-- [ ] **11.** Add `/card` block (searchable slash command) with icon/emoji/image, title, optional description, optional cover, clean border/hover, click to open.
-- [ ] **12.** Card linking to page, database/view, whiteboard, writing-project doc, web URL, or file via searchable "link to" picker, link-type indicator, live rename tracking, and clear missing-target state.
-- [ ] **13.** Create card by dragging a page from sidebar into editor + convert page link/mention <-> card.
-- [ ] **14.** Card layouts: single card & card group/grid (2–4 per row, responsive wrap) + verify cards inside fixed columns.
-- [ ] **15.** Android Card interactions (tap to open, long-press edit/delete) & light/dark WCAG AA contrast.
+- [x] **11.** Add `/card` block (searchable slash command) with icon/emoji/image, title, optional description, optional cover, clean border/hover, click to open — `notelyCardNode`, `cardSlashMenuItem`, `NotelyCardBlockComponentBuilder` in `notely_card_block.dart`.
+- [x] **12.** Card linking to page, database/view, whiteboard, writing-project doc, web URL, or file via searchable "link to" picker, link-type indicator, live rename tracking, and clear missing-target state — `showCardConfigDialog` & `NotelyCardTargetResolver`.
+- [x] **13.** Create card by dragging a page from sidebar into editor + convert page link/mention <-> card — `editor_drop_handler.dart` drops `notelyCardNode`, `notely_card_block.dart` converts to inline page mention, `mention_page_block.dart` converts mentions to card via context/long-press menu.
+- [x] **14.** Card layouts: single card & card group/grid (2–4 per row, responsive wrap) + verify cards inside fixed columns — `notelyCardGroupNode` + `NotelyCardGroupBlockComponentBuilder` + tested inside `simple_columns` (`notely_card_test.dart`, 8/8 passed).
+- [x] **15.** Android Card interactions (tap to open, long-press edit/delete) & light/dark WCAG AA contrast — mobile long-press sheet + theme-token colors in `notely_card_block.dart`.
 
 ## E. User-made templates
 - [ ] **16.** "Save as template" on any page or selected block group (structure, content, embedded databases w/ optional "include data", icon, cover) + Template Manager (list, rename, edit, duplicate, delete, import/export).
