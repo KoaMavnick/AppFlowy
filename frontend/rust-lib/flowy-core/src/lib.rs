@@ -305,6 +305,7 @@ impl AppFlowyCore {
       config.device_id.clone(),
       Arc::downgrade(&authenticate_user),
       Arc::downgrade(&folder_manager),
+      Arc::downgrade(&document_manager),
     );
 
     #[allow(clippy::arc_with_non_send_sync)]

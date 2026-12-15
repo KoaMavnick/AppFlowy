@@ -8,8 +8,8 @@ use crate::entities::{
   view_pb_without_child_views_from_arc,
 };
 use crate::manager_observer::{
-  ChildViewChangeReason, notify_child_views_changed, notify_did_update_workspace,
-  notify_parent_view_did_change,
+  ChildViewChangeReason, notify_child_views_changed, notify_did_update_section_views,
+  notify_did_update_workspace, notify_parent_view_did_change,
 };
 use crate::notification::{FolderNotification, folder_notification_builder};
 use crate::publish_util::{generate_publish_name, view_pb_to_publish_view};
@@ -54,7 +54,8 @@ use flowy_sqlite::DBConnection;
 use flowy_sqlite::kv::KVStorePreferences;
 use flowy_user_pub::entities::{Role, UserWorkspace};
 use futures::future;
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::fmt::{Display, Formatter};
 use std::str::FromStr;
 use std::sync::{Arc, Weak};
@@ -2543,6 +2544,187 @@ impl FolderManager {
       }
     }
   }
+
+  /// Export all workspace views in canonical form (mapping the local workspace ID to `"__ROOT__"`).
+  pub async fn export_sync_views(&self) -> FlowyResult<Vec<RemoteSyncView>> {
+    let workspace_id = self.user.workspace_id()?.to_string();
+    let Some(lock) = self.mutex_folder.load_full() else {
+      return Ok(vec![]);
+    };
+    let folder = lock.read().await;
+    let trash_ids: HashSet<String> = folder
+      .get_all_trash_sections()
+      .into_iter()
+      .map(|s| s.id)
+      .collect();
+    let private_ids: HashSet<String> = folder
+      .get_my_private_sections()
+      .into_iter()
+      .map(|s| s.id)
+      .collect();
+
+    let mut out = Vec::new();
+    for view_arc in folder.get_all_views() {
+      let mut view = view_arc.as_ref().clone();
+      if view.id == workspace_id {
+        continue;
+      }
+      if view.parent_view_id == workspace_id {
+        view.parent_view_id = "__ROOT__".to_string();
+      }
+      let is_trashed = trash_ids.contains(&view.id);
+      let is_private = private_ids.contains(&view.id);
+      out.push(RemoteSyncView {
+        view,
+        is_trashed,
+        is_private,
+      });
+    }
+    Ok(out)
+  }
+
+  /// Merge remote workspace views into the active local `Folder` and notify UI subscribers live.
+  pub async fn apply_remote_sync_views(&self, views: Vec<RemoteSyncView>) -> FlowyResult<bool> {
+    let workspace_uuid = self.user.workspace_id()?;
+    let local_ws = workspace_uuid.to_string();
+    let uid = self.user.user_id()?;
+    let Some(lock) = self.mutex_folder.load_full() else {
+      return Ok(false);
+    };
+
+    let mut folder = lock.write().await;
+    let trash_ids: HashSet<String> = folder
+      .get_all_trash_sections()
+      .into_iter()
+      .map(|s| s.id)
+      .collect();
+    let private_ids: HashSet<String> = folder
+      .get_my_private_sections()
+      .into_iter()
+      .map(|s| s.id)
+      .collect();
+
+    let incoming_ids: HashSet<String> = views.iter().map(|v| v.view.id.clone()).collect();
+    let mut pending = views;
+    let mut changed = false;
+    let mut changed_parents: Vec<Uuid> = Vec::new();
+
+    // Multi-pass insert so parent folders/spaces always precede nested child pages.
+    for pass in 0..8 {
+      if pending.is_empty() {
+        break;
+      }
+      let mut remaining = Vec::new();
+      let mut pass_progressed = false;
+
+      for item in pending {
+        let mut target_parent = if item.view.parent_view_id == "__ROOT__"
+          || item.view.parent_view_id.is_empty()
+        {
+          local_ws.clone()
+        } else {
+          item.view.parent_view_id.clone()
+        };
+
+        let parent_ready = target_parent == local_ws || folder.get_view(&target_parent).is_some();
+        if !parent_ready && pass < 7 && incoming_ids.contains(&target_parent) {
+          remaining.push(item);
+          continue;
+        }
+        if !parent_ready {
+          target_parent = local_ws.clone();
+        }
+
+        if let Some(existing) = folder.get_view(&item.view.id) {
+          let existing_trashed = trash_ids.contains(&item.view.id);
+          let existing_private = private_ids.contains(&item.view.id);
+          let remote_newer = item.view.last_edited_time > existing.last_edited_time
+            || (item.view.last_edited_time == existing.last_edited_time
+              && item.view.name != existing.name
+              && !item.view.name.is_empty());
+
+          if remote_newer {
+            let name = item.view.name.clone();
+            let icon = item.view.icon.clone();
+            let is_favorite = item.view.is_favorite;
+            let edited_at = item.view.last_edited_time;
+            let extra = item.view.extra.clone();
+            folder.update_view(&item.view.id, |u| {
+              let mut next = u
+                .set_name(name)
+                .set_icon(icon)
+                .set_favorite(is_favorite)
+                .set_last_edited_time(edited_at);
+              if let Some(ext) = extra {
+                next = next.set_extra(ext);
+              }
+              next.done()
+            });
+            changed = true;
+          }
+
+          if item.is_trashed != existing_trashed && item.view.last_edited_time >= existing.last_edited_time {
+            if item.is_trashed {
+              folder.add_trash_view_ids(vec![item.view.id.clone()]);
+            } else {
+              folder.delete_trash_view_ids(vec![item.view.id.clone()]);
+            }
+            changed = true;
+          }
+          if item.is_private != existing_private && item.view.last_edited_time >= existing.last_edited_time {
+            if item.is_private {
+              folder.add_private_view_ids(vec![item.view.id.clone()]);
+            } else {
+              folder.delete_private_view_ids(vec![item.view.id.clone()]);
+            }
+            changed = true;
+          }
+        } else {
+          let mut new_view = item.view.clone();
+          new_view.parent_view_id = target_parent.clone();
+          new_view.created_by = Some(uid);
+          folder.insert_view(new_view, None);
+          if item.is_private {
+            folder.add_private_view_ids(vec![item.view.id.clone()]);
+          }
+          if item.is_trashed {
+            folder.add_trash_view_ids(vec![item.view.id.clone()]);
+          }
+          if let Ok(pid) = Uuid::parse_str(&target_parent) {
+            if !changed_parents.contains(&pid) {
+              changed_parents.push(pid);
+            }
+          }
+          changed = true;
+        }
+        pass_progressed = true;
+      }
+
+      pending = remaining;
+      if !pass_progressed {
+        break;
+      }
+    }
+
+    if changed {
+      notify_did_update_workspace(&workspace_uuid, &folder);
+      notify_did_update_section_views(&workspace_uuid, &folder);
+      if !changed_parents.is_empty() {
+        notify_parent_view_did_change(workspace_uuid, &folder, changed_parents);
+      }
+    }
+
+    Ok(changed)
+  }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct RemoteSyncView {
+  pub view: View,
+  #[serde(default)]
+  pub is_trashed: bool,
+  #[serde(default)]
+  pub is_private: bool,
 }
 
 /// Return the views that belong to the workspace. The views are filtered by the trash and all the private views.

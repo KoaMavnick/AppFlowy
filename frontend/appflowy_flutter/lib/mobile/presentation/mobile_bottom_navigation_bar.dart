@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
@@ -224,31 +223,29 @@ class _HomePageNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: 3,
-          sigmaY: 3,
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border(
+          top: BorderSide(
+            color: theme.dividerColor.withValues(alpha: 0.35),
+            width: 0.6,
+          ),
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: context.border,
-            color: context.backgroundColor,
-          ),
-          child: Theme(
-            data: _getThemeData(context),
-            child: BottomNavigationBar(
-              showSelectedLabels: false,
-              showUnselectedLabels: false,
-              enableFeedback: false,
-              type: BottomNavigationBarType.fixed,
-              elevation: 0,
-              items: _items,
-              backgroundColor: Colors.transparent,
-              currentIndex: navigationShell.currentIndex,
-              onTap: (int bottomBarIndex) => _onTap(context, bottomBarIndex),
-            ),
-          ),
+      ),
+      child: Theme(
+        data: _getThemeData(context),
+        child: BottomNavigationBar(
+          showSelectedLabels: false,
+          showUnselectedLabels: false,
+          enableFeedback: false,
+          type: BottomNavigationBarType.fixed,
+          elevation: 0,
+          items: _items,
+          backgroundColor: Colors.transparent,
+          currentIndex: navigationShell.currentIndex,
+          onTap: (int bottomBarIndex) => _onTap(context, bottomBarIndex),
         ),
       ),
     );

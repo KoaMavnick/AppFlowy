@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:appflowy/env/cloud_env.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
+import 'package:appflowy/user/application/auth/firebase_auth_service.dart';
 import 'package:appflowy/user/application/splash_bloc.dart';
 import 'package:appflowy/user/domain/auth_state.dart';
 import 'package:appflowy/user/presentation/helpers/helpers.dart';
@@ -61,6 +63,10 @@ class SplashScreen extends StatelessWidget {
     BuildContext context,
     Authenticated authenticated,
   ) async {
+    final authService = getIt<AuthService>();
+    if (authService is FirebaseAuthService) {
+      unawaited(authService.verifyCachedSessionInBackground());
+    }
     final result = await FolderEventGetCurrentWorkspaceSetting().send();
     result.fold(
       (workspaceSetting) {

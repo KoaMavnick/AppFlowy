@@ -3,7 +3,9 @@ import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/setting/widgets/mobile_setting_trailing.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
+import 'package:appflowy/user/application/auth/firebase_auth_service.dart';
 import 'package:appflowy/user/application/password/password_bloc.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy/workspace/application/user/prelude.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/password/change_password.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/password/setup_password.dart';
@@ -155,22 +157,75 @@ class PersonalInfoSettingGroup extends StatelessWidget {
 
   Widget _buildLoginItem(BuildContext context, UserProfilePB userProfile) {
     final theme = AppFlowyTheme.of(context);
+    final auth = getIt<AuthService>();
+    if (auth is FirebaseAuthService) {
+      return FutureBuilder<FirebaseSessionData?>(
+        future: auth.readSavedSession(),
+        builder: (context, snap) {
+          final session = snap.data;
+          final isSignedIn = session != null && session.isValid;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    isSignedIn
+                        ? Icons.cloud_done_outlined
+                        : Icons.cloud_off_outlined,
+                    size: 16,
+                    color: isSignedIn
+                        ? theme.textColorScheme.primary
+                        : theme.textColorScheme.secondary,
+                  ),
+                  const HSpace(8),
+                  Expanded(
+                    child: Text(
+                      isSignedIn
+                          ? 'Cloud Sync Active • ${session.email.isNotEmpty ? session.email : session.uid}'
+                          : 'Offline mode — workspace stored locally on this device',
+                      style: theme.textStyle.body.standard(
+                        color: theme.textColorScheme.secondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              VSpace(theme.spacing.m),
+              AFOutlinedTextButton.normal(
+                text: isSignedIn ? 'Switch Account' : 'Sign In to Cloud Sync',
+                size: AFButtonSize.l,
+                alignment: Alignment.center,
+                onTap: () async {
+                  await NotelyAuthStartupPolicy.markExplicitSignInRequested(
+                    true,
+                  );
+                  await auth.signOut();
+                  await runAppFlowy();
+                },
+              ),
+              VSpace(theme.spacing.m),
+            ],
+          );
+        },
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          LocaleKeys.signIn_youAreInLocalMode.tr(),
+          'Offline mode — workspace stored locally on this device',
           style: theme.textStyle.body.standard(
             color: theme.textColorScheme.secondary,
           ),
         ),
         VSpace(theme.spacing.m),
         AFOutlinedTextButton.normal(
-          text: LocaleKeys.signIn_loginToAppFlowyCloud.tr(),
+          text: 'Sign In',
           size: AFButtonSize.l,
           alignment: Alignment.center,
           onTap: () async {
-            // logout and restart the app
             await getIt<AuthService>().signOut();
             await runAppFlowy();
           },

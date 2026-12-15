@@ -1,6 +1,8 @@
 import 'package:appflowy/env/cloud_env.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/user/application/auth/auth_service.dart';
+import 'package:appflowy/user/application/auth/firebase_auth_service.dart';
 import 'package:appflowy/workspace/application/user/settings_user_bloc.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/about/app_version.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/account.dart';
@@ -36,9 +38,27 @@ class SettingsAccountView extends StatefulWidget {
 
 class _SettingsAccountViewState extends State<SettingsAccountView> {
   late String userName = widget.userProfile.name;
+  bool _hasFirebaseSession = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkFirebaseSession();
+  }
+
+  Future<void> _checkFirebaseSession() async {
+    final auth = getIt<AuthService>();
+    if (auth is FirebaseAuthService) {
+      final session = await auth.readSavedSession();
+      if (mounted) {
+        setState(() => _hasFirebaseSession = session != null);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final isFirebaseService = getIt<AuthService>() is FirebaseAuthService;
     return BlocProvider<SettingsUserViewBloc>(
       create: (context) =>
           getIt<SettingsUserViewBloc>(param1: widget.userProfile)
@@ -94,16 +114,17 @@ class _SettingsAccountViewState extends State<SettingsAccountView> {
                 ),
               ],
 
-              if (isAuthEnabled &&
+              if ((isAuthEnabled || isFirebaseService) &&
                   state.userProfile.userAuthType == AuthTypePB.Local) ...[
                 SettingsCategory(
-                  title: currentCloudType().isFirebase
+                  title: (currentCloudType().isFirebase || isFirebaseService)
                       ? 'Account & Security'
                       : LocaleKeys.settings_accountPage_login_title.tr(),
                   children: [
-                    if (currentCloudType().isFirebase) ...[
+                    if (currentCloudType().isFirebase || isFirebaseService) ...[
                       NotelyAccountSecuritySection(
                         onAuthStateChanged: () {
+                          _checkFirebaseSession();
                           if (mounted) setState(() {});
                         },
                       ),
@@ -111,12 +132,10 @@ class _SettingsAccountViewState extends State<SettingsAccountView> {
                     ],
                     AccountSignInOutSection(
                       userProfile: state.userProfile,
-                      onAction:
-                          state.userProfile.userAuthType == AuthTypePB.Local
-                              ? widget.didLogin
-                              : widget.didLogout,
-                      signIn:
-                          state.userProfile.userAuthType == AuthTypePB.Local,
+                      onAction: _hasFirebaseSession
+                          ? widget.didLogout
+                          : widget.didLogin,
+                      signIn: !_hasFirebaseSession,
                     ),
                   ],
                 ),

@@ -9,6 +9,7 @@ import 'package:appflowy/plugins/writing/writing_project_migration.dart';
 import 'package:appflowy/plugins/writing/writing_project_models.dart';
 import 'package:appflowy/plugins/writing/writing_v2_models.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
+import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
@@ -86,6 +87,11 @@ class WritingProjectStore {
       _loaded = true;
       return projectsNotifier.value;
     }
+  }
+
+  Future<void> reloadFromPrefs() async {
+    _loaded = false;
+    await loadAll();
   }
 
   Future<WritingProject?> getById(String projectId) async {
@@ -250,6 +256,7 @@ class WritingProjectStore {
       _prefsKey,
       jsonEncode(all.values.map((p) => p.toJson()).toList()),
     );
+    NotelyCloudExtrasSync.instance.notifyLocalChange();
   }
 
   /// Updates today's word count and consecutive daily streak when scene words grow.

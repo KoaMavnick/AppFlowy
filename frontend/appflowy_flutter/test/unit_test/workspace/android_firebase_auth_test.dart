@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
 import 'package:appflowy/user/application/auth/firebase_auth_rest_client.dart';
 import 'package:appflowy/user/application/auth/firebase_auth_service.dart';
+import 'package:appflowy/user/application/auth/notely_access_approval_service.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,5 +142,138 @@ void main() {
 
     await NotelyAuthStartupPolicy.markExplicitSignInRequested(false);
     expect(await NotelyAuthStartupPolicy.shouldShowSignInScreenOnBoot(), false);
+  });
+
+  test('NotelyAccessApprovalService enforces owner gate and submits pending request', () async {
+    final writes = <String, Map<String, dynamic>>{};
+    final approvedUsers = <String, bool>{};
+
+    final mockClient = MockClient((req) async {
+      final path = req.url.path;
+      if (req.method == 'GET') {
+        if (path.endsWith('/approved_users/user_ok')) {
+          return http.Response(
+            jsonEncode({
+              'fields': {
+                'uid': {'stringValue': 'user_ok'},
+                'approved': {'booleanValue': true},
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      }
+      if (req.method == 'PATCH') {
+        final decoded = jsonDecode(req.body) as Map<String, dynamic>;
+        writes[path] = decoded;
+        if (path.contains('/approved_users/')) {
+          approvedUsers[path.split('/').last] =
+              decoded['fields']['approved']['booleanValue'] as bool;
+        }
+        return http.Response('{}', 200);
+      }
+      if (req.method == 'DELETE') {
+        approvedUsers.remove(path.split('/').last);
+        return http.Response('{}', 200);
+      }
+      return http.Response('{}', 404);
+    });
+
+    final service = NotelyAccessApprovalService(
+      client: mockClient,
+      projectId: 'notely-9b175',
+    );
+
+    final ownerRes = await service.verifyOrRequestAccess(
+      uid: NotelyAccessApprovalService.bootstrapOwnerUid,
+      idToken: 'tok',
+    );
+    expect(ownerRes.status, AccessApprovalStatus.approved);
+    expect(ownerRes.isAdmin, true);
+
+    final pendingRes = await service.verifyOrRequestAccess(
+      uid: 'new_user_1',
+      idToken: 'tok',
+      email: 'guest@example.com',
+      displayName: 'Guest',
+    );
+    expect(pendingRes.status, AccessApprovalStatus.pendingApproval);
+    expect(writes.keys.any((k) => k.endsWith('/access_requests/new_user_1')), true);
+
+    final approvedRes = await service.verifyOrRequestAccess(
+      uid: 'user_ok',
+      idToken: 'tok',
+    );
+    expect(approvedRes.status, AccessApprovalStatus.approved);
+    expect(approvedRes.isAdmin, false);
+
+    await service.approveUser(
+      ownerUid: NotelyAccessApprovalService.bootstrapOwnerUid,
+      ownerIdToken: 'owner_tok',
+      request: const AccessRequestEntry(
+        uid: 'new_user_1',
+        email: 'guest@example.com',
+        displayName: 'Guest',
+        status: 'pending',
+        deviceInfo: 'android',
+        updatedAtMs: 100,
+      ),
+    );
+    expect(approvedUsers['new_user_1'], true);
+
+    await service.rejectOrRevokeUser(
+      ownerIdToken: 'owner_tok',
+      targetUid: 'new_user_1',
+      email: 'guest@example.com',
+    );
+    expect(approvedUsers.containsKey('new_user_1'), false);
+  });
+
+  test('NotelyCloudExtrasSync merges writing projects across devices by latest doc activity', () {
+    final localRaw = jsonEncode([
+      {
+        'id': 'proj_linux',
+        'title': 'Novel Draft',
+        'type': 'novel',
+        'lastWrittenDate': '2026-12-15',
+      },
+      {
+        'id': 'proj_shared',
+        'title': 'Shared Old',
+        'type': 'screenplay',
+        'documents': [
+          {'id': 'd1', 'title': 'Scene 1', 'updatedAtIso': '2026-12-15T05:00:00Z'},
+        ],
+      },
+    ]);
+    final remoteRaw = jsonEncode([
+      {
+        'id': 'proj_android',
+        'title': 'Phone Ideas',
+        'type': 'novel',
+        'lastWrittenDate': '2026-12-15',
+      },
+      {
+        'id': 'proj_shared',
+        'title': 'Shared Newer From Android',
+        'type': 'screenplay',
+        'documents': [
+          {'id': 'd1', 'title': 'Scene 1', 'updatedAtIso': '2026-12-15T06:10:00Z'},
+        ],
+      },
+    ]);
+
+    final merged = NotelyCloudExtrasSync.mergeProjectsJson(
+      localRaw: localRaw,
+      remoteRaw: remoteRaw,
+    );
+    expect(merged, isNotNull);
+    final decoded = jsonDecode(merged!) as List<dynamic>;
+    final byId = {
+      for (final item in decoded.cast<Map<String, dynamic>>()) item['id']: item,
+    };
+    expect(byId.keys, containsAll(['proj_linux', 'proj_android', 'proj_shared']));
+    expect(byId['proj_shared']!['title'], 'Shared Newer From Android');
   });
 }

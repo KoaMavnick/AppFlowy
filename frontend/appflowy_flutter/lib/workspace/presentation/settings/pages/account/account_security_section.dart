@@ -2,6 +2,7 @@ import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
 import 'package:appflowy/user/application/auth/firebase_auth_rest_client.dart';
 import 'package:appflowy/user/application/auth/firebase_auth_service.dart';
+import 'package:appflowy/user/application/auth/notely_access_approval_service.dart';
 import 'package:appflowy/user/application/sign_in_bloc.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/continue_with/continue_with_email_and_password.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/third_party_sign_in_button/third_party_sign_in_buttons.dart';
@@ -39,6 +40,10 @@ class _NotelyAccountSecuritySectionState
   FirebaseAccountInfo? _account;
   String? _statusMessage;
   bool _isError = false;
+  bool _isOwnerAdmin = false;
+  bool _loadingApprovals = false;
+  List<AccessRequestEntry> _accessRequests = const [];
+  List<ApprovedUserEntry> _approvedUsers = const [];
 
   @override
   void initState() {
@@ -58,15 +63,23 @@ class _NotelyAccountSecuritySectionState
       if (mounted) {
         setState(() {
           _account = null;
+          _isOwnerAdmin = false;
+          _accessRequests = const [];
+          _approvedUsers = const [];
           _loading = false;
         });
       }
       return;
     }
     final res = await auth.fetchAccountInfo();
+    final isAdmin = await auth.approvalService.isOwnerAdmin(
+      uid: session.uid,
+      idToken: session.idToken,
+    );
     if (!mounted) return;
     setState(() {
       _loading = false;
+      _isOwnerAdmin = isAdmin;
       res.fold(
         (info) {
           _account = info;
@@ -80,6 +93,82 @@ class _NotelyAccountSecuritySectionState
         },
       );
     });
+    if (isAdmin) {
+      await _loadApprovals();
+    }
+  }
+
+  Future<void> _loadApprovals() async {
+    final auth = _firebaseAuth;
+    if (auth == null) return;
+    final session = await auth.readSavedSession();
+    if (session == null) return;
+    setState(() => _loadingApprovals = true);
+    try {
+      final requests =
+          await auth.approvalService.listAccessRequests(session.idToken);
+      final approved =
+          await auth.approvalService.listApprovedUsers(session.idToken);
+      if (!mounted) return;
+      setState(() {
+        _accessRequests = requests;
+        _approvedUsers = approved;
+        _loadingApprovals = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingApprovals = false);
+      _setError('Could not load approval requests: $e');
+    }
+  }
+
+  Future<void> _approveRequest(AccessRequestEntry req) async {
+    final auth = _firebaseAuth;
+    if (auth == null) return;
+    final session = await auth.readSavedSession();
+    if (session == null) return;
+    try {
+      await auth.approvalService.approveUser(
+        ownerUid: session.uid,
+        ownerIdToken: session.idToken,
+        request: req,
+      );
+      if (!mounted) return;
+      _setSuccess(
+        'Approved ${req.email.isNotEmpty ? req.email : req.uid}.',
+        _account,
+      );
+      await _loadApprovals();
+    } catch (e) {
+      _setError('Failed approving user: $e');
+    }
+  }
+
+  Future<void> _rejectOrRevoke({
+    required String targetUid,
+    String email = '',
+    String displayName = '',
+  }) async {
+    final auth = _firebaseAuth;
+    if (auth == null) return;
+    final session = await auth.readSavedSession();
+    if (session == null) return;
+    try {
+      await auth.approvalService.rejectOrRevokeUser(
+        ownerIdToken: session.idToken,
+        targetUid: targetUid,
+        email: email,
+        displayName: displayName,
+      );
+      if (!mounted) return;
+      _setSuccess(
+        'Revoked/declined ${email.isNotEmpty ? email : targetUid}.',
+        _account,
+      );
+      await _loadApprovals();
+    } catch (e) {
+      _setError('Failed updating user access: $e');
+    }
   }
 
   Future<String?> _promptReauth(FirebaseAccountInfo info) async {
@@ -404,10 +493,12 @@ class _NotelyAccountSecuritySectionState
     }
   }
 
-  void _setSuccess(String msg, FirebaseAccountInfo updated) {
+  void _setSuccess(String msg, [FirebaseAccountInfo? updated]) {
     if (!mounted) return;
     setState(() {
-      _account = updated;
+      if (updated != null) {
+        _account = updated;
+      }
       _statusMessage = msg;
       _isError = false;
     });
@@ -632,6 +723,10 @@ class _NotelyAccountSecuritySectionState
             ],
           ),
           const Divider(height: 22),
+          if (_isOwnerAdmin) ...[
+            _buildOwnerApprovalsSection(theme),
+            const Divider(height: 22),
+          ],
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(10),
@@ -660,6 +755,153 @@ class _NotelyAccountSecuritySectionState
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildOwnerApprovalsSection(ThemeData theme) {
+    final pending = _accessRequests
+        .where((r) => r.status == 'pending')
+        .toList(growable: false);
+    final approved = _approvedUsers
+        .where((u) => u.approved)
+        .toList(growable: false);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.verified_user_outlined, size: 17),
+            const SizedBox(width: 6),
+            const Expanded(
+              child: Text(
+                'Owner Access Approvals',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+            ),
+            if (_loadingApprovals)
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              IconButton(
+                tooltip: 'Refresh approval requests',
+                onPressed: _loadApprovals,
+                icon: const Icon(Icons.refresh, size: 17),
+              ),
+          ],
+        ),
+        Text(
+          'New sign-ups and unapproved accounts cannot sign in or sync until verified by you.',
+          style: TextStyle(
+            fontSize: 11.5,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (pending.isEmpty)
+          Text(
+            'No pending verification requests.',
+            style: TextStyle(
+              fontSize: 12,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          )
+        else
+          ...pending.map(
+            (req) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: theme.dividerColor.withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            req.email.isNotEmpty ? req.email : req.uid,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (req.displayName.isNotEmpty ||
+                              req.deviceInfo.isNotEmpty)
+                            Text(
+                              [
+                                if (req.displayName.isNotEmpty) req.displayName,
+                                if (req.deviceInfo.isNotEmpty) req.deviceInfo,
+                              ].join(' • '),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _rejectOrRevoke(
+                        targetUid: req.uid,
+                        email: req.email,
+                        displayName: req.displayName,
+                      ),
+                      child: const Text('Decline'),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: () => _approveRequest(req),
+                      child: const Text('Approve'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (approved.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'Approved Users',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+          ),
+          const SizedBox(height: 4),
+          ...approved.map(
+            (u) => Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      u.email.isNotEmpty ? u.email : u.uid,
+                      style: const TextStyle(fontSize: 12),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _rejectOrRevoke(
+                      targetUid: u.uid,
+                      email: u.email,
+                      displayName: u.displayName,
+                    ),
+                    child: Text(
+                      'Revoke',
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

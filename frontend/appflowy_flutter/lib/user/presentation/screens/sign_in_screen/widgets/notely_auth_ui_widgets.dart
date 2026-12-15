@@ -83,17 +83,21 @@ class SignInStatusBanner extends StatelessWidget {
         }
 
         final isCancel = errorMsg.startsWith('Cancelled:');
+        final isApproval = errorMsg.startsWith('APPROVAL_REQUIRED:');
+        final displayMsg = isApproval
+            ? errorMsg.replaceFirst('APPROVAL_REQUIRED:', '').trim()
+            : errorMsg;
         return Container(
           width: double.infinity,
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: isCancel
+            color: (isCancel || isApproval)
                 ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5)
                 : theme.colorScheme.errorContainer.withValues(alpha: 0.35),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: isCancel
+              color: (isCancel || isApproval)
                   ? theme.dividerColor
                   : theme.colorScheme.error.withValues(alpha: 0.5),
             ),
@@ -102,22 +106,42 @@ class SignInStatusBanner extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
-                isCancel ? Icons.info_outline : Icons.error_outline,
+                isApproval
+                    ? Icons.verified_user_outlined
+                    : (isCancel ? Icons.info_outline : Icons.error_outline),
                 size: 18,
-                color: isCancel
-                    ? theme.colorScheme.onSurfaceVariant
-                    : theme.colorScheme.error,
+                color: isApproval
+                    ? theme.colorScheme.primary
+                    : (isCancel
+                        ? theme.colorScheme.onSurfaceVariant
+                        : theme.colorScheme.error),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  errorMsg,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: isCancel
-                        ? theme.colorScheme.onSurface
-                        : theme.colorScheme.error,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (isApproval)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          'Owner Verification Required',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    Text(
+                      displayMsg,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: (isCancel || isApproval)
+                            ? theme.colorScheme.onSurface
+                            : theme.colorScheme.error,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

@@ -6,7 +6,8 @@ use collab::core::collab_plugin::CollabPersistence;
 use collab::core::origin::CollabOrigin;
 use collab::entity::EncodedCollab;
 use collab::lock::RwLock;
-use collab::preclude::Collab;
+use collab::preclude::{Collab, Update};
+use collab::preclude::updates::decoder::Decode;
 use collab_document::blocks::DocumentData;
 use collab_document::document::Document;
 use collab_document::document_awareness::DocumentAwarenessState;
@@ -307,6 +308,26 @@ impl DocumentManager {
     let document = document.read().await;
     let text = document.paragraphs().join("\n");
     Ok(text)
+  }
+
+  /// Encode live in-memory doc state if currently open (for low-latency Firebase sync).
+  pub async fn encode_live_doc_state(&self, doc_id: &Uuid) -> Option<Vec<u8>> {
+    let doc_lock = self.documents.get(doc_id).map(|item| item.value().clone())?;
+    let doc = doc_lock.read().await;
+    let encoded = doc.encode_collab().ok()?;
+    Some(encoded.doc_state.to_vec())
+  }
+
+  /// Apply remote Yrs DocStateV1 bytes directly into an open document so live edits appear immediately.
+  pub async fn apply_remote_doc_state(&self, doc_id: &Uuid, remote_doc_state: &[u8]) -> bool {
+    let Some(doc_lock) = self.documents.get(doc_id).map(|item| item.value().clone()) else {
+      return false;
+    };
+    let Ok(update) = Update::decode_v1(remote_doc_state) else {
+      return false;
+    };
+    let mut doc = doc_lock.write().await;
+    doc.apply_update(update).is_ok()
   }
 
   /// Return a document instance.

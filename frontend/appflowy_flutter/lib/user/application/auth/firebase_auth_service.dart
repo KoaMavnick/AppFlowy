@@ -9,6 +9,7 @@ import 'package:appflowy/user/application/auth/auth_service.dart';
 import 'package:appflowy/user/application/auth/backend_auth_service.dart';
 import 'package:appflowy/user/application/auth/firebase_auth_rest_client.dart';
 import 'package:appflowy/user/application/auth/firebase_config.dart';
+import 'package:appflowy/user/application/auth/notely_access_approval_service.dart';
 import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/code.pbenum.dart';
@@ -70,14 +71,21 @@ class FirebaseAuthService implements AuthService {
   FirebaseAuthService({
     FirebaseAuthRestClient? restClient,
     AndroidNativeGoogleAuth? androidGoogleAuth,
+    NotelyAccessApprovalService? approvalService,
   })  : _restClient = restClient ?? FirebaseAuthRestClient(),
-        _androidGoogleAuth = androidGoogleAuth ?? AndroidNativeGoogleAuth();
+        _androidGoogleAuth = androidGoogleAuth ?? AndroidNativeGoogleAuth(),
+        _approvalService = approvalService ?? NotelyAccessApprovalService();
 
   final BackendAuthService _localBackendAuth = BackendAuthService(
     AuthTypePB.Local,
   );
   final FirebaseAuthRestClient _restClient;
   final AndroidNativeGoogleAuth _androidGoogleAuth;
+  final NotelyAccessApprovalService _approvalService;
+
+  NotelyAccessApprovalService get approvalService => _approvalService;
+
+  String readProjectId() => FirebaseConfig.projectId;
 
   static const String _sessionFileName = 'firebase_session.json';
 
@@ -222,6 +230,49 @@ class FirebaseAuthService implements AuthService {
     return _authError(msg);
   }
 
+  Future<FlowyError?> _enforceOwnerVerification({
+    required String uid,
+    required String idToken,
+    String? email,
+    String? displayName,
+  }) async {
+    final check = await _approvalService.verifyOrRequestAccess(
+      uid: uid,
+      idToken: idToken,
+      email: email ?? '',
+      displayName: displayName ?? '',
+    );
+    if (check.status == AccessApprovalStatus.approved) {
+      return null;
+    }
+    await _clearSession();
+    final msg = check.message.isNotEmpty
+        ? check.message
+        : '${NotelyAccessApprovalService.approvalRequiredPrefix}'
+            'Owner verification is required before signing in.';
+    return _authError(msg);
+  }
+
+  /// Background startup check: revokes cached session if owner rejected/removed approval.
+  Future<void> verifyCachedSessionInBackground() async {
+    final session = await readSavedSession();
+    if (session == null || _approvalService.isBootstrapOwner(session.uid)) {
+      return;
+    }
+    final check = await _approvalService.verifyOrRequestAccess(
+      uid: session.uid,
+      idToken: session.idToken,
+      email: session.email,
+      displayName: session.displayName,
+      submitRequestIfUnapproved: false,
+    );
+    if (check.status == AccessApprovalStatus.pendingApproval ||
+        check.status == AccessApprovalStatus.rejected) {
+      Log.warn('[FirebaseAuth] Revoking unapproved cached session for ${session.uid}');
+      await _clearSession();
+    }
+  }
+
   @override
   Future<FlowyResult<UserProfilePB, FlowyError>> signUpWithOAuth({
     required String platform,
@@ -246,6 +297,15 @@ class FirebaseAuthService implements AuthService {
       Log.info('[FirebaseAuth] Starting Android native Google Sign-In');
       final res = await _androidGoogleAuth.signIn();
       final b = res.tokenBundle;
+      final blocked = await _enforceOwnerVerification(
+        uid: b.uid,
+        idToken: b.idToken,
+        email: b.email,
+        displayName: b.displayName,
+      );
+      if (blocked != null) {
+        return FlowyResult.failure(blocked);
+      }
       await _saveSession(
         uid: b.uid,
         idToken: b.idToken,
@@ -338,6 +398,16 @@ class FirebaseAuthService implements AuthService {
         );
       }
 
+      final blocked = await _enforceOwnerVerification(
+        uid: uid,
+        idToken: idToken,
+        email: email,
+        displayName: displayName,
+      );
+      if (blocked != null) {
+        return FlowyResult.failure(blocked);
+      }
+
       await _saveSession(
         uid: uid,
         idToken: idToken,
@@ -410,6 +480,16 @@ class FirebaseAuthService implements AuthService {
         password: password,
       );
 
+      final blocked = await _enforceOwnerVerification(
+        uid: bundle.uid,
+        idToken: bundle.idToken,
+        email: email.trim(),
+        displayName: bundle.displayName,
+      );
+      if (blocked != null) {
+        return FlowyResult.failure(blocked);
+      }
+
       await _saveSession(
         uid: bundle.uid,
         idToken: bundle.idToken,
@@ -453,6 +533,23 @@ class FirebaseAuthService implements AuthService {
         displayName: name,
       );
 
+      // Fire-and-forget verification email so new email users can verify immediately.
+      unawaited(
+        _restClient.sendEmailVerification(bundle.idToken).catchError((e) {
+          Log.warn('[FirebaseAuth] Verification email deferred: $e');
+        }),
+      );
+
+      final blocked = await _enforceOwnerVerification(
+        uid: bundle.uid,
+        idToken: bundle.idToken,
+        email: email.trim(),
+        displayName: name,
+      );
+      if (blocked != null) {
+        return FlowyResult.failure(blocked);
+      }
+
       await _saveSession(
         uid: bundle.uid,
         idToken: bundle.idToken,
@@ -460,13 +557,6 @@ class FirebaseAuthService implements AuthService {
         expiresInSeconds: bundle.expiresInSeconds,
         email: email.trim(),
         displayName: name,
-      );
-
-      // Fire-and-forget verification email so new email users can verify immediately.
-      unawaited(
-        _restClient.sendEmailVerification(bundle.idToken).catchError((e) {
-          Log.warn('[FirebaseAuth] Verification email deferred: $e');
-        }),
       );
 
       return _ensureLocalWorkspaceUser(
@@ -524,6 +614,15 @@ class FirebaseAuthService implements AuthService {
         email: email,
         oobCode: code,
       );
+      final blocked = await _enforceOwnerVerification(
+        uid: bundle.uid,
+        idToken: bundle.idToken,
+        email: email.trim(),
+        displayName: bundle.displayName,
+      );
+      if (blocked != null) {
+        return FlowyResult.failure(blocked);
+      }
       await _saveSession(
         uid: bundle.uid,
         idToken: bundle.idToken,

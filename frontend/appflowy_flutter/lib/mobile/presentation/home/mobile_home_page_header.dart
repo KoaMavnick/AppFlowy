@@ -7,6 +7,7 @@ import 'package:appflowy/mobile/presentation/home/workspaces/workspace_menu_bott
 import 'package:appflowy/plugins/base/emoji/emoji_picker_screen.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
 import 'package:appflowy/shared/icon_emoji_picker/tab.dart';
+import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/built_in_svgs.dart';
 import 'package:appflowy/workspace/application/user/settings_user_bloc.dart';
@@ -47,6 +48,8 @@ class MobileHomePageHeader extends StatelessWidget {
                       ? _MobileWorkspace(userProfile: userProfile)
                       : _MobileUser(userProfile: userProfile),
                 ),
+                const _MobileSyncStatusChip(),
+                const HSpace(6.0),
                 HomePageSettingsPopupMenu(
                   userProfile: userProfile,
                 ),
@@ -78,14 +81,16 @@ class _MobileUser extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const FlowyText.medium('AppFlowy', fontSize: 18),
-              const VSpace(4),
+              const FlowyText.semibold('Notely', fontSize: 18),
+              const VSpace(2),
               FlowyText.regular(
                 userProfile.email.isNotEmpty
                     ? userProfile.email
-                    : userProfile.name,
+                    : (userProfile.name.isNotEmpty
+                        ? userProfile.name
+                        : 'Personal Workspace'),
                 fontSize: 12,
-                color: Theme.of(context).colorScheme.onSurface,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 overflow: TextOverflow.ellipsis,
               ),
             ],
@@ -248,6 +253,61 @@ class _UserIcon extends StatelessWidget {
                 );
           }
         }
+      },
+    );
+  }
+}
+
+class _MobileSyncStatusChip extends StatelessWidget {
+  const _MobileSyncStatusChip();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ValueListenableBuilder<NotelySyncState>(
+      valueListenable: NotelyCloudExtrasSync.instance.statusNotifier,
+      builder: (context, syncState, _) {
+        final (icon, label) = switch (syncState) {
+          NotelySyncState.synced => (Icons.cloud_done_outlined, 'Synced'),
+          NotelySyncState.syncing => (Icons.sync, 'Syncing'),
+          NotelySyncState.offline => (Icons.cloud_off_outlined, 'Offline'),
+        };
+        return InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () => NotelyCloudExtrasSync.instance.syncNow(),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest
+                  .withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: theme.dividerColor.withValues(alpha: 0.4),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 13,
+                  color: syncState == NotelySyncState.synced
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
       },
     );
   }

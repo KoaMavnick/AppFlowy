@@ -60,6 +60,32 @@ rules_version = '2';
 //     (**at least one of createdAt or updatedAt is required)
 //   - uid: string (optional, 1..128 chars, must equal userId, immutable) - Owner UID
 //
+// Collection: /app_admins/{adminUid}
+// Document ID: {adminUid} - Delegated admin UID
+//   (Managed exclusively by owner admins; read allowed for self or owner admins)
+//
+// Collection: /approved_users/{targetUid}
+// Document ID: {targetUid} (must match data.uid)
+// Fields:
+//   - uid: string (required, 1..128 chars, must equal targetUid, immutable) - Approved user UID
+//   - approved: bool (required) - Whether user is approved for sync/data access
+//   - email: string (optional, valid email, <= 254 chars) - User email
+//   - displayName: string (optional, 0..100 chars) - Display name
+//   - approvedBy: string (optional, 1..254 chars) - Admin UID or identifier who approved
+//   - approvedAt: timestamp | int (optional) - Approval timestamp
+//   - updatedAt: timestamp | int (required) - Last update timestamp
+//
+// Collection: /access_requests/{targetUid}
+// Document ID: {targetUid} (must match data.uid)
+// Fields:
+//   - uid: string (required, 1..128 chars, must equal targetUid, immutable) - Requesting user UID
+//   - email: string (optional, valid email, <= 254 chars) - User email
+//   - displayName: string (optional, 0..100 chars) - Display name
+//   - status: string (required, 'pending' | 'approved' | 'rejected') - Request status
+//   - deviceInfo: string (optional, 0..500 chars) - Requesting device summary
+//   - requestedAt: timestamp | int (optional) - Initial request timestamp
+//   - updatedAt: timestamp | int (required) - Last update timestamp
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -77,6 +103,21 @@ service cloud.firestore {
     // Check if the authenticated user owns the path userId
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user is the owner admin or a delegated app admin
+    function isOwnerAdmin() {
+      return isAuthenticated() &&
+        (request.auth.uid == 'w0AqViQTg7RzZ2fOJDI7L6AZzM03' ||
+         exists(/databases/$(database)/documents/app_admins/$(request.auth.uid)));
+    }
+
+    // Check if the authenticated user owns userId and is approved (or is an owner admin)
+    function isApprovedUser(userId) {
+      return isOwner(userId) &&
+        (isOwnerAdmin() ||
+         (exists(/databases/$(database)/documents/approved_users/$(userId)) &&
+          get(/databases/$(database)/documents/approved_users/$(userId)).data.approved == true));
     }
 
     // Check if the authenticated user owns the existing document via its uid field
@@ -237,59 +278,130 @@ service cloud.firestore {
         (!('uid' in data) || (data.uid is string && data.uid == userId && data.uid.size() <= 128));
     }
 
+    function isValidApprovedUser(data, targetUid) {
+      return hasOnlyAllowedFields([
+          'uid', 'approved', 'email', 'displayName',
+          'approvedBy', 'approvedAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['uid', 'approved', 'updatedAt']) &&
+        data.uid is string &&
+        data.uid == targetUid &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.approved is bool &&
+        isTimestampOrInt(data.updatedAt) &&
+        (!('email' in data) || isValidEmail(data.email)) &&
+        isValidOptionalString('displayName', 0, 100) &&
+        isValidOptionalString('approvedBy', 1, 254) &&
+        isValidOptionalTimestampOrInt('approvedAt');
+    }
+
+    function isValidAccessRequest(data, targetUid) {
+      return hasOnlyAllowedFields([
+          'uid', 'email', 'displayName', 'status',
+          'deviceInfo', 'requestedAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['uid', 'status', 'updatedAt']) &&
+        data.uid is string &&
+        data.uid == targetUid &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.status is string &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isTimestampOrInt(data.updatedAt) &&
+        (!('email' in data) || isValidEmail(data.email)) &&
+        isValidOptionalString('displayName', 0, 100) &&
+        isValidOptionalString('deviceInfo', 0, 500) &&
+        isValidOptionalTimestampOrInt('requestedAt');
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
 
-    // User profile & sync state (contains PII: strictly owner-only)
+    // Delegated app administrators (managed by owner/app admins)
+    match /app_admins/{adminUid} {
+      allow read: if (isAuthenticated() && request.auth.uid == adminUid) || isOwnerAdmin();
+      allow create, update, delete: if isOwnerAdmin();
+    }
+
+    // Owner-approved user allowlist (contains PII: owner or admin read, admin-only write)
+    match /approved_users/{targetUid} {
+      allow read: if (isAuthenticated() && request.auth.uid == targetUid) || isOwnerAdmin();
+      allow create: if isOwnerAdmin() &&
+        isValidApprovedUser(request.resource.data, targetUid);
+      allow update: if isOwnerAdmin() &&
+        (!('uid' in resource.data) || request.resource.data.uid == resource.data.uid) &&
+        isValidApprovedUser(request.resource.data, targetUid);
+      allow delete: if isOwnerAdmin();
+    }
+
+    // User access requests awaiting owner approval
+    match /access_requests/{targetUid} {
+      allow read: if (isAuthenticated() && request.auth.uid == targetUid) || isOwnerAdmin();
+      allow create: if isAuthenticated() &&
+        request.auth.uid == targetUid &&
+        request.resource.data.status == 'pending' &&
+        isValidAccessRequest(request.resource.data, targetUid);
+      allow update: if (isOwnerAdmin() ||
+        (isAuthenticated() &&
+         request.auth.uid == targetUid &&
+         request.resource.data.status == 'pending' &&
+         (!('uid' in resource.data) || request.resource.data.uid == resource.data.uid))) &&
+        isValidAccessRequest(request.resource.data, targetUid);
+      allow delete: if isOwnerAdmin() ||
+        (isAuthenticated() && request.auth.uid == targetUid);
+    }
+
+    // User profile & sync state (contains PII: strictly approved-owner-only)
     match /users/{userId} {
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId) &&
+      allow read: if isApprovedUser(userId);
+      allow create: if isApprovedUser(userId) &&
         uidUnchanged() &&
         isValidUser(request.resource.data, userId);
-      allow update: if isOwner(userId) &&
+      allow update: if isApprovedUser(userId) &&
         uidNotModified() &&
         (!('createdAt' in resource.data) || areImmutableFieldsUnchanged(['createdAt'])) &&
         isValidUser(request.resource.data, userId);
-      allow delete: if isOwner(userId);
+      allow delete: if isApprovedUser(userId);
 
       // User workspaces metadata
       match /workspaces/{workspaceId} {
-        allow read: if isOwner(userId);
-        allow create: if isOwner(userId) &&
+        allow read: if isApprovedUser(userId);
+        allow create: if isApprovedUser(userId) &&
           uidUnchanged() &&
           isValidWorkspace(request.resource.data, userId);
-        allow update: if isOwner(userId) &&
+        allow update: if isApprovedUser(userId) &&
           uidNotModified() &&
           (!('createdAt' in resource.data) || areImmutableFieldsUnchanged(['createdAt'])) &&
           isValidWorkspace(request.resource.data, userId);
-        allow delete: if isOwner(userId);
+        allow delete: if isApprovedUser(userId);
       }
 
       // Encoded CRDT collab snapshots (documents, folders, databases, rows)
       match /collabs/{collabId} {
-        allow read: if isOwner(userId);
-        allow create: if isOwner(userId) &&
+        allow read: if isApprovedUser(userId);
+        allow create: if isApprovedUser(userId) &&
           uidUnchanged() &&
           isValidCollab(request.resource.data, userId);
-        allow update: if isOwner(userId) &&
+        allow update: if isApprovedUser(userId) &&
           uidNotModified() &&
           areImmutableFieldsUnchanged(['objectId']) &&
           (!('createdAt' in resource.data) || areImmutableFieldsUnchanged(['createdAt'])) &&
           isValidCollab(request.resource.data, userId);
-        allow delete: if isOwner(userId);
+        allow delete: if isApprovedUser(userId);
 
         // Incremental CRDT updates
         match /updates/{updateId} {
-          allow read: if isOwner(userId);
-          allow create: if isOwner(userId) &&
+          allow read: if isApprovedUser(userId);
+          allow create: if isApprovedUser(userId) &&
             uidUnchanged() &&
             isValidCollabUpdate(request.resource.data, userId);
-          allow update: if isOwner(userId) &&
+          allow update: if isApprovedUser(userId) &&
             uidNotModified() &&
             (!('createdAt' in resource.data) || areImmutableFieldsUnchanged(['createdAt'])) &&
             isValidCollabUpdate(request.resource.data, userId);
-          allow delete: if isOwner(userId);
+          allow delete: if isApprovedUser(userId);
         }
       }
     }

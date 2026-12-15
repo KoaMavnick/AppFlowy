@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/plugins/blank/blank.dart';
 import 'package:appflowy/plugins/security/security_widgets.dart';
+import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/startup/tasks/memory_leak_detector.dart';
@@ -52,6 +53,7 @@ class DesktopHomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    NotelyCloudExtrasSync.instance.start();
     return FutureBuilder(
       future: Future.wait([
         FolderEventGetCurrentWorkspaceSetting().send(),

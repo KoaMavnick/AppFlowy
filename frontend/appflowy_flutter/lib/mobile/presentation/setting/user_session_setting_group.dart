@@ -5,6 +5,7 @@ import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/widgets/show_flowy_mobile_confirm_dialog.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
+import 'package:appflowy/user/application/auth/firebase_auth_service.dart';
 import 'package:appflowy/user/application/sign_in_bloc.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/widgets.dart';
@@ -33,7 +34,8 @@ class UserSessionSettingGroup extends StatelessWidget {
     final theme = AppFlowyTheme.of(context);
     return Column(
       children: [
-        if (currentCloudType().isFirebase) ...[
+        if (currentCloudType().isFirebase ||
+            getIt<AuthService>() is FirebaseAuthService) ...[
           NotelyAccountSecuritySection(
             onAuthStateChanged: () => runAppFlowy(),
           ),

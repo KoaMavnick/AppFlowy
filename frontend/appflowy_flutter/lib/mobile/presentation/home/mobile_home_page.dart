@@ -5,6 +5,7 @@ import 'package:appflowy/mobile/presentation/home/tab/mobile_space_tab.dart';
 import 'package:appflowy/mobile/presentation/home/tab/space_order_bloc.dart';
 import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/shared/loading.dart';
+import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
 import 'package:appflowy/user/application/reminder/reminder_bloc.dart';
@@ -108,6 +109,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
 
     getIt<MenuSharedState>().addLatestViewListener(_onLatestViewChange);
     getIt<ReminderBloc>().add(const ReminderEvent.started());
+    NotelyCloudExtrasSync.instance.start();
   }
 
   @override
