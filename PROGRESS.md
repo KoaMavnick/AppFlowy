@@ -1,73 +1,43 @@
-# Notely Development Progress Checklist (Android Auth + Writing Suite)
+# Notely Improvement & Stability Checklist
 
-Legend: `[ ]` pending · `[~]` partial · `[s]` stubbed · `[!]` blocked · `[x]` done
+Legend: `[ ]` pending · `[~]` partial · `[!]` blocked · `[x]` done
 
-Branch: `feat/android-auth-and-writing-suite`
+Branch: `feat/columns-cards-templates-lock-fixes`
 
 ## Phase 0 — Audit
-- [x] **0.** Audit auth, views/pages/plugins, database engine, editor & screenplay/manuscript page types (`docs/ARCHITECTURE_NOTES.md`) — mapped auth flows, Rust `flowy-folder`/`flowy-database2`, `appflowy_editor` blocks, existing `script_*`/`novel_*` formats, and noted `/reference/*.png` files are absent on disk.
+- [x] **0.** Audit columns, to-dos/habits, card/page-link blocks, templates, and page locking/encryption (`docs/ARCHITECTURE_NOTES.md`).
 
-## Part 1 — Android Google Sign-In Fix
-- [x] **1.** Diagnose Android Google Sign-In bug first (`docs/ANDROID_AUTH_DIAGNOSIS.md`, no fixes yet) — identified desktop `localhost` loopback reuse on Android (`firebase_auth_service.dart:144-228`), missing `google-services.json` & Gradle plugin, missing `firebase_auth`/`google_sign_in` plugins, 5-minute hang timeout, and `com.example.app_flowy` vs `io.notely.app` namespace mismatch.
-- [x] **2.** Fix Android Google Sign-In natively (`google_sign_in` + `firebase_auth` on Android with `serverClientId`; keep Linux/desktop loopback gated behind desktop check; fix Gradle & package/config wiring) — `AndroidNativeGoogleAuth` + `MainActivity` channel reading `default_web_client_id`, conditional `google-services` Gradle plugin, `google-services.json.example`, and CI secret wiring.
-- [x] **3.** Add ~15s timeouts and distinct UI error messages (cancelled by user, network error, developer config / ApiException 10 / 12500 / invalid SHA; never infinite spinner) — 15s timeouts across native & REST calls, `AuthFailureKind` classifier, `SignInStatusBanner` with cancel & distinct error copy.
-- [x] **4.** Non-blocking offline-first startup ("Continue without account" + workspace usable offline without login gate) — `NotelyAuthStartupPolicy` + `SplashScreen` offline-first boot unless explicitly signed out, plus `"Continue without account"` button on Sign-In.
-- [x] **5.** Email/password sign-in, sign-up, email verification & password reset on Android and Linux (REST on Linux without disturbing Linux Google flow) — `FirebaseAuthRestClient` + `FirebaseAuthExtrasRow` (Create Account + auto verification email, Forgot/Reset Password) preserving Linux Google loopback.
-- [x] **6.** Account & Security settings page (linked methods Google + Email/Password, link/unlink guarding last method, change email, change password, delete account, re-authentication before sensitive actions) — `NotelyAccountSecuritySection` wired into Desktop `SettingsAccountView` & Mobile `UserSessionSettingGroup`.
-- [x] **7.** Honest passwordless / OTP handling (Email-link sign-in if feasible, TOTP 2FA gated with honest "requires Identity Platform setup" note, SMS OTP out of scope) — wired Firebase Email-Link (`EMAIL_SIGNIN` + `oobCode`/link parser) and explicit Identity Platform setup notice for TOTP 2FA.
-- [~] **8.** Verify Android debug APK build / CI readiness, confirm Linux Google sign-in unchanged, device test checklist (`docs/ANDROID_AUTH_FIX.md`) — verified `flutter analyze`, `android_firebase_auth_test.dart`, and GitHub Actions release APK build (`Notely-android-release.apk` in run `49426133520`); live device Google Sign-In awaits Firebase Console `google-services.json` & SHA-1 checklist.
+## A. To-dos and habits: fast edit and delete
+- [ ] **1.** Quick edit: inline click/tap edit on to-do titles & habit names (`Enter` saves, `Esc` cancels) + inline popover for due date, repeat, and reminders.
+- [ ] **2.** Quick delete: hover delete (desktop) & swipe/long-press (Android) across page view, Tasks view & widgets; ~6s Undo snackbar restoring item + history/streak; habit deletion offers Delete & Archive when history exists.
+- [ ] **3.** Multi-select (shift/ctrl-click on desktop, checkboxes on mobile long-press) with bulk complete, bulk delete, bulk move.
+- [ ] **4.** Desktop keyboard shortcuts for edit/delete/complete, listed in the app's shortcut reference.
+- [ ] **5.** Widget sync & quick edit/delete support in Android home-screen widget & desktop mini window (note any platform widget limits honestly).
 
-## Part 2 — Writing Projects, Screenplay/Novel Tools, Goals, Timeline
-### W1. Project Structure
-- [x] **9.** Writing Project container in sidebar (expandable folder-style entry grouped by type, per-project restorable Recycle Bin, project overview page with name/logline/synopsis/genre/status/cover/notes/project-wide word & page counts) — `NotelyProjectsSidebarSection` renders expandable project trees grouped by category with restorable Recycle Bin and `+ Add document`.
-- [x] **10.** "+ Add document" two-pane Document Type Picker (left scrollable tile grid under categories, right details pane with description, Name, type-specific options, Cancel/Create) — `add_document_dialog.dart` desktop two-pane modal & mobile two-step full-screen picker.
-- [x] **11.** Story / World of Story / Structure & Notes categories (Screenplay w/ "Split into episodes", Novel, Comic book, Audioplay, Stageplay; Character, Location, World; Outline, Beat sheet, Index cards board, Research notes, Timeline, Whiteboard, Generic note) — all 15 document types across 3 categories registered in `ProjectDocumentType`.
-- [x] **12.** Scope honesty & preset labeling (Comic book, Audioplay, Stageplay cleanly implemented & labeled as screenplay-engine formatting presets with own element sets, page layouts, and export; no comic drawing tools) — explicitly labeled as preset formats in UI & `ProjectDocumentType`.
-- [x] **13.** Reordering, nested folders inside projects, duplicate, rename, move between projects, and documented `.zip` project bundle export/import (documents + images + metadata) — `ProjectFolder`, sidebar actions (rename/dup/move/trash), and `WritingProjectZipCodec` tested end-to-end.
+## B. Size limits
+- [ ] **6.** Column blocks: optional MAX HEIGHT (`none` / `small` / `medium` / `large` / custom px) with thin internal scrollbar + column width drag & "reset to equal" in column block menu.
+- [ ] **7.** To-do lists (block, Tasks view & widgets): optional MAX HEIGHT with internal scroll + row density (`compact` / `comfortable`), persisted per list/view.
+- [ ] **8.** Backward compatibility: all new size/density defaults are OFF/unchanged for existing content and persist across restarts.
 
-### W2. World Documents
-- [x] **14.** Character doc (name, aliases, role, age, appearance, personality, backstory, goals, flaws, arc, linked relationships w/ label, image, custom key/value fields, rich Notely notes) — `CharacterDocEditor` with all fields, image picker, custom fields & character links.
-- [x] **15.** Location doc (name, description, images, map/reference attachments, sub-locations, custom fields) — `LocationDocEditor` with gallery, map attachments, sub-locations & custom fields.
-- [x] **16.** World doc (history, magic/tech, cultures, factions, rules starter sections inside Notely editor) — `WorldDocEditor` + `WorldProfileDetail.starter()`.
-- [x] **17.** `@`-mention linking & backlinks across screenplay/novel/outline/notes (hover preview card, auto-generated "Appears in" list per Character/Location, rename updates links) — `ProjectMentionLinker`, `MentionPreviewStrip`, and atomic rename propagation verified in tests.
+## C. Columns: visibility on hover and the editing bug
+- [ ] **9.** Show column structure on hover (desktop) / focus (touch): subtle outlines, divider handles, drag/add-column controls via theme tokens without shifting layout.
+- [ ] **10.** Fix the column editing bug: isolated editing scope per column (Backspace/Delete at start, Tab/Shift+Tab indent, cross-column selection delete/cut, Select All scoped to column, Undo/Redo scoped, deleting last block leaves empty paragraph) + failing-first & regression tests.
 
-### W3. Screenplay Editor
-- [x] **18.** Paper page view (monospace, standard screenplay margins & page size, real page breaks, page count, `(MORE)` / `(CONT'D)`, continuous view toggle) — `ScreenplayAnalyzer.paginate` + `ScreenplayStudioEditor` with Paper/Continuous segmented toggle.
-- [x] **19.** Screenplay element toolbar (Scene, Action, Character, Parenthetical, Dialogue, Transition, Shot, Text, Note, Outline, New Act, End Act, Lyrics, Image, Sequence, Dual dialogue; collapsible, active highlight, Tab/Enter cycling, shortcuts, two-column Dual dialogue) — all 16 elements in collapsible bar, Tab/Enter cycling, shortcuts, and side-by-side Dual dialogue.
-- [x] **20.** Character, Location, and Scene Heading (`INT.`/`EXT.` + known locations + times) autocomplete — live autocomplete chips pulled from `Character`/`Location` docs & script speakers.
-- [x] **21.** Left tool rail (Project, Cards drag-to-reorder scenes, threaded/resolvable Comments on ranges, Analysis, Tools, History) — desktop vertical rail & mobile bottom sheet menu with working reorderable scene cards & resolvable comment threads.
-- [x] **22.** Analysis panel (stats, runtime, offline spellcheck + AI grammar if configured else explicit note, formatting checker, word count, clickable Locations/Scenes, Dialogue/Non-dialogue/Character filters, progressive table-read reveal) — all free & implemented in `ScreenplayAnalyzer` + explicit BYOK AI grammar check notice.
-- [x] **23.** Tools & History panels (find/replace w/ scope, lockable scene numbers, revision marks/colors, title page, headers/footers, PDF/Fountain/plain-text export + FDX feasibility note, Fountain/text import, auto & manual snapshots, visual diff, restore) — all tools wired including basic Final Draft v5 `.fdx` XML export and line-level snapshot diff/restore.
-- [x] **24.** MIGRATION FIRST: Backup & migrate existing screenplay/manuscript docs into new Writing Project structure with zero data loss; test with sample data — `WritingProjectMigration` backs up v1 JSON (`SharedPreferences` + file), upgrades v1->v2 idempotently, and migrates standalone `script_*`/`novel_*` docs cleanly (`writing_v2_migration_and_world_test.dart` 4/4 passed).
+## D. Cards (Notion-style)
+- [ ] **11.** Add `/card` block (searchable slash command) with icon/emoji/image, title, optional description, optional cover, clean border/hover, click to open.
+- [ ] **12.** Card linking to page, database/view, whiteboard, writing-project doc, web URL, or file via searchable "link to" picker, link-type indicator, live rename tracking, and clear missing-target state.
+- [ ] **13.** Create card by dragging a page from sidebar into editor + convert page link/mention <-> card.
+- [ ] **14.** Card layouts: single card & card group/grid (2–4 per row, responsive wrap) + verify cards inside fixed columns.
+- [ ] **15.** Android Card interactions (tap to open, long-press edit/delete) & light/dark WCAG AA contrast.
 
-### W4. Novel Editor
-- [x] **25.** 3-pane Novel workspace (left chapter/scene tree w/ drag-reorder, split/merge, status, synopsis, POV & location world tags; center rich-text editor w/ distraction-free, typewriter scroll, font/spacing/width; right inspector) — `NovelStudioEditor` 3-pane layout with responsive mobile sheets.
-- [x] **26.** Corkboard mode (reorderable synopsis cards) & Outline mode (table w/ status, POV, word count) — live mode switcher across Editor, Corkboard & Outline.
-- [x] **27.** Compile/export (DOCX, PDF, Markdown w/ separators & title page; EPUB honesty check) + per-scene snapshots w/ diff & restore — `WritingExportService` + native `EpubBookCompiler` (valid EPUB 3 archive) + scene snapshots & visual diffs.
+## E. User-made templates
+- [ ] **16.** "Save as template" on any page or selected block group (structure, content, embedded databases w/ optional "include data", icon, cover) + Template Manager (list, rename, edit, duplicate, delete, import/export).
+- [ ] **17.** Edit a template in dedicated template-edit mode with visible banner + save without mutating existing instantiated pages.
+- [ ] **18.** Instantiate templates from new-page starter, sidebar `+`, and database default row templates + dynamic placeholders (`{{date}}`, `{{time}}`, `{{title}}`).
+- [ ] **19.** Local template storage, backup inclusion, separation of Built-in vs User templates.
 
-### W5. Goals, Stats & Streaks
-- [x] **28.** Goals panel ("I will write [N] [pages | words | scenes | minutes] every [day | week | month]" + Set Goal, NET NEW writing rule defined & documented) — `WritingGoalsPanel` + `NetNewWritingCalculator` (deleting never subtracts credit).
-- [x] **29.** Deadline goals (target + date, dynamic daily recalculation after missed days, skip days) & Session word-count timer mode — `requiredDailyForDeadline` recalculating around skip days + live stopwatch session goal bar.
-- [x] **30.** Local writing history (per-day log, day/week/month bar charts, GitHub-style heatmap, current & longest streaks, totals, project aggregation) — `DailyWritingLog` history, Day/Week/Month bar chart, 20-week heatmap, streaks & aggregates.
-- [x] **31.** Goal-reached local notifications on Desktop (`local_notifier`/`libnotify`) and Android (`NotificationManager` channel + Android 13+ permission) — `NotelyNotificationsScheduler.fireImmediateNotification` + Android `showImmediateNotification` channel.
+## F. Locked and encrypted pages: keep the name
+- [ ] **20.** Preserve page title, icon & sidebar position when locking/encrypting (encrypt content only; lock badge without replacing title; unlock restores identical content & title; optional "Hide title when locked" toggle default OFF; exclude locked content from search while keeping unhidden titles searchable; safe backward-compatible handling of older locked notes) + automated tests.
 
-### W6. Timeline View
-- [x] **32.** Notion-style Timeline layout (date axis w/ day numbers, today marker & vertical line, shaded weekends, non-overlapping lanes, `+ New` row, collapsible synced left table) — `lib/plugins/database/timeline/timeline_page.dart` w/ collapsible synced table, virtualized axis & weekend grid, Today vertical rule, non-overlapping lanes, `+ New`.
-- [x] **33.** Timeline toolbar (filter, sort, search, property visibility, primary `New` + templates dropdown) — Filter/sort controls, search box, property visibility menu, primary `New` + Templates dropdown.
-- [x] **34.** Timeline controls (Hours/Day/Week/Month/Quarter/Year zoom, Prev/Next/Today, range label, Ctrl+scroll/pinch zoom, pan, scrollbar, virtualized rows & time axis for thousands of rows) — `TimelineZoomLevel` (6 scales), Ctrl+scroll/pinch zoom, Prev/Next/Today, range label, pan, horizontal scrollbar, `ListView.builder` row virtualization + viewport-window painters.
-- [x] **35.** Timeline bars & interactions (drag move, edge resize updating dates, milestone diamonds for single date, "No date" list drag-to-schedule, row peek/modal/full page click) — Horizontal move & edge resize, single-date diamonds, "No date" drag-to-schedule, row click opening peek/modal/full page.
-- [x] **36.** Date property / start+end pair picker, group by select/status into collapsible lanes, muted theme bar coloring — Date property & Start+End pair picker, group-by collapsible lanes, muted neutral Notion-style bar colors from `timeline_math.dart`.
-- [x] **37.** Dependencies (arrows from relation property, optional push-dependants or honest partial status) — Relation/Blocked-By Bezier arrows & cycle-guarded transitive `cascadeTimelineDependencies` push-dependants toggle.
-- [x] **38.** Writing Project Story Timeline (events linked to scenes/characters/locations, custom in-world calendar / ordinal dates) — `lib/plugins/writing/story_timeline_view.dart` supporting both real dates and custom in-world calendar / sequence ordinals + linked scenes/characters/locations.
-- [x] **39.** Android Timeline gestures (horizontal pan, pinch zoom, tap to open, long-press-then-drag resize) — Pinch zoom, horizontal pan, tap-to-open, long-press-then-drag edge resize wired in `timeline_page.dart`.
-
-### W7. Finishing
-- [x] **40.** Visual consistency pass (existing Notely UI/sidebar structure, expandable project folders, neutral greys + single accent, no colored pills) — Expandable Writing Project folder trees in Notely sidebar, neutral greys + `#1A6DC4` single accent, no extra colored pill rows.
-- [x] **41.** Android responsiveness pass (project sidebar drawer, screenplay tool rail bottom sheet, horizontally scrollable element bar above keyboard, full-screen two-step Add Document flow) — Drawer sidebar, bottom-sheet tool rail, horizontally scrollable screenplay element bar, two-step mobile `AddDocumentDialog`.
-- [~] **42.** Final regression pass (Linux build + Android build/analyze + `cargo check`, confirm Linux Google sign-in intact, confirm migration intact, final `PROGRESS.md` & Known Limitations) — verified locally: Linux debug build (`AppFlowy`), `flutter analyze --no-pub lib/` (0 issues), `cargo check -p flowy-core --offline` (exit 0), 58/58 workspace unit tests; verified on GitHub Actions (`49426133520`): Linux packages + Android release APK (`Notely-android-release.apk`) built and published. Remaining: physical-device Google Sign-In once Firebase `google-services.json` + SHA-1s are uploaded.
-
-## Known Limitations
-1. **Live physical-device Android Google Sign-In verification:** GitHub Actions (`49426133520`) verified compilation of `Notely-android-release.apk` and Linux packages, but live Google Sign-In on a physical phone requires you to add `io.notely.app` + SHA-1/SHA-256 fingerprints in Firebase Console and supply `google-services.json` (`GOOGLE_SERVICES_JSON_B64` in CI). See `docs/ANDROID_AUTH_DIAGNOSIS.md` and `docs/ANDROID_AUTH_FIX.md`.
-2. **Missing `/reference` mockups on disk:** `/reference/add-document-dialog.png`, `/reference/screenplay-editor.png`, and `/reference/timeline-notion.png` were absent on this filesystem, so UI structure, panels, and interactions were implemented from the written specification and Notely's existing theme/sidebar conventions.
-3. **Desktop live OAuth & interactive UI click-through:** Linux desktop Google Sign-In (`LoopbackOAuthServer`) was verified by static inspection (untouched behind desktop platform guard) and unit tests (`NotelyAuthStartupPolicy`, REST client), while live browser OAuth popups and interactive GUI rendering require an interactive session on desktop/Android.
-4. **Screenplay/Novel presets & TOTP honesty:** Audioplay, Stageplay, and Comic Book document types are formatting presets on the screenplay engine (no vector/panel drawing tools). Screenplay `.fdx` exports Final Draft v5 XML with standard element mapping (no proprietary `.fdx` binary extensions), EPUB export produces valid EPUB 3 XHTML chapters (no custom CSS fonts), offline grammar checking uses heuristic spelling/formatting diagnostics unless a user configures their own AI provider, and TOTP 2FA requires Identity Platform on the Firebase project (SMS OTP is out of scope).
+## FINAL
+- [ ] **21.** Full existing suite + new regression & old-fixture tests, update `PROGRESS.md` with honest status & Known Limitations, write `/docs/CHANGELOG.md` entry.
