@@ -232,5 +232,47 @@ void main() {
     test('Shortcut lookup finds column isolation commands cleanly', () {
       expect(_findCommand('ctrl+a'), isNotNull);
     });
+
+    test('Legacy columns without size limit default to null; max height & reset width work',
+        () async {
+      final state = _buildTwoColumnEditor(
+        col0Children: [paragraphNode(text: 'Legacy col 0')],
+        col1Children: [paragraphNode(text: 'Legacy col 1')],
+      );
+      final cols = state.document.nodeAtPath([0])!;
+      expect(resolveColumnMaxHeightPx(cols.children[0].attributes), isNull);
+      expect(resolveColumnMaxHeightPx(cols.children[1].attributes), isNull);
+
+      expect(
+        resolveColumnMaxHeightPx({SimpleColumnBlockKeys.maxHeightPreset: 'small'}),
+        220.0,
+      );
+      expect(
+        resolveColumnMaxHeightPx({
+          SimpleColumnBlockKeys.maxHeightPreset: 'custom',
+          SimpleColumnBlockKeys.maxHeightPx: 410,
+        }),
+        410.0,
+      );
+
+      // Unequal widths -> reset to equal
+      final t = state.transaction
+        ..updateNode(cols.children[0], {SimpleColumnBlockKeys.ratio: 0.7})
+        ..updateNode(cols.children[1], {SimpleColumnBlockKeys.ratio: 0.3});
+      await state.apply(t);
+      await resetColumnsToEqualWidth(state, state.document.nodeAtPath([0]));
+      final updated = state.document.nodeAtPath([0])!;
+      expect(updated.children[0].attributes[SimpleColumnBlockKeys.ratio], 0.5);
+      expect(updated.children[1].attributes[SimpleColumnBlockKeys.ratio], 0.5);
+
+      // Add column after + explicit delete column
+      await insertColumnAfter(state, updated.children[0]);
+      expect(state.document.nodeAtPath([0])!.children.length, 3);
+      await deleteColumnExplicitly(
+        state,
+        state.document.nodeAtPath([0])!.children[1],
+      );
+      expect(state.document.nodeAtPath([0])!.children.length, 2);
+    });
   });
 }

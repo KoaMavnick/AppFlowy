@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_columns_block_component.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_columns_block_constant.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:collection/collection.dart';
@@ -57,6 +58,33 @@ class SimpleColumnBlockKeys {
   ///
   /// The value is a double number between 0 and 1.
   static const String ratio = 'ratio';
+
+  /// Optional per-column max height preset:
+  /// `'none' | 'small' | 'medium' | 'large' | 'custom'` (absent defaults to `'none'`).
+  static const String maxHeightPreset = 'max_height_preset';
+
+  /// Optional custom max height in logical pixels when [maxHeightPreset] == `'custom'`.
+  static const String maxHeightPx = 'max_height_px';
+}
+
+double? resolveColumnMaxHeightPx(Map<String, dynamic> attributes) {
+  final preset = attributes[SimpleColumnBlockKeys.maxHeightPreset]?.toString();
+  switch (preset) {
+    case 'small':
+      return 220.0;
+    case 'medium':
+      return 360.0;
+    case 'large':
+      return 520.0;
+    case 'custom':
+      final raw = (attributes[SimpleColumnBlockKeys.maxHeightPx] as num?)
+          ?.toDouble();
+      return (raw ?? 320.0).clamp(100.0, 1400.0);
+    case 'none':
+    case null:
+    default:
+      return null;
+  }
 }
 
 class SimpleColumnBlockComponentBuilder extends BlockComponentBuilder {
@@ -106,17 +134,28 @@ class SimpleColumnBlockComponentState extends State<SimpleColumnBlockComponent>
   RenderBox? get _renderBox => context.findRenderObject() as RenderBox?;
 
   final columnKey = GlobalKey();
+  final ScrollController _scrollController = ScrollController();
 
   late final EditorState editorState = context.read<EditorState>();
 
   @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final showChrome = SimpleColumnChromeScope.of(context);
+    final maxHeight = resolveColumnMaxHeightPx(node.attributes);
+
     Widget child = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: node.children.map(
         (e) {
-          Widget child = Provider(
+          Widget item = Provider(
             create: (_) => DatabasePluginWidgetBuilderSize(
               verticalPadding: 0,
               horizontalPadding: 0,
@@ -124,24 +163,74 @@ class SimpleColumnBlockComponentState extends State<SimpleColumnBlockComponent>
             child: editorState.renderer.build(context, e),
           );
           if (SimpleColumnsBlockConstants.enableDebugBorder) {
-            child = DecoratedBox(
+            item = DecoratedBox(
               decoration: BoxDecoration(
                 border: Border.all(
                   color: Colors.blue,
                 ),
               ),
-              child: child,
+              child: item,
             );
           }
-          return child;
+          return item;
         },
       ).toList(),
     );
+
+    if (maxHeight != null) {
+      child = ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Scrollbar(
+          controller: _scrollController,
+          thumbVisibility: true,
+          thickness: 4,
+          radius: const Radius.circular(4),
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            child: child,
+          ),
+        ),
+      );
+    }
 
     child = Padding(
       key: columnKey,
       padding: padding,
       child: child,
+    );
+
+    // Subtle non-layout-shifting outline rendered on hover (desktop) or focus (touch).
+    child = AnimatedContainer(
+      duration: const Duration(milliseconds: 140),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: showChrome
+              ? theme.dividerColor.withValues(alpha: 0.45)
+              : Colors.transparent,
+        ),
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          child,
+          Positioned(
+            top: 2,
+            right: 2,
+            child: IgnorePointer(
+              ignoring: !showChrome,
+              child: AnimatedOpacity(
+                opacity: showChrome ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 140),
+                child: _ColumnOptionsButton(
+                  columnNode: node,
+                  editorState: editorState,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
 
     if (SimpleColumnsBlockConstants.enableDebugBorder) {
@@ -218,4 +307,188 @@ class SimpleColumnBlockComponentState extends State<SimpleColumnBlockComponent>
   @override
   Offset localToGlobal(Offset offset, {bool shiftWithBaseOffset = false}) =>
       _renderBox!.localToGlobal(offset);
+}
+
+class _ColumnOptionsButton extends StatelessWidget {
+  const _ColumnOptionsButton({
+    required this.columnNode,
+    required this.editorState,
+  });
+
+  final Node columnNode;
+  final EditorState editorState;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final preset =
+        columnNode.attributes[SimpleColumnBlockKeys.maxHeightPreset]?.toString() ??
+            'none';
+    final customPx =
+        (columnNode.attributes[SimpleColumnBlockKeys.maxHeightPx] as num?)
+            ?.toDouble();
+
+    return Material(
+      color: theme.colorScheme.surface.withValues(alpha: 0.9),
+      borderRadius: BorderRadius.circular(4),
+      child: PopupMenuButton<String>(
+        tooltip: 'Column settings',
+        padding: EdgeInsets.zero,
+        icon: Icon(
+          Icons.more_horiz_rounded,
+          size: 15,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+        onSelected: (action) async {
+          switch (action) {
+            case 'h_none':
+              await _setMaxHeight('none', null);
+              break;
+            case 'h_small':
+              await _setMaxHeight('small', null);
+              break;
+            case 'h_medium':
+              await _setMaxHeight('medium', null);
+              break;
+            case 'h_large':
+              await _setMaxHeight('large', null);
+              break;
+            case 'h_custom':
+              await _promptCustomHeight(context, customPx);
+              break;
+            case 'reset_widths':
+              await resetColumnsToEqualWidth(editorState, columnNode.parent);
+              break;
+            case 'add_column':
+              await insertColumnAfter(editorState, columnNode);
+              break;
+            case 'delete_column':
+              await deleteColumnExplicitly(editorState, columnNode);
+              break;
+          }
+        },
+        itemBuilder: (_) => [
+          const PopupMenuItem<String>(
+            enabled: false,
+            height: 26,
+            child: Text(
+              'MAX HEIGHT',
+              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
+            ),
+          ),
+          CheckedPopupMenuItem<String>(
+            value: 'h_none',
+            checked: preset == 'none',
+            child: const Text('None (auto)'),
+          ),
+          CheckedPopupMenuItem<String>(
+            value: 'h_small',
+            checked: preset == 'small',
+            child: const Text('Small (220 px)'),
+          ),
+          CheckedPopupMenuItem<String>(
+            value: 'h_medium',
+            checked: preset == 'medium',
+            child: const Text('Medium (360 px)'),
+          ),
+          CheckedPopupMenuItem<String>(
+            value: 'h_large',
+            checked: preset == 'large',
+            child: const Text('Large (520 px)'),
+          ),
+          CheckedPopupMenuItem<String>(
+            value: 'h_custom',
+            checked: preset == 'custom',
+            child: Text(
+              customPx != null
+                  ? 'Custom (${customPx.round()} px)...'
+                  : 'Custom px...',
+            ),
+          ),
+          const PopupMenuDivider(),
+          const PopupMenuItem<String>(
+            value: 'reset_widths',
+            child: Text('Reset widths to equal'),
+          ),
+          const PopupMenuItem<String>(
+            value: 'add_column',
+            child: Text('Add column after'),
+          ),
+          PopupMenuItem<String>(
+            value: 'delete_column',
+            child: Text(
+              'Delete column',
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _setMaxHeight(String preset, double? px) async {
+    final txn = editorState.transaction;
+    final attrs = Map<String, dynamic>.from(columnNode.attributes);
+    if (preset == 'none') {
+      attrs.remove(SimpleColumnBlockKeys.maxHeightPreset);
+      attrs.remove(SimpleColumnBlockKeys.maxHeightPx);
+    } else {
+      attrs[SimpleColumnBlockKeys.maxHeightPreset] = preset;
+      if (px != null) {
+        attrs[SimpleColumnBlockKeys.maxHeightPx] = px;
+      } else {
+        attrs.remove(SimpleColumnBlockKeys.maxHeightPx);
+      }
+    }
+    txn.updateNode(columnNode, attrs);
+    await editorState.apply(txn);
+  }
+
+  Future<void> _promptCustomHeight(
+    BuildContext context,
+    double? currentPx,
+  ) async {
+    final ctrl = TextEditingController(
+      text: (currentPx ?? 320).round().toString(),
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Column Max Height (px)'),
+        content: SizedBox(
+          width: 260,
+          child: TextField(
+            controller: ctrl,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Height in pixels (100–1400)',
+              isDense: true,
+              border: OutlineInputBorder(),
+            ),
+            onSubmitted: (v) async {
+              final val = double.tryParse(v.trim());
+              if (val != null) await _setMaxHeight('custom', val);
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final val = double.tryParse(ctrl.text.trim());
+              if (val != null) await _setMaxHeight('custom', val);
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+  }
 }

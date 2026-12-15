@@ -1,6 +1,5 @@
 import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_column_block_component.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_column_node_extension.dart';
-import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_columns_block_component.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';

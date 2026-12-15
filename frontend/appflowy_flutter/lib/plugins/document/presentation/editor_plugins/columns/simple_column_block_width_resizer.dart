@@ -11,11 +11,13 @@ class SimpleColumnBlockWidthResizer extends StatefulWidget {
     required this.columnNode,
     required this.editorState,
     this.height,
+    this.showChrome = false,
   });
 
   final Node columnNode;
   final EditorState editorState;
   final double? height;
+  final bool showChrome;
 
   @override
   State<SimpleColumnBlockWidthResizer> createState() =>
@@ -60,16 +62,23 @@ class _SimpleColumnBlockWidthResizerState
               return const SizedBox.shrink();
             }
 
-            final hide = isDraggingAppFlowyEditorBlock.value || !isHovering;
+            final hideDivider = isDraggingAppFlowyEditorBlock.value ||
+                (!isHovering && !widget.showChrome && !isDragging);
+            final active = isHovering || isDragging;
             return MouseRegion(
               cursor: SystemMouseCursors.resizeLeftRight,
-              child: Container(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
                 width: 2,
                 height: widget.height ?? 20,
-                margin: EdgeInsets.symmetric(horizontal: 2),
-                color: !hide
-                    ? Theme.of(context).colorScheme.primary
-                    : Colors.transparent,
+                margin: const EdgeInsets.symmetric(horizontal: 2),
+                color: hideDivider
+                    ? Colors.transparent
+                    : (active
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context)
+                            .dividerColor
+                            .withValues(alpha: 0.55)),
               ),
             );
           },

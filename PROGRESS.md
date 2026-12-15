@@ -15,12 +15,12 @@ Branch: `feat/columns-cards-templates-lock-fixes`
 - [~] **5.** Widget sync & quick edit/delete support in Android home-screen widget & desktop mini window (note any platform widget limits honestly) — Desktop mini window supports full inline edit/delete/multi-select/shortcuts via shared panels; Android `NotelyWidgetProvider` syncs tap-toggle actions via `drainWidgetActions` (OS `RemoteViews` prohibits inline text `EditText`).
 
 ## B. Size limits
-- [ ] **6.** Column blocks: optional MAX HEIGHT (`none` / `small` / `medium` / `large` / custom px) with thin internal scrollbar + column width drag & "reset to equal" in column block menu.
+- [x] **6.** Column blocks: optional MAX HEIGHT (`none` / `small` / `medium` / `large` / custom px) with thin internal scrollbar + column width drag & "reset to equal" in column block menu — `resolveColumnMaxHeightPx`, `_ColumnOptionsButton`, `resetColumnsToEqualWidth`, `insertColumnAfter`, `deleteColumnExplicitly`.
 - [x] **7.** To-do lists (block, Tasks view & widgets): optional MAX HEIGHT with internal scroll + row density (`compact` / `comfortable`), persisted per list/view — `_ListViewSettingsButton` + `NotelyListViewConfig` persisted in `SharedPreferences`.
-- [ ] **8.** Backward compatibility: all new size/density defaults are OFF/unchanged for existing content and persist across restarts.
+- [x] **8.** Backward compatibility: all new size/density defaults are OFF/unchanged for existing content and persist across restarts — legacy columns & task/habit JSON default to `none` + `comfortable` cleanly in tests.
 
 ## C. Columns: visibility on hover and the editing bug
-- [ ] **9.** Show column structure on hover (desktop) / focus (touch): subtle outlines, divider handles, drag/add-column controls via theme tokens without shifting layout.
+- [x] **9.** Show column structure on hover (desktop) / focus (touch): subtle outlines, divider handles, drag/add-column controls via theme tokens without shifting layout — `SimpleColumnChromeScope` + non-shifting `AnimatedContainer`/`AnimatedOpacity` border/toolbar/resizer chrome.
 - [x] **10.** Fix the column editing bug: isolated editing scope per column (Backspace/Delete at start, Tab/Shift+Tab indent, cross-column selection delete/cut, Select All scoped to column, Undo/Redo scoped, deleting last block leaves empty paragraph) + failing-first & regression tests — `simple_column_commands.dart`, `document_rules.dart`, `custom_delete_command.dart`, `custom_cut_command.dart`, and 8/8 tests in `column_isolation_test.dart`.
 
 ## D. Cards (Notion-style)
