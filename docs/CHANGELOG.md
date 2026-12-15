@@ -1,6 +1,13 @@
 # Notely Changelog
 
-## Unreleased — Comprehensive Offline-First Workspace Release
+## Unreleased — Column Isolation, Notion Cards, User Templates & Lock Privacy Polish
+- **Column Editing Isolation & Controls**: Isolated cursor & edit commands per `simple_column` so Backspace, Delete, Tab/Shift+Tab, Select All, cross-column cut/delete, and Undo/Redo never spill across columns; deleting the last block preserves an empty paragraph. Added subtle hover/focus column borders, drag/resize handles, per-column Max Height scrolling, and equal-width reset (`none` default preserves existing layouts).
+- **Fast To-dos & Habits**: Added inline Enter/Esc editing, schedule/repeat/reminder popovers, hover/swipe Delete with 6-second Undo restore (offering Delete vs Archive when habits have history), Shift/Ctrl/long-press multi-select bulk actions, desktop keyboard shortcuts, optional Max Height & `compact`/`comfortable` list density (`comfortable` + `none` defaults preserve existing views), and desktop mini-window parity.
+- **Notion-Style Cards & Card Groups**: Added `/card` and `/cardgroup` blocks with icon/emoji/cover/description, searchable `Link to` picker (page, database, whiteboard, writing-project document, web URL, or file) with live rename sync and missing-target indicators, sidebar drag-to-card creation, and bidirectional inline Page Mention `<->` Card conversion.
+- **User Templates & Template Edit Mode**: Extended templates with page cover capture, optional *"Include database sample rows"* toggle, `"Save blocks as template"` from block menus and selection toolbar, Template Manager in Gallery & Settings with My Templates vs Built-in sections + `.json` backup/restore, dedicated **Template Edit Mode** banner (editing a template never mutates previously created pages), and `{{date}}` / `{{time}}` / `{{title}}` placeholder substitution.
+- **Locked Pages Preserve Title, Icon & Sidebar Position**: Replaced destructive `createOrphanView` overwrites on lock/unlock with in-place `TransactionAdapter` block replacement so locked pages retain their exact title, icon, and sidebar order. Added a default-OFF *"Hide title when locked"* option, non-intrusive sidebar lock badges, inline Document unlock/legacy-rename banners, and locked-content search exclusion with unhidden title search support.
+
+## Previous Release — Offline-First Workspace Foundation
 
 ### Highlights & Cleanup (Section A)
 - **Notely Rebrand & Neutral Notion-Inspired Palette**: Replaced upstream AppFlowy UI strings, update URLs, installer names, Android `applicationId` (`io.notely.app`), and desktop notifier branding with **Notely**. Added Open Source Licenses access in Settings -> About and removed telemetry/upstream appcast dialogs.

@@ -1,5 +1,4 @@
 import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_column_commands.dart';
-import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_column_node_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/shared/clipboard_state.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
