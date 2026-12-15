@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:appflowy/plugins/security/security_vault_service.dart';
 import 'package:appflowy/plugins/trash/application/trash_listener.dart';
 import 'package:appflowy/plugins/trash/application/trash_service.dart';
 import 'package:appflowy/workspace/application/command_palette/search_service.dart';
@@ -244,7 +245,10 @@ class CommandPaletteBloc
         id: item.id,
         icon: item.icon,
         displayName: item.displayName,
-        content: item.content,
+        content: SecurityVaultService.instance.sanitizedSearchPreview(
+          viewId: item.id,
+          rawContent: item.content,
+        ),
         workspaceId: item.workspaceId,
       );
     }

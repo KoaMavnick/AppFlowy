@@ -2,6 +2,8 @@ import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/application/page_style/document_page_style_bloc.dart';
 import 'package:appflowy/plugins/ai_byok/notely_ai_byok_service.dart';
+import 'package:appflowy/plugins/security/security_vault_service.dart';
+import 'package:appflowy/plugins/security/security_widgets.dart';
 import 'package:appflowy/plugins/document/application/document_appearance_cubit.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/page_appearance_service.dart';
@@ -250,6 +252,7 @@ class _DocumentPageState extends State<DocumentPage>
               viewId: widget.view.id,
               editorState: editorState,
             ),
+            _LockedPageBanner(view: widget.view),
             Expanded(child: child),
           ],
         ),
@@ -402,5 +405,89 @@ class _DocumentPageState extends State<DocumentPage>
     }
 
     return null;
+  }
+}
+
+class _LockedPageBanner extends StatelessWidget {
+  const _LockedPageBanner({required this.view});
+
+  final ViewPB view;
+
+  @override
+  Widget build(BuildContext context) {
+    final vault = SecurityVaultService.instance;
+    return ValueListenableBuilder<Set<String>>(
+      valueListenable: vault.encryptedViewsNotifier,
+      builder: (context, _, __) => ValueListenableBuilder<Set<String>>(
+        valueListenable: vault.unlockedInSessionNotifier,
+        builder: (context, _, __) => ValueListenableBuilder<Set<String>>(
+          valueListenable: vault.legacyRenameNeededNotifier,
+          builder: (context, legacySet, _) {
+            final isLocked = vault.isViewLocked(view.id);
+            final needsLegacyRename =
+                !isLocked && legacySet.contains(view.id);
+            if (!isLocked && !needsLegacyRename) {
+              return const SizedBox.shrink();
+            }
+            final theme = Theme.of(context);
+            return Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest
+                    .withValues(alpha: 0.45),
+                border: Border(
+                  bottom: BorderSide(
+                    color: theme.dividerColor.withValues(alpha: 0.35),
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isLocked
+                        ? Icons.lock_outline_rounded
+                        : Icons.drive_file_rename_outline,
+                    size: 16,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isLocked
+                          ? 'This page is encrypted & locked (AES-256-GCM).'
+                          : 'This legacy note was unlocked as "Locked Note".',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (isLocked)
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        final docBloc = context.read<DocumentBloc?>();
+                        await showPageEncryptionDialog(context, view: view);
+                        if (!SecurityVaultService.instance.isViewLocked(view.id)) {
+                          docBloc?.add(const DocumentEvent.initial());
+                        }
+                      },
+                      icon: const Icon(Icons.lock_open_rounded, size: 15),
+                      label: const Text('Unlock Page'),
+                    )
+                  else
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          showLegacyLockedRenameDialog(context, view: view),
+                      icon: const Icon(Icons.edit_outlined, size: 15),
+                      label: const Text('Rename Page'),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 }

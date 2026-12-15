@@ -6,9 +6,10 @@ import 'package:appflowy/plugins/ai_byok/notely_ai_byok_service.dart';
 import 'package:appflowy/plugins/ai_byok/secure_key_store.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
+import 'package:appflowy/plugins/document/application/editor_transaction_adapter.dart';
 import 'package:appflowy/plugins/security/notely_crypto.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
-import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -60,9 +61,17 @@ class SecurityVaultService {
   static const String _appLockConfigKey = 'notely_app_lock_cfg_v1';
   static const String _appLockVerifierSecretKey = 'notely_app_lock_verifier';
   static const String _encryptedViewsKey = 'notely_encrypted_view_ids_v1';
+  static const String _hiddenTitleViewsKey = 'notely_hidden_title_view_ids_v1';
+  static const String _lockMetaKey = '__notely_lock_meta';
 
   final ValueNotifier<bool> appLockedNotifier = ValueNotifier(false);
   final ValueNotifier<Set<String>> encryptedViewsNotifier =
+      ValueNotifier(const {});
+  final ValueNotifier<Set<String>> unlockedInSessionNotifier =
+      ValueNotifier(const {});
+  final ValueNotifier<Set<String>> hiddenTitleViewsNotifier =
+      ValueNotifier(const {});
+  final ValueNotifier<Set<String>> legacyRenameNeededNotifier =
       ValueNotifier(const {});
 
   final Set<String> _unlockedInSession = {};
@@ -88,6 +97,8 @@ class SecurityVaultService {
 
     final rawEnc = prefs.getStringList(_encryptedViewsKey) ?? const [];
     encryptedViewsNotifier.value = rawEnc.toSet();
+    final rawHidden = prefs.getStringList(_hiddenTitleViewsKey) ?? const [];
+    hiddenTitleViewsNotifier.value = rawHidden.toSet();
 
     if (_config.enabled) {
       appLockedNotifier.value = true;
@@ -102,6 +113,39 @@ class SecurityVaultService {
 
   bool isViewLocked(String viewId) =>
       isViewEncrypted(viewId) && !_unlockedInSession.contains(viewId);
+
+  bool isTitleHiddenSetting(String viewId) =>
+      hiddenTitleViewsNotifier.value.contains(viewId);
+
+  bool isTitleHiddenWhenLocked(String viewId) =>
+      isViewLocked(viewId) && isTitleHiddenSetting(viewId);
+
+  bool shouldIncludeInSearch({
+    required String viewId,
+    required String displayName,
+    required String query,
+  }) {
+    if (!isViewLocked(viewId)) return true;
+    if (isTitleHiddenWhenLocked(viewId)) return false;
+    final trimmed = query.trim().toLowerCase();
+    if (trimmed.isEmpty) return false;
+    return displayName.toLowerCase().contains(trimmed);
+  }
+
+  String sanitizedSearchPreview({
+    required String viewId,
+    required String rawContent,
+  }) {
+    if (isViewLocked(viewId)) return '';
+    return rawContent;
+  }
+
+  void clearLegacyRenameFlag(String viewId) {
+    if (!legacyRenameNeededNotifier.value.contains(viewId)) return;
+    final next = Set<String>.from(legacyRenameNeededNotifier.value)
+      ..remove(viewId);
+    legacyRenameNeededNotifier.value = next;
+  }
 
   void recordActivity() {
     _lastActivity = DateTime.now();
@@ -121,6 +165,7 @@ class SecurityVaultService {
 
   void lockAppNow() {
     _unlockedInSession.clear();
+    unlockedInSessionNotifier.value = const {};
     appLockedNotifier.value = true;
   }
 
@@ -205,12 +250,24 @@ class SecurityVaultService {
     required String password,
     required Map<String, dynamic> documentJson,
     bool replaceLiveDocWithStub = true,
+    bool hideTitle = false,
+    String? originalTitle,
+    ViewPB? view,
     Directory? dirOverride,
     int kdfIterations = 60000,
   }) async {
     final dir = await _vaultDir(dirOverride);
+    final payloadToSeal = Map<String, dynamic>.from(documentJson);
+    final resolvedTitle = originalTitle ?? view?.name;
+    if (resolvedTitle != null || hideTitle) {
+      payloadToSeal[_lockMetaKey] = {
+        if (resolvedTitle != null) 'originalTitle': resolvedTitle,
+        'hideTitle': hideTitle,
+      };
+    }
+
     final sealedEnvelope = NotelyCrypto.encryptTextWithPassword(
-      plaintext: jsonEncode(documentJson),
+      plaintext: jsonEncode(payloadToSeal),
       password: password,
       iterations: kdfIterations,
     );
@@ -220,10 +277,22 @@ class SecurityVaultService {
     );
 
     _unlockedInSession.remove(viewId);
+    unlockedInSessionNotifier.value = Set<String>.from(_unlockedInSession);
+
+    final nextHidden = Set<String>.from(hiddenTitleViewsNotifier.value);
+    if (hideTitle) {
+      nextHidden.add(viewId);
+    } else {
+      nextHidden.remove(viewId);
+    }
+    hiddenTitleViewsNotifier.value = nextHidden;
+
     final nextSet = {...encryptedViewsNotifier.value, viewId};
     encryptedViewsNotifier.value = nextSet;
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(_encryptedViewsKey, nextSet.toList());
+    await prefs.setStringList(_hiddenTitleViewsKey, nextHidden.toList());
 
     if (replaceLiveDocWithStub) {
       final stub = Document.blank()
@@ -236,19 +305,19 @@ class SecurityVaultService {
             ),
           ],
         );
-      final bytes = DocumentDataPBFromTo.fromDocument(stub)?.writeToBuffer();
-      await ViewBackendService.createOrphanView(
-        viewId: viewId,
-        layoutType: ViewLayoutPB.Document,
-        name: 'Locked Note',
-        desc: '',
-        initialDataBytes: bytes,
-      );
+      await _replaceDocumentContentInPlace(viewId: viewId, targetDoc: stub);
+      if (hideTitle) {
+        await ViewBackendService.updateView(
+          viewId: viewId,
+          name: 'Locked Note',
+        );
+      }
     }
   }
 
   /// Decrypts `<vault>/<viewId>.enc` using [password], marks [viewId] unlocked
-  /// in the current session, and restores the decrypted document JSON.
+  /// in the current session, and restores the decrypted document JSON while
+  /// preserving title/icon/sidebar position cleanly.
   Future<Map<String, dynamic>> unlockAndDecryptView({
     required String viewId,
     required String password,
@@ -265,26 +334,71 @@ class SecurityVaultService {
       envelopeJson: envelope,
       password: password,
     );
-    final docMap = jsonDecode(plainText) as Map<String, dynamic>;
+    final rawMap = jsonDecode(plainText) as Map<String, dynamic>;
+    final meta = rawMap.remove(_lockMetaKey) as Map<String, dynamic>?;
+
     _unlockedInSession.add(viewId);
+    unlockedInSessionNotifier.value = Set<String>.from(_unlockedInSession);
 
     if (restoreLiveDoc) {
-      final doc = Document.fromJson(docMap);
-      final bytes = DocumentDataPBFromTo.fromDocument(doc)?.writeToBuffer();
-      if (bytes != null) {
-        await DocumentService().openDocument(documentId: viewId);
-        final editor = NotelyActiveEditorRegistry.get(viewId);
-        if (editor != null) {
-          final txn = editor.transaction;
-          if (editor.document.root.children.isNotEmpty) {
-            txn.deleteNodes(editor.document.root.children.toList());
-          }
-          txn.insertNodes([0], doc.root.children.toList());
-          await editor.apply(txn);
+      final doc = Document.fromJson(rawMap);
+      await _replaceDocumentContentInPlace(viewId: viewId, targetDoc: doc);
+
+      final wasHiddenTitle = meta?['hideTitle'] == true;
+      final savedTitle = meta?['originalTitle'] as String?;
+      if (wasHiddenTitle && savedTitle != null && savedTitle.isNotEmpty) {
+        await ViewBackendService.updateView(
+          viewId: viewId,
+          name: savedTitle,
+        );
+        clearLegacyRenameFlag(viewId);
+      } else if (meta == null) {
+        // Legacy `.enc` had no title metadata; if its name was overwritten to
+        // 'Locked Note' earlier, do not guess—flag so user can rename manually.
+        final currentView = await ViewBackendService.getView(viewId)
+            .then((r) => r.fold<ViewPB?>((v) => v, (_) => null));
+        if (currentView != null && currentView.name == 'Locked Note') {
+          legacyRenameNeededNotifier.value = {
+            ...legacyRenameNeededNotifier.value,
+            viewId,
+          };
         }
       }
     }
 
-    return docMap;
+    return rawMap;
+  }
+
+  Future<void> _replaceDocumentContentInPlace({
+    required String viewId,
+    required Document targetDoc,
+  }) async {
+    final editor = NotelyActiveEditorRegistry.get(viewId);
+    if (editor != null) {
+      final txn = editor.transaction;
+      if (editor.document.root.children.isNotEmpty) {
+        txn.deleteNodes(editor.document.root.children.toList());
+      }
+      txn.insertNodes([0], targetDoc.root.children.toList());
+      await editor.apply(txn);
+      return;
+    }
+
+    final docService = DocumentService();
+    final opened = await docService.openDocument(documentId: viewId);
+    final existingDoc =
+        opened.fold<Document?>((pb) => pb.toDocument(), (_) => null);
+    if (existingDoc == null) return;
+
+    final tempEditor = EditorState(document: existingDoc);
+    final txn = tempEditor.transaction;
+    if (existingDoc.root.children.isNotEmpty) {
+      txn.deleteNodes(existingDoc.root.children.toList());
+    }
+    txn.insertNodes([0], targetDoc.root.children.toList());
+    await TransactionAdapter(
+      documentId: viewId,
+      documentService: docService,
+    ).apply(txn, tempEditor);
   }
 }

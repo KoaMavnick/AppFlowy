@@ -166,4 +166,137 @@ void main() {
 
     await tmpVault.delete(recursive: true);
   });
+
+  test('Locking & unlocking preserves long/special-char titles, search privacy, and legacy fixtures', () async {
+    final tmpVault = await Directory.systemTemp.createTemp('notely_vault_title_');
+    try {
+      final svc = SecurityVaultService.instance;
+      await svc.initialize();
+
+      const viewId = 'special_title_page';
+      const longSpecialTitle =
+          '🔐 Q4/2026 Architecture — "Alpha & Omega" [Confidential] #1 — 120% Plan (Draft)!';
+      final originalDoc = {
+        'document': {
+          'type': 'page',
+          'children': [
+            {
+              'type': 'paragraph',
+              'data': {
+                'delta': [
+                  {'insert': 'Secret passphrase banana-xylophone inside body'},
+                ],
+              },
+            },
+          ],
+        },
+      };
+
+      // Default hideTitle (false): title stays searchable & unhidden, content excluded
+      await svc.encryptViewDocument(
+        viewId: viewId,
+        password: 'pw-1234',
+        documentJson: originalDoc,
+        replaceLiveDocWithStub: false,
+        originalTitle: longSpecialTitle,
+        dirOverride: tmpVault,
+        kdfIterations: 2000,
+      );
+
+      expect(svc.isViewLocked(viewId), isTrue);
+      expect(svc.isTitleHiddenSetting(viewId), isFalse);
+      expect(svc.isTitleHiddenWhenLocked(viewId), isFalse);
+
+      // Search allows matching visible title, denies body-only match, scrubs preview
+      expect(
+        svc.shouldIncludeInSearch(
+          viewId: viewId,
+          displayName: longSpecialTitle,
+          query: 'Alpha & Omega',
+        ),
+        isTrue,
+      );
+      expect(
+        svc.shouldIncludeInSearch(
+          viewId: viewId,
+          displayName: longSpecialTitle,
+          query: 'banana-xylophone',
+        ),
+        isFalse,
+      );
+      expect(
+        svc.sanitizedSearchPreview(
+          viewId: viewId,
+          rawContent: 'Secret passphrase banana-xylophone inside body',
+        ),
+        '',
+      );
+
+      // Unlocking restores clean document JSON with zero internal metadata keys
+      final unlockedDoc = await svc.unlockAndDecryptView(
+        viewId: viewId,
+        password: 'pw-1234',
+        restoreLiveDoc: false,
+        dirOverride: tmpVault,
+      );
+      expect(unlockedDoc.containsKey('__notely_lock_meta'), isFalse);
+      expect(
+        (((unlockedDoc['document'] as Map)['children'] as List).first
+                as Map)['data']['delta'][0]['insert'],
+        'Secret passphrase banana-xylophone inside body',
+      );
+      expect(
+        svc.sanitizedSearchPreview(
+          viewId: viewId,
+          rawContent: 'Secret passphrase banana-xylophone inside body',
+        ),
+        'Secret passphrase banana-xylophone inside body',
+      );
+
+      // Locking with hideTitle = true hides from title search as well
+      const hiddenViewId = 'hidden_title_page';
+      await svc.encryptViewDocument(
+        viewId: hiddenViewId,
+        password: 'pw-5678',
+        documentJson: originalDoc,
+        replaceLiveDocWithStub: false,
+        hideTitle: true,
+        originalTitle: 'Hidden Title Secret',
+        dirOverride: tmpVault,
+        kdfIterations: 2000,
+      );
+      expect(svc.isTitleHiddenWhenLocked(hiddenViewId), isTrue);
+      expect(
+        svc.shouldIncludeInSearch(
+          viewId: hiddenViewId,
+          displayName: 'Hidden Title Secret',
+          query: 'Hidden Title',
+        ),
+        isFalse,
+      );
+
+      // Legacy `.enc` without __notely_lock_meta still decrypts losslessly
+      final legacySealed = NotelyCrypto.encryptTextWithPassword(
+        plaintext:
+            '{"document":{"type":"page","children":[{"type":"paragraph","data":{"delta":[{"insert":"Legacy secret body"}]}}]}}',
+        password: 'legacy-pw',
+        iterations: 1500,
+      );
+      await File('${tmpVault.path}/notely_vault/legacy_note.enc')
+          .writeAsString(legacySealed);
+      final legacyDecrypted = await svc.unlockAndDecryptView(
+        viewId: 'legacy_note',
+        password: 'legacy-pw',
+        restoreLiveDoc: false,
+        dirOverride: tmpVault,
+      );
+      expect(
+        (((legacyDecrypted['document'] as Map)['children'] as List).first
+                as Map)['data']['delta'][0]['insert'],
+        'Legacy secret body',
+      );
+    } finally {
+      await tmpVault.delete(recursive: true);
+    }
+  });
 }

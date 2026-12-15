@@ -2,6 +2,7 @@ import 'package:appflowy/plugins/ai_byok/notely_ai_byok_service.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/security/security_vault_service.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/settings_category.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:flutter/material.dart';
@@ -267,6 +268,7 @@ Future<void> showPageEncryptionDialog(
   if (!context.mounted) return;
   final isLocked = SecurityVaultService.instance.isViewLocked(view.id);
   final pwCtrl = TextEditingController();
+  bool hideTitle = SecurityVaultService.instance.isTitleHiddenSetting(view.id);
   String? errorMsg;
 
   await showDialog<void>(
@@ -279,7 +281,7 @@ Future<void> showPageEncryptionDialog(
               : 'Encrypt & Lock Page (AES-256-GCM)',
         ),
         content: SizedBox(
-          width: 390,
+          width: 410,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -302,7 +304,7 @@ Future<void> showPageEncryptionDialog(
                     ),
                   ),
                   child: const Text(
-                    'WARNING: If you forget this password, this encrypted page CANNOT be recovered. Notely has no password reset or backdoor. Locked pages are hidden from search previews, AI context, and exports.',
+                    'WARNING: If you forget this password, this encrypted page CANNOT be recovered. Notely has no password reset or backdoor. Locked pages are excluded from search content previews, AI context, and exports.',
                     style: TextStyle(fontSize: 12),
                   ),
                 ),
@@ -317,6 +319,22 @@ Future<void> showPageEncryptionDialog(
                   border: const OutlineInputBorder(),
                 ),
               ),
+              if (!isLocked) ...[
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Hide title when locked',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                  ),
+                  subtitle: const Text(
+                    'Replaces the sidebar title with "Locked Note" while locked. Hiding the title means this page cannot be found by title search.',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                  value: hideTitle,
+                  onChanged: (v) => setLocal(() => hideTitle = v),
+                ),
+              ],
             ],
           ),
         ),
@@ -360,9 +378,17 @@ Future<void> showPageEncryptionDialog(
                     viewId: view.id,
                     password: pw,
                     documentJson: docJson!,
+                    hideTitle: hideTitle,
+                    view: view,
                   );
                 }
                 if (ctx.mounted) Navigator.pop(ctx);
+                if (isLocked &&
+                    context.mounted &&
+                    SecurityVaultService.instance.legacyRenameNeededNotifier.value
+                        .contains(view.id)) {
+                  await showLegacyLockedRenameDialog(context, view: view);
+                }
               } catch (e) {
                 setLocal(() => errorMsg = e.toString());
               }
@@ -374,4 +400,50 @@ Future<void> showPageEncryptionDialog(
     ),
   );
   pwCtrl.dispose();
+}
+
+/// Prompts the user to manually rename a page whose title was replaced by
+/// `'Locked Note'` by an older version before this fix.
+Future<void> showLegacyLockedRenameDialog(
+  BuildContext context, {
+  required ViewPB view,
+}) async {
+  final ctrl = TextEditingController(
+    text: view.name == 'Locked Note' ? '' : view.name,
+  );
+  final nextName = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Rename Legacy Locked Page'),
+      content: TextField(
+        controller: ctrl,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Page title',
+          hintText: 'Enter a title for this page',
+          isDense: true,
+          border: OutlineInputBorder(),
+        ),
+        onSubmitted: (v) => Navigator.of(ctx).pop(v),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Keep "Locked Note"'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+          child: const Text('Rename'),
+        ),
+      ],
+    ),
+  );
+  ctrl.dispose();
+  SecurityVaultService.instance.clearLegacyRenameFlag(view.id);
+  if (nextName != null && nextName.trim().isNotEmpty) {
+    await ViewBackendService.updateView(
+      viewId: view.id,
+      name: nextName.trim(),
+    );
+  }
 }

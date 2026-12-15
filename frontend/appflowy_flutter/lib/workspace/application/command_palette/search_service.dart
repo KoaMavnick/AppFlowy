@@ -17,7 +17,7 @@ class SearchBackendService {
     String keyword,
   ) async {
     final searchId = DateTime.now().millisecondsSinceEpoch.toString();
-    final stream = SearchResponseStream(searchId: searchId);
+    final stream = SearchResponseStream(searchId: searchId, keyword: keyword);
 
     final request = SearchQueryPB(
       search: keyword,
@@ -31,7 +31,10 @@ class SearchBackendService {
 }
 
 class SearchResponseStream {
-  SearchResponseStream({required this.searchId}) {
+  SearchResponseStream({
+    required this.searchId,
+    this.keyword = '',
+  }) {
     _port.handler = _controller.add;
     _subscription = _controller.stream.listen(
       (Uint8List data) => _onResultsChanged(data),
@@ -39,6 +42,7 @@ class SearchResponseStream {
   }
 
   final String searchId;
+  final String keyword;
   final RawReceivePort _port = RawReceivePort();
   final StreamController<Uint8List> _controller = StreamController.broadcast();
   late StreamSubscription<Uint8List> _subscription;
@@ -74,7 +78,13 @@ class SearchResponseStream {
     if (searchState.hasResponse()) {
       if (searchState.response.hasSearchResult()) {
         final safeItems = searchState.response.searchResult.items
-            .where((it) => !SecurityVaultService.instance.isViewLocked(it.id))
+            .where(
+              (it) => SecurityVaultService.instance.shouldIncludeInSearch(
+                viewId: it.id,
+                displayName: it.displayName,
+                query: keyword,
+              ),
+            )
             .toList();
         _onServerItems?.call(
           safeItems,
@@ -94,7 +104,13 @@ class SearchResponseStream {
 
       if (searchState.response.hasLocalSearchResult()) {
         final safeLocal = searchState.response.localSearchResult.items
-            .where((it) => !SecurityVaultService.instance.isViewLocked(it.id))
+            .where(
+              (it) => SecurityVaultService.instance.shouldIncludeInSearch(
+                viewId: it.id,
+                displayName: it.displayName,
+                query: keyword,
+              ),
+            )
             .toList();
         _onLocalItems?.call(
           safeLocal,

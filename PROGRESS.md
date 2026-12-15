@@ -37,7 +37,7 @@ Branch: `feat/columns-cards-templates-lock-fixes`
 - [x] **19.** Local template storage, backup inclusion, separation of Built-in vs User templates — mirrored in `notely_templates_backup.json` inside `ApplicationDataStorage` + backup/restore JSON UI in Settings Manage Data & Gallery, with dedicated `My Templates` section.
 
 ## F. Locked and encrypted pages: keep the name
-- [ ] **20.** Preserve page title, icon & sidebar position when locking/encrypting (encrypt content only; lock badge without replacing title; unlock restores identical content & title; optional "Hide title when locked" toggle default OFF; exclude locked content from search while keeping unhidden titles searchable; safe backward-compatible handling of older locked notes) + automated tests.
+- [x] **20.** Preserve page title, icon & sidebar position when locking/encrypting (encrypt content only; lock badge without replacing title; unlock restores identical content & title; optional "Hide title when locked" toggle default OFF; exclude locked content from search while keeping unhidden titles searchable; safe backward-compatible handling of older locked notes) + automated tests — `SecurityVaultService` now replaces only document blocks in place (`_replaceDocumentContentInPlace` via `TransactionAdapter`) instead of calling `createOrphanView`, adds `"Hide title when locked"` (`false` default), adds sidebar lock badge + DocumentPage unlock/legacy-rename banners, enforces search title/content privacy (`shouldIncludeInSearch`, `sanitizedSearchPreview`), and passes 3/3 tests in `security_section_k_test.dart`.
 
 ## FINAL
 - [ ] **21.** Full existing suite + new regression & old-fixture tests, update `PROGRESS.md` with honest status & Known Limitations, write `/docs/CHANGELOG.md` entry.

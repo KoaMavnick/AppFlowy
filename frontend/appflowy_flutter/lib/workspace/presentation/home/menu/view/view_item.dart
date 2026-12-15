@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emoji_icon_widget.dart';
+import 'package:appflowy/plugins/security/security_vault_service.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
 import 'package:appflowy/shared/icon_emoji_picker/tab.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
@@ -603,6 +604,35 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
       fontSize: 14.0,
       figmaLineHeight: 18.0,
     );
+    final lockIndicator = ValueListenableBuilder<Set<String>>(
+      valueListenable: SecurityVaultService.instance.encryptedViewsNotifier,
+      builder: (context, encryptedIds, _) {
+        if (!encryptedIds.contains(widget.view.id)) {
+          return const SizedBox.shrink();
+        }
+        return ValueListenableBuilder<Set<String>>(
+          valueListenable:
+              SecurityVaultService.instance.unlockedInSessionNotifier,
+          builder: (context, _, __) {
+            final locked =
+                SecurityVaultService.instance.isViewLocked(widget.view.id);
+            return Padding(
+              padding: const EdgeInsets.only(left: 5),
+              child: Tooltip(
+                message: locked
+                    ? 'Encrypted & locked'
+                    : 'Encrypted (unlocked this session)',
+                child: Icon(
+                  locked ? Icons.lock_outline_rounded : Icons.lock_open_rounded,
+                  size: 13,
+                  color: Theme.of(context).hintColor,
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
     final children = [
       if (showCheckbox) ...[
         GestureDetector(
@@ -629,16 +659,16 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
       // icon
       _buildViewIconButton(),
       const HSpace(6),
-      // title
+      // title + non-intrusive lock badge
       Expanded(
-        child: widget.extendBuilder != null
-            ? Row(
-                children: [
-                  Flexible(child: name),
-                  ...widget.extendBuilder!(widget.view),
-                ],
-              )
-            : name,
+        child: Row(
+          children: [
+            Flexible(child: name),
+            lockIndicator,
+            if (widget.extendBuilder != null)
+              ...widget.extendBuilder!(widget.view),
+          ],
+        ),
       ),
     ];
 
