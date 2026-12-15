@@ -1,3 +1,5 @@
+import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_column_commands.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_column_node_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/shared/clipboard_state.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -35,7 +37,13 @@ CommandShortcutEventHandler _cutCommandHandler = (editorState) {
   handleCopyCommand(editorState, isCut: true);
 
   if (!selection.isCollapsed) {
-    editorState.deleteSelectionIfNeeded();
+    final startCol = editorState.getNodeAtPath(selection.start.path)?.columnParent;
+    final endCol = editorState.getNodeAtPath(selection.end.path)?.columnParent;
+    if (startCol != null || endCol != null) {
+      deleteSelectionPreservingColumns(editorState, selection);
+    } else {
+      editorState.deleteSelectionIfNeeded();
+    }
   } else {
     final node = editorState.getNodeAtPath(selection.end.path);
     if (node == null) {

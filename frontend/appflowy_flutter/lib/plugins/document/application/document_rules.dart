@@ -47,93 +47,25 @@ class DocumentRules {
     }
 
     for (final operation in transaction.operations) {
-      final deleteColumnsTransaction = editorState.transaction;
+      final ensureParagraphTxn = editorState.transaction;
       if (operation is DeleteOperation) {
         final path = operation.path;
         final column = editorState.document.nodeAtPath(path.parent);
-        if (column != null && column.type == SimpleColumnBlockKeys.type) {
-          // check if the column is empty
-          final children = column.children;
-          if (children.isEmpty) {
-            // delete the column or the columns
-            final columns = column.parent;
-
-            if (columns != null &&
-                columns.type == SimpleColumnsBlockKeys.type) {
-              final nonEmptyColumnCount = columns.children.fold(
-                0,
-                (p, c) => c.children.isEmpty ? p : p + 1,
-              );
-
-              // Example:
-              // columns
-              //  - column 1
-              //    - paragraph 1-1
-              //    - paragraph 1-2
-              //  - column 2
-              //    - paragraph 2
-              //  - column 3
-              //    - paragraph 3
-              //
-              // case 1: delete the paragraph 3 from column 3.
-              // because there is only one child in column 3, we should delete the column 3 as well.
-              // the result should be:
-              // columns
-              //  - column 1
-              //    - paragraph 1-1
-              //    - paragraph 1-2
-              //  - column 2
-              //    - paragraph 2
-              //
-              // case 2: delete the paragraph 3 from column 3 and delete the paragraph 2 from column 2.
-              // in this case, there will be only one column left, so we should delete the columns block and flatten the children.
-              // the result should be:
-              // paragraph 1-1
-              // paragraph 1-2
-
-              // if there is only one empty column left, delete the columns block and flatten the children
-              if (nonEmptyColumnCount <= 1) {
-                // move the children in columns out of the column
-                final children = columns.children
-                    .map((e) => e.children)
-                    .expand((e) => e)
-                    .map((e) => e.deepCopy())
-                    .toList();
-                deleteColumnsTransaction.insertNodes(columns.path, children);
-                deleteColumnsTransaction.deleteNode(columns);
-              } else {
-                // otherwise, delete the column
-                deleteColumnsTransaction.deleteNode(column);
-
-                final deletedColumnRatio =
-                    column.attributes[SimpleColumnBlockKeys.ratio];
-                if (deletedColumnRatio != null) {
-                  // update the ratio of the columns
-                  final columnsNode = column.columnsParent;
-                  if (columnsNode != null) {
-                    final length = columnsNode.children.length;
-                    for (final columnNode in columnsNode.children) {
-                      final ratio =
-                          columnNode.attributes[SimpleColumnBlockKeys.ratio] ??
-                              1.0 / length;
-                      if (ratio != null) {
-                        deleteColumnsTransaction.updateNode(columnNode, {
-                          ...columnNode.attributes,
-                          SimpleColumnBlockKeys.ratio:
-                              ratio + deletedColumnRatio / (length - 1),
-                        });
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
+        if (column != null &&
+            column.type == SimpleColumnBlockKeys.type &&
+            column.children.isEmpty) {
+          // Deleting the last block inside a column must leave an empty paragraph,
+          // never destroy the column or flatten sibling columns.
+          final insertPath = [...column.path, 0];
+          ensureParagraphTxn
+            ..insertNode(insertPath, paragraphNode())
+            ..afterSelection = Selection.collapsed(Position(path: insertPath));
         }
       }
 
-      if (deleteColumnsTransaction.operations.isNotEmpty) {
-        await editorState.apply(deleteColumnsTransaction);
+      if (ensureParagraphTxn.operations.isNotEmpty) {
+        await editorState.apply(ensureParagraphTxn);
+        break;
       }
     }
   }

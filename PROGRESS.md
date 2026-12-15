@@ -21,7 +21,7 @@ Branch: `feat/columns-cards-templates-lock-fixes`
 
 ## C. Columns: visibility on hover and the editing bug
 - [ ] **9.** Show column structure on hover (desktop) / focus (touch): subtle outlines, divider handles, drag/add-column controls via theme tokens without shifting layout.
-- [ ] **10.** Fix the column editing bug: isolated editing scope per column (Backspace/Delete at start, Tab/Shift+Tab indent, cross-column selection delete/cut, Select All scoped to column, Undo/Redo scoped, deleting last block leaves empty paragraph) + failing-first & regression tests.
+- [x] **10.** Fix the column editing bug: isolated editing scope per column (Backspace/Delete at start, Tab/Shift+Tab indent, cross-column selection delete/cut, Select All scoped to column, Undo/Redo scoped, deleting last block leaves empty paragraph) + failing-first & regression tests — `simple_column_commands.dart`, `document_rules.dart`, `custom_delete_command.dart`, `custom_cut_command.dart`, and 8/8 tests in `column_isolation_test.dart`.
 
 ## D. Cards (Notion-style)
 - [ ] **11.** Add `/card` block (searchable slash command) with icon/emoji/image, title, optional description, optional cover, clean border/hover, click to open.

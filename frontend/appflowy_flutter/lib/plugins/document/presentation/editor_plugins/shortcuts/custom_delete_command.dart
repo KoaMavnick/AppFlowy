@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_column_block_component.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/simple_table/simple_table_block_component.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/simple_table/simple_table_cell_block_component.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -50,18 +51,24 @@ CommandShortcutEventHandler _deleteInCollapsedSelection = (editorState) {
   if (position.offset == delta.length) {
     final Node? tableParent =
         node.findParent((element) => element.type == SimpleTableBlockKeys.type);
+    final Node? columnParent =
+        node.findParent((element) => element.type == SimpleColumnBlockKeys.type);
     Node? nextTableParent;
+    Node? nextColumnParent;
     final next = node.findDownward((element) {
       nextTableParent = element
           .findParent((element) => element.type == SimpleTableBlockKeys.type);
-      // break if only one is in a table or they're in different tables
+      nextColumnParent = element
+          .findParent((element) => element.type == SimpleColumnBlockKeys.type);
+      // break if table/column boundary changes or we find next node with delta
       return tableParent != nextTableParent ||
-          // merge the next node with delta
+          columnParent != nextColumnParent ||
           element.delta != null;
     });
-    // table nodes should be deleted using the table menu
-    // in-table paragraphs should only be deleted inside the table
-    if (next != null && tableParent == nextTableParent) {
+    // table & column nodes must never pull or merge across boundaries
+    if (next != null &&
+        tableParent == nextTableParent &&
+        columnParent == nextColumnParent) {
       if (next.children.isNotEmpty) {
         final path = node.path + [node.children.length];
         transaction.insertNodes(path, next.children);
