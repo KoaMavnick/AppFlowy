@@ -276,4 +276,10 @@ void main() {
     expect(byId.keys, containsAll(['proj_linux', 'proj_android', 'proj_shared']));
     expect(byId['proj_shared']!['title'], 'Shared Newer From Android');
   });
+
+  test('NotelyCloudExtrasSync uses valid non-reserved Firestore collab ID', () {
+    final id = NotelyCloudExtrasSync.collabDocumentId;
+    expect(id.isNotEmpty, isTrue);
+    expect(RegExp(r'^__.*__$').hasMatch(id), isFalse);
+  });
 }

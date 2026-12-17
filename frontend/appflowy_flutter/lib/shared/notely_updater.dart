@@ -112,12 +112,17 @@ class NotelyUpdater {
         File(p.join(Directory.systemTemp.path, 'notely-update.tar.gz'));
 
     await _downloadFile(Uri.parse(downloadUrl), tmpTar);
-    // Notely-linux-x86_64.tar.gz contains a top-level `Notely/` directory;
-    // strip 1 component and extract directly into the current bundle directory.
-    final result = await Process.run(
+    // Notely-linux-x86_64.tar.gz is created from `.`, so entries are `./Notely/...`.
+    var result = await Process.run(
       'tar',
-      ['-xzf', tmpTar.path, '--strip-components=1', '-C', parentDir.path, 'Notely'],
+      ['-xzf', tmpTar.path, '--strip-components=2', '-C', parentDir.path, './Notely'],
     );
+    if (result.exitCode != 0) {
+      result = await Process.run(
+        'tar',
+        ['-xzf', tmpTar.path, '--strip-components=1', '-C', parentDir.path, 'Notely'],
+      );
+    }
     if (await tmpTar.exists()) {
       await tmpTar.delete();
     }

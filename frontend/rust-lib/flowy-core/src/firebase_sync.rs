@@ -24,7 +24,9 @@ use uuid::Uuid;
 
 const SYNC_INTERVAL: Duration = Duration::from_millis(1200);
 const SESSION_FILE_NAME: &str = "firebase_session.json";
-const FOLDER_TREE_OBJECT_ID: &str = "__notely_folder_tree__";
+// Firestore forbids document IDs matching `__.*__` (HTTP 400 INVALID_ARGUMENT).
+const FOLDER_TREE_OBJECT_ID: &str = "notely_folder_tree_v1";
+const LEGACY_FOLDER_TREE_OBJECT_ID: &str = "__notely_folder_tree__";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct FirebaseSession {
@@ -185,6 +187,12 @@ async fn fetch_all_remote_collabs(
       break;
     };
     if !resp.status().is_success() {
+      let status = resp.status();
+      let err_body = resp.text().await.unwrap_or_default();
+      warn!(
+        "[FirebaseSync] GET collabs failed HTTP {}: {}",
+        status, err_body
+      );
       break;
     }
     let Ok(body) = resp.json::<Value>().await else {
@@ -228,16 +236,28 @@ async fn patch_collab_doc(
     }
   });
 
-  if let Ok(res) = client
+  match client
     .patch(&patch_url)
     .bearer_auth(&session.id_token)
     .json(&payload)
     .send()
     .await
   {
-    return res.status().is_success();
+    Ok(res) if res.status().is_success() => true,
+    Ok(res) => {
+      let status = res.status();
+      let err_body = res.text().await.unwrap_or_default();
+      warn!(
+        "[FirebaseSync] PATCH {} failed HTTP {}: {}",
+        object_id, status, err_body
+      );
+      false
+    },
+    Err(err) => {
+      warn!("[FirebaseSync] PATCH {} error: {}", object_id, err);
+      false
+    },
   }
-  false
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -305,13 +325,16 @@ async fn sync_once(
       continue;
     };
 
-    if object_id == FOLDER_TREE_OBJECT_ID {
+    if object_id == FOLDER_TREE_OBJECT_ID || object_id == LEGACY_FOLDER_TREE_OBJECT_ID {
       pending_folder_tree = Some((remote_updated, remote_bytes));
       continue;
     }
 
     // Special Notely Dart-side extras payloads (Writing projects, habits, tasks) are handled in Flutter.
-    if object_id.starts_with("__notely_") {
+    if object_id.starts_with("__notely_")
+      || object_id.starts_with("notely_workspace_")
+      || collab_type_str == "NotelyExtras"
+    {
       continue;
     }
 
@@ -381,6 +404,9 @@ async fn sync_once(
   let mut objects: Vec<(String, CollabType)> = Vec::new();
   if let Ok(views) = folder_mgr.get_all_views().await {
     for view in views {
+      if view.id == workspace_id {
+        continue;
+      }
       let collab_type = match view.layout {
         ViewLayout::Document => CollabType::Document,
         ViewLayout::Grid | ViewLayout::Board | ViewLayout::Calendar => CollabType::Database,

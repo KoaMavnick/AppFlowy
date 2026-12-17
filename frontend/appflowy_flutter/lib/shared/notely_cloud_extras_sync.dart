@@ -25,7 +25,10 @@ class NotelyCloudExtrasSync {
 
   static final NotelyCloudExtrasSync instance = NotelyCloudExtrasSync._();
 
-  static const String _collabId = '__notely_workspace_extras__';
+  // Firestore reserves IDs matching `__.*__` (HTTP 400 INVALID_ARGUMENT).
+  static const String _collabId = 'notely_workspace_extras_v1';
+  @visibleForTesting
+  static String get collabDocumentId => _collabId;
   static const String _deviceIdKey = 'notely_extras_sync_device_id';
   static const String _projectsKey = 'notely_writing_projects_v1';
   static const String _habitsKey = 'notely_habits_v1';
@@ -139,6 +142,9 @@ class NotelyCloudExtrasSync {
           await _mergeRemotePayload(payload);
           _lastRemoteTs = remoteTs;
         }
+      } else if (getRes.statusCode != 404) {
+        statusNotifier.value = NotelySyncState.offline;
+        return;
       }
 
       // 2. Push merged local payload if changed
@@ -169,6 +175,9 @@ class NotelyCloudExtrasSync {
               .timeout(const Duration(seconds: 12));
           if (patchRes.statusCode >= 200 && patchRes.statusCode < 300) {
             _lastPushedHash = localHash;
+          } else {
+            statusNotifier.value = NotelySyncState.offline;
+            return;
           }
         }
       }
