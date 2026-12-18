@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:appflowy/plugins/ai_byok/notely_ai_byok_service.dart';
 import 'package:appflowy/plugins/calendar_meetings/calendar_meetings_service.dart';
@@ -731,8 +732,7 @@ class ProductivityStore {
   Future<void> drainNativeWidgetPendingActions({
     String? pendingActionsJsonOverride,
   }) async {
-    if (pendingActionsJsonOverride == null &&
-        !defaultTargetPlatform.name.toLowerCase().contains('android')) {
+    if (pendingActionsJsonOverride == null && (kIsWeb || !Platform.isAndroid)) {
       return;
     }
     try {
@@ -871,7 +871,7 @@ class ProductivityStore {
   /// Syncs a compact JSON snapshot for Android `NotelyWidgetProvider` so home-screen
   /// widgets show live tasks, today's habits, and counters even offline.
   Future<void> syncNativeWidgetData() async {
-    if (!defaultTargetPlatform.name.toLowerCase().contains('android')) return;
+    if (kIsWeb || !Platform.isAndroid) return;
     try {
       await _widgetChannel.invokeMethod<void>('updateWidgetSnapshot', {
         'snapshotJson': buildNativeWidgetSnapshotJson(),

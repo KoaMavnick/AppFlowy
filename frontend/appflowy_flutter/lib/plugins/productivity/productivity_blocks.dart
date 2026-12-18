@@ -10,6 +10,8 @@ import 'package:intl/intl.dart';
 import 'package:nanoid/nanoid.dart';
 import 'package:window_manager/window_manager.dart';
 
+export 'counter_block_component.dart';
+
 class GlobalTasksBlockKeys {
   const GlobalTasksBlockKeys._();
   static const String type = 'notely_global_tasks';

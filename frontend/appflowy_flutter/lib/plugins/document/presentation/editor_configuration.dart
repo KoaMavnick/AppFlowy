@@ -484,6 +484,9 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
     HabitTrackerBlockKeys.type: HabitTrackerBlockComponentBuilder(
       configuration: configuration,
     ),
+    CounterBlockKeys.type: CounterBlockComponentBuilder(
+      configuration: configuration,
+    ),
     NotelyCardBlockKeys.type: NotelyCardBlockComponentBuilder(
       configuration: configuration,
     ),

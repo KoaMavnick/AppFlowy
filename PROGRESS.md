@@ -57,7 +57,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 ## I. Blocks: Counter, Buttons, Cards, Templates (25-28)
 
-- [ ] **25. Counter block (`/counter`)**: Editable label, large clickable value for manual input, +/-, reset-to-0, optional step/min/max, optional timestamped history sparkline; works in columns, cards, widgets, shortcuts.
+- [x] **25. Counter block (`/counter`)**: (`done`) Built `CounterBlockComponentBuilder` / `CounterBlockWidget` (`notely_counter`) with inline editable label, clickable direct numeric input, `+/-`, Reset to `0`, configurable `step`/`min`/`max`, 24-point history sparkline (`_CounterSparklinePainter`), narrow-column safety, `/counter` slash menu (desktop + mobile), and live two-way sync with `ProductivityStore.countersNotifier` (`notely_counters_v1` / Android widgets) (`counter_block_test.dart` 2/2 + `widget_snapshot_sync_test.dart` 1/1 pass).
 - [ ] **26. Button block (`/button`)**: Customizable label, icon, style (plain/outlined/accent filled), size, alignment, ordered multi-action pipeline (open page/URL, new page/from template, add/edit DB row, increment/reset counter, toggle todo, notification, copy text), resizable, template-saveable, mobile-ready.
 - [ ] **27. Cards upgrade**: Free width+height resize handles (`resize` cursor), Notion-style icon+title/description/cover, link targets & live embedded display of linked page properties, DB view, counter, todo list, or button; template-saveable, column/group mobile wrapping, missing target state.
 - [ ] **28. Template starter flow fix**: Apply selected template **in place** inside the opened untitled page (no duplicate page), show starter options only on genuinely empty untitled pages, and hide immediately upon selection or typing.

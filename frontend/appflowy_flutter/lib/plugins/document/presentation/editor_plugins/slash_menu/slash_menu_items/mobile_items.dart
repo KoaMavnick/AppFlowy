@@ -152,6 +152,7 @@ MobileSelectionMenuItem advancedMobileSlashMenuItem = MobileSelectionMenuItem(
     calendarMeetingsSlashMenuItem,
     globalTasksSlashMenuItem,
     habitTrackerSlashMenuItem,
+    counterBlockSlashMenuItem,
     cardSlashMenuItem,
     cardGroupSlashMenuItem,
   ],
