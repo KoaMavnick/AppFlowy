@@ -60,6 +60,9 @@ class FavoriteMoreActions extends StatelessWidget {
             case ViewMoreActionType.openInNewTab:
               getIt<TabsBloc>().openTab(view);
               break;
+            case ViewMoreActionType.openInSplit:
+              getIt<TabsBloc>().openInSplit(view);
+              break;
             case ViewMoreActionType.delete:
             case ViewMoreActionType.duplicate:
             default:

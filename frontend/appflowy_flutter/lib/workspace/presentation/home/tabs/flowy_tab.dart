@@ -1,5 +1,6 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/util.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/home_stack.dart';
@@ -76,6 +77,9 @@ class _FlowyTabState extends State<FlowyTab> {
                     onPointerDown: (event) {
                       if (event.buttons == kPrimaryButton) {
                         widget.onTap();
+                      } else if (event.buttons == kMiddleMouseButton &&
+                          !widget.pageManager.isPinned) {
+                        _closeTab(context);
                       }
                     },
                     child: GestureDetector(
@@ -200,6 +204,22 @@ class TabMenu extends StatelessWidget {
                 : LocaleKeys.tabMenu_pinTab.tr(),
           ),
           onTap: () => _togglePin(context),
+        ),
+        FlowyButton(
+          text: FlowyText.regular('Open in Split View'),
+          onTap: () {
+            final bloc = context.read<TabsBloc>();
+            final pm = bloc.state.pageManagers
+                .where((p) => p.plugin.id == pageId)
+                .firstOrNull;
+            final notifier = pm?.plugin.notifier;
+            if (notifier != null && notifier is ViewPluginNotifier) {
+              bloc.openInSplit(notifier.view);
+            } else if (pm != null) {
+              bloc.add(TabsEvent.openSecondaryPlugin(plugin: pm.plugin));
+            }
+            controller.close();
+          },
         ),
       ],
     );

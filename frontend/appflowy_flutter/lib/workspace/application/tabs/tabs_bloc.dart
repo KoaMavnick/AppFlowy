@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:appflowy/core/config/kv.dart';
@@ -17,8 +18,77 @@ import 'package:appflowy_result/appflowy_result.dart';
 import 'package:bloc/bloc.dart';
 import 'package:collection/collection.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 part 'tabs_bloc.freezed.dart';
+
+/// Pure helper for serializing open tab sessions and adjusting current tab
+/// indices cleanly during drag-reorder operations.
+class TabSessionCodec {
+  const TabSessionCodec._();
+
+  static String encode({
+    required List<String> tabIds,
+    required int currentIndex,
+    String secondaryViewId = '',
+  }) {
+    final safeIdx =
+        tabIds.isEmpty ? 0 : currentIndex.clamp(0, tabIds.length - 1);
+    return jsonEncode({
+      'tabs': tabIds,
+      'currentIndex': safeIdx,
+      if (secondaryViewId.isNotEmpty) 'secondaryId': secondaryViewId,
+    });
+  }
+
+  static ({List<String> tabIds, int currentIndex, String? secondaryViewId})?
+      decode(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final ids = (map['tabs'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (ids.isEmpty) return null;
+      final idx = ((map['currentIndex'] as num?)?.toInt() ?? 0)
+          .clamp(0, ids.length - 1);
+      final sec = map['secondaryId']?.toString();
+      return (
+        tabIds: ids,
+        currentIndex: idx,
+        secondaryViewId: (sec != null && sec.isNotEmpty) ? sec : null,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static int reorder<T>(
+    List<T> list,
+    int oldIndex,
+    int newIndex,
+    int currentIndex,
+  ) {
+    if (oldIndex == newIndex ||
+        oldIndex < 0 ||
+        oldIndex >= list.length ||
+        newIndex < 0 ||
+        newIndex >= list.length) {
+      return currentIndex;
+    }
+    final moved = list.removeAt(oldIndex);
+    list.insert(newIndex, moved);
+    if (oldIndex < currentIndex && newIndex >= currentIndex) {
+      return currentIndex - 1;
+    } else if (oldIndex > currentIndex && newIndex <= currentIndex) {
+      return currentIndex + 1;
+    } else if (oldIndex == currentIndex) {
+      return newIndex;
+    }
+    return currentIndex;
+  }
+}
 
 class TabsBloc extends Bloc<TabsEvent, TabsState> {
   TabsBloc() : super(TabsState()) {
@@ -32,6 +102,8 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
   String? _lastOpenedViewId;
   DateTime? _lastOpenTime;
   static const _deduplicationWindow = Duration(milliseconds: 500);
+  static const String _persistedTabsKey = 'notely_open_tabs_v1';
+  bool _restoredOnce = false;
 
   @override
   Future<void> close() {
@@ -49,6 +121,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
                 index < state.pages) {
               emit(state.copyWith(currentIndex: index));
               _setLatestOpenView();
+              unawaited(persistOpenTabs());
             }
           },
           moveTab: () {},
@@ -61,6 +134,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
 
             emit(state.closeView(pluginId));
             _setLatestOpenView();
+            unawaited(persistOpenTabs());
           },
           closeCurrentTab: () {
             if (state.currentPageManager.isPinned) {
@@ -69,6 +143,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
 
             emit(state.closeView(state.currentPageManager.plugin.id));
             _setLatestOpenView();
+            unawaited(persistOpenTabs());
           },
           openTab: (Plugin plugin, ViewPB view) {
             state.currentPageManager
@@ -76,6 +151,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               ..setSecondaryPlugin(BlankPagePlugin());
             emit(state.openView(plugin));
             _setLatestOpenView(view);
+            unawaited(persistOpenTabs());
           },
           openPlugin: (Plugin plugin, ViewPB? view, bool setLatest) {
             final now = DateTime.now();
@@ -106,6 +182,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               _setLatestOpenView(view);
               if (view != null) _expandAncestors(view);
             }
+            unawaited(persistOpenTabs());
           },
           closeOtherTabs: (String pluginId) {
             final pageManagers = [
@@ -283,6 +360,99 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
     }
 
     return currentIndex;
+  }
+
+  /// Reorders an open tab from [oldIndex] to [newIndex] and updates active index.
+  void reorderTab(int oldIndex, int newIndex) {
+    final list = [...state._pageManagers];
+    final nextCurrent = TabSessionCodec.reorder(
+      list,
+      oldIndex,
+      newIndex,
+      state.currentIndex,
+    );
+    if (list.length == state._pageManagers.length &&
+        oldIndex == newIndex) {
+      return;
+    }
+    // ignore: invalid_use_of_visible_for_testing_member
+    emit(state.copyWith(currentIndex: nextCurrent, pageManagers: list));
+    unawaited(persistOpenTabs());
+  }
+
+  /// Opens [view] in the side-by-side split pane alongside the active tab.
+  void openInSplit(ViewPB view) {
+    add(TabsEvent.openSecondaryPlugin(plugin: view.plugin(), view: view));
+    unawaited(persistOpenTabs());
+  }
+
+  Future<void> persistOpenTabs() async {
+    try {
+      final tabIds = state.pageManagers
+          .map((pm) => pm.plugin.id)
+          .where((id) => id.isNotEmpty)
+          .toList();
+      if (tabIds.isEmpty) return;
+      final sec = state.currentPageManager.showSecondaryPluginNotifier.value
+          ? state.currentPageManager.secondaryNotifier.plugin.id
+          : '';
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _persistedTabsKey,
+        TabSessionCodec.encode(
+          tabIds: tabIds,
+          currentIndex: state.currentIndex,
+          secondaryViewId: sec,
+        ),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> restoreSavedTabs() async {
+    if (_restoredOnce) return;
+    _restoredOnce = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final decoded =
+          TabSessionCodec.decode(prefs.getString(_persistedTabsKey));
+      if (decoded == null) return;
+
+      final restoredViews = <ViewPB>[];
+      for (final id in decoded.tabIds) {
+        final v = await ViewBackendService.getView(id)
+            .fold<ViewPB?>((r) => r, (_) => null);
+        if (v != null) restoredViews.add(v);
+      }
+      if (restoredViews.isEmpty) return;
+
+      add(
+        TabsEvent.openPlugin(
+          plugin: restoredViews.first.plugin(),
+          view: restoredViews.first,
+        ),
+      );
+      for (int i = 1; i < restoredViews.length; i++) {
+        add(
+          TabsEvent.openTab(
+            plugin: restoredViews[i].plugin(),
+            view: restoredViews[i],
+          ),
+        );
+      }
+      add(
+        TabsEvent.selectTab(
+          decoded.currentIndex.clamp(0, restoredViews.length - 1),
+        ),
+      );
+      final secId = decoded.secondaryViewId ?? '';
+      if (secId.isNotEmpty) {
+        final secView = await ViewBackendService.getView(secId)
+            .fold<ViewPB?>((r) => r, (_) => null);
+        if (secView != null) {
+          openInSplit(secView);
+        }
+      }
+    } catch (_) {}
   }
 
   /// Adds a [TabsEvent.openTab] event for the provided [ViewPB]

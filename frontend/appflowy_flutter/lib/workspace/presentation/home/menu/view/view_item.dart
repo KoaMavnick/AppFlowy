@@ -524,8 +524,16 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
         selectionSvc.selectRange(widget.view.id);
         return;
       }
-      if (isCtrlOrMeta || selectionSvc.isSelectionMode) {
+      if (selectionSvc.isSelectionMode) {
         selectionSvc.toggleId(widget.view.id);
+        return;
+      }
+      if (isCtrlOrMeta) {
+        if (widget.onTertiarySelected != null) {
+          widget.onTertiarySelected!(context, widget.view);
+        } else {
+          context.read<TabsBloc?>()?.openTab(widget.view);
+        }
         return;
       }
       selectionSvc.registerVisibleView(widget.view, widget.parentView?.id);
@@ -710,8 +718,13 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
           : () => SidebarSelectionService.instance.enterSelectionMode(
                 widget.view.id,
               ),
-      onTertiaryTapDown: (_) =>
-          widget.onTertiarySelected?.call(context, widget.view),
+      onTertiaryTapDown: (_) {
+        if (widget.onTertiarySelected != null) {
+          widget.onTertiarySelected!(context, widget.view);
+        } else {
+          context.read<TabsBloc?>()?.openTab(widget.view);
+        }
+      },
       child: SizedBox(
         height: widget.height,
         child: Padding(
@@ -922,6 +935,9 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
               break;
             case ViewMoreActionType.openInNewTab:
               context.read<TabsBloc>().openTab(widget.view);
+              break;
+            case ViewMoreActionType.openInSplit:
+              context.read<TabsBloc>().openInSplit(widget.view);
               break;
             case ViewMoreActionType.collapseAllPages:
               context.read<ViewBloc>().add(const ViewEvent.collapseAllPages());

@@ -82,6 +82,7 @@ class ViewMoreActionPopover extends StatelessWidget {
         ViewMoreActionType.divider,
         ViewMoreActionType.rename,
         ViewMoreActionType.openInNewTab,
+        ViewMoreActionType.openInSplit,
       ]);
     } else {
       actionTypes.add(
@@ -119,7 +120,10 @@ class ViewMoreActionPopover extends StatelessWidget {
         actionTypes.add(ViewMoreActionType.divider);
       }
 
-      actionTypes.add(ViewMoreActionType.openInNewTab);
+      actionTypes.addAll([
+        ViewMoreActionType.openInNewTab,
+        ViewMoreActionType.openInSplit,
+      ]);
     }
 
     return actionTypes;

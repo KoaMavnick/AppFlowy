@@ -527,9 +527,9 @@ class _SecondaryViewResizerState extends State<SecondaryViewResizer> {
                 behavior: HitTestBehavior.opaque,
                 onHorizontalDragStart: (_) => setState(() => isDragging = true),
                 onHorizontalDragUpdate: (details) {
-                  final newWidth = MediaQuery.sizeOf(context).width -
-                      details.globalPosition.dx;
-                  if (newWidth >= 450.0) {
+                  final totalW = MediaQuery.sizeOf(context).width;
+                  final newWidth = totalW - details.globalPosition.dx;
+                  if (newWidth >= 280.0 && newWidth <= totalW - 280.0) {
                     widget.notifier.value = newWidth;
                   }
                 },

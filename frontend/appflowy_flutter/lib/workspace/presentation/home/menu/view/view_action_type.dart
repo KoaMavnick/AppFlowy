@@ -12,6 +12,7 @@ enum ViewMoreActionType {
   rename,
   moveTo,
   openInNewTab,
+  openInSplit,
   changeIcon,
   collapseAllPages, // including sub pages
   divider,
@@ -48,6 +49,8 @@ extension ViewMoreActionTypeExtension on ViewMoreActionType {
         return LocaleKeys.disclosureAction_moveTo.tr();
       case ViewMoreActionType.openInNewTab:
         return LocaleKeys.disclosureAction_openNewTab.tr();
+      case ViewMoreActionType.openInSplit:
+        return 'Open in split view';
       case ViewMoreActionType.changeIcon:
         return LocaleKeys.disclosureAction_changeIcon.tr();
       case ViewMoreActionType.collapseAllPages:
@@ -81,6 +84,8 @@ extension ViewMoreActionTypeExtension on ViewMoreActionType {
         return FlowySvgs.move_to_s;
       case ViewMoreActionType.openInNewTab:
         return FlowySvgs.view_item_open_in_new_tab_s;
+      case ViewMoreActionType.openInSplit:
+        return FlowySvgs.full_view_s;
       case ViewMoreActionType.changeIcon:
         return FlowySvgs.change_icon_s;
       case ViewMoreActionType.collapseAllPages:
@@ -109,6 +114,7 @@ extension ViewMoreActionTypeExtension on ViewMoreActionType {
       case ViewMoreActionType.copyLink:
       case ViewMoreActionType.rename:
       case ViewMoreActionType.openInNewTab:
+      case ViewMoreActionType.openInSplit:
       case ViewMoreActionType.collapseAllPages:
       case ViewMoreActionType.divider:
       case ViewMoreActionType.delete:

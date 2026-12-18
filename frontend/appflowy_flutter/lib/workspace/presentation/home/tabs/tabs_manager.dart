@@ -32,27 +32,75 @@ class TabsManager extends StatelessWidget {
           ),
           child: MoveWindowDetector(
             child: Row(
-              children: state.pageManagers.map((pm) {
-                return Flexible(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: HomeSizes.tabBarWidth,
-                    ),
-                    child: FlowyTab(
-                      key: ValueKey('tab-${pm.plugin.id}'),
-                      pageManager: pm,
-                      isCurrent: state.currentPageManager == pm,
-                      isAllPinned: isAllPinned,
-                      onTap: () {
-                        if (state.currentPageManager != pm) {
-                          final index = state.pageManagers.indexOf(pm);
-                          onIndexChanged(index);
-                        }
-                      },
+              children: [
+                for (int index = 0;
+                    index < state.pageManagers.length;
+                    index++)
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: HomeSizes.tabBarWidth,
+                      ),
+                      child: DragTarget<int>(
+                        onWillAcceptWithDetails: (details) =>
+                            details.data != index,
+                        onAcceptWithDetails: (details) => context
+                            .read<TabsBloc>()
+                            .reorderTab(details.data, index),
+                        builder: (context, candidateData, _) {
+                          final pm = state.pageManagers[index];
+                          final isDropTarget = candidateData.isNotEmpty;
+                          return Draggable<int>(
+                            data: index,
+                            axis: Axis.horizontal,
+                            feedback: Material(
+                              elevation: 4,
+                              borderRadius: BorderRadius.circular(6),
+                              child: Opacity(
+                                opacity: 0.9,
+                                child: SizedBox(
+                                  width: 160,
+                                  height: HomeSizes.tabBarHeight,
+                                  child: FlowyTab(
+                                    pageManager: pm,
+                                    isCurrent: state.currentPageManager == pm,
+                                    isAllPinned: isAllPinned,
+                                    onTap: () {},
+                                  ),
+                                ),
+                              ),
+                            ),
+                            child: DecoratedBox(
+                              decoration: isDropTarget
+                                  ? BoxDecoration(
+                                      border: Border(
+                                        left: BorderSide(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .primary,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    )
+                                  : const BoxDecoration(),
+                              child: FlowyTab(
+                                key: ValueKey('tab-${pm.plugin.id}'),
+                                pageManager: pm,
+                                isCurrent: state.currentPageManager == pm,
+                                isAllPinned: isAllPinned,
+                                onTap: () {
+                                  if (state.currentPageManager != pm) {
+                                    onIndexChanged(index);
+                                  }
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
-                );
-              }).toList(),
+              ],
             ),
           ),
         );

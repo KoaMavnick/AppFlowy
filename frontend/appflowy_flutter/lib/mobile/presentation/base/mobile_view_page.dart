@@ -5,7 +5,9 @@ import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/application/base/mobile_view_page_bloc.dart';
+import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/mobile/application/page_style/document_page_style_bloc.dart';
+import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/base/app_bar/app_bar.dart';
 import 'package:appflowy/mobile/presentation/base/view_page/app_bar_buttons.dart';
 import 'package:appflowy/mobile/presentation/presentation.dart';
@@ -16,13 +18,17 @@ import 'package:appflowy/plugins/document/presentation/editor_notification.dart'
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emoji_icon_widget.dart';
 import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
+import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
 import 'package:appflowy/shared/icon_emoji_picker/tab.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/reminder/reminder_bloc.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
+import 'package:appflowy/workspace/application/recent/cached_recent_service.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_result/appflowy_result.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy/workspace/presentation/widgets/view_title_bar.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -275,6 +281,15 @@ class _MobileViewPageState extends State<MobileViewPage> {
       ]);
     }
 
+    actions.add(
+      IconButton(
+        tooltip: 'Switch recent page',
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        icon: const Icon(Icons.layers_outlined, size: 20),
+        onPressed: () => _showMobilePageSwitcher(context, view.id),
+      ),
+    );
+
     if (widget.showMoreButton && accessLevel != ShareAccessLevel.readOnly) {
       actions.addAll([
         MobileViewPageMoreButton(
@@ -457,5 +472,68 @@ class _MobileViewPageState extends State<MobileViewPage> {
         _appBarOpacity.value = progress;
       }
     }
+  }
+
+  Future<void> _showMobilePageSwitcher(
+    BuildContext context,
+    String currentViewId,
+  ) async {
+    List<ViewPB> recents = const [];
+    try {
+      final raw = await getIt<CachedRecentService>().recentViews();
+      recents = raw.map((e) => e.item).take(20).toList();
+    } catch (_) {}
+    final allViews = recents.isNotEmpty
+        ? recents
+        : await ViewBackendService.getAllViews()
+            .fold<List<ViewPB>>((r) => r.items.take(20).toList(), (_) => []);
+    if (!context.mounted) return;
+    await showMobileBottomSheet<void>(
+      context,
+      showHeader: true,
+      showDragHandle: true,
+      title: 'Switch page',
+      builder: (sheetCtx) {
+        if (allViews.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: Text('No recent pages yet')),
+          );
+        }
+        return SizedBox(
+          height: 360,
+          child: ListView.builder(
+            itemCount: allViews.length,
+            itemBuilder: (_, index) {
+              final v = allViews[index];
+              final isCurrent = v.id == currentViewId;
+              return ListTile(
+                minTileHeight: 48,
+                selected: isCurrent,
+                leading: NotelyViewIcon.fromView(v, size: 18),
+                title: Text(
+                  v.nameOrDefault,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: isCurrent
+                    ? Icon(
+                        Icons.check_rounded,
+                        size: 18,
+                        color: Theme.of(sheetCtx).colorScheme.primary,
+                      )
+                    : null,
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  if (!isCurrent && context.mounted) {
+                    context.pushView(v);
+                  }
+                },
+              );
+            },
+          ),
+        );
+      },
+    );
   }
 }

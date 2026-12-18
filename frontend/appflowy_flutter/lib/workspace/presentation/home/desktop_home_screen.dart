@@ -54,6 +54,7 @@ class DesktopHomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     NotelyCloudExtrasSync.instance.start();
+    unawaited(getIt<TabsBloc>().restoreSavedTabs());
     return FutureBuilder(
       future: Future.wait([
         FolderEventGetCurrentWorkspaceSetting().send(),

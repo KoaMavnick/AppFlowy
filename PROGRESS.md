@@ -23,7 +23,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 ## C. Navigation (8-11)
 
 - [x] **8. Back/forward navigation history** (`done`): Added per-tab & per-split-pane `PageNavigationHistory` on `PageNotifier`, Back/Forward buttons in both `FlowyNavigation` and `HomeSecondaryTopBar`, `Alt+Left`/`Alt+Right` shortcuts (`hotkeys.dart`), and desktop mouse side-button navigation (`page_history_test.dart` 2/2 pass).
-- [ ] **9. Tabs and split view on desktop**: Reorderable/closable/middle+ctrl-click tabs persisted across restarts, `"Open in split"` side-by-side panes with draggable divider and per-pane history; simple mobile switcher.
+- [x] **9. Tabs and split view on desktop** (`done`): Added `Ctrl+click` / middle-click open in new tab, middle-click close tab, drag-to-reorder `TabsManager` + `TabSessionCodec` persistence/restore on startup, `"Open in split view"` from sidebar/tab menus with `280px` min draggable divider, and mobile recent page switcher (`tabs_reorder_persist_test.dart` 2/2 pass).
 - [ ] **10. Searchable "New page" dropdown**: Search field at top of new page / template menu with live filtering and keyboard navigation.
 - [ ] **11. Ctrl+Q quit & Android "Shake to lock"**: `Ctrl+Q` flushes unsaved edits before quitting on desktop; optional Android `"Shake to lock"` setting with sensitivity slider that safely preserves data before locking/backgrounding.
 
