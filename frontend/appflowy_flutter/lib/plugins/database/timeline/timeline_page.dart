@@ -104,7 +104,7 @@ class _TimelinePageState extends State<TimelinePage> {
   String? _groupFieldId;
   String? _dependencyRelationFieldId;
   bool _autoPushDependants = true;
-  bool _showSideTable = true;
+  bool _showSideTable = false;
   bool _showUnscheduled = false;
   bool _showBarDates = false;
   bool _showBarStatus = true;
@@ -599,12 +599,12 @@ class _TimelinePageState extends State<TimelinePage> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             IconButton(
-              tooltip: _showSideTable ? 'Collapse table' : 'Expand table',
+              tooltip: _showSideTable ? 'Hide table' : 'Show table',
               icon: Icon(
                 _showSideTable
-                    ? Icons.view_sidebar_outlined
-                    : Icons.view_sidebar,
-                size: 17,
+                    ? Icons.keyboard_double_arrow_left_rounded
+                    : Icons.keyboard_double_arrow_right_rounded,
+                size: 18,
               ),
               visualDensity: VisualDensity.compact,
               onPressed: () =>
@@ -615,26 +615,10 @@ class _TimelinePageState extends State<TimelinePage> {
               builder: (_, __) => Text(
                 DateFormat('MMMM yyyy').format(_visibleCenterDate()),
                 style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-            ),
-            IconButton(
-              tooltip: 'Previous',
-              icon: const Icon(Icons.chevron_left_rounded, size: 18),
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _stepViewport(-1),
-            ),
-            TextButton(
-              onPressed: _jumpToToday,
-              child: const Text('Today', style: TextStyle(fontSize: 12)),
-            ),
-            IconButton(
-              tooltip: 'Next',
-              icon: const Icon(Icons.chevron_right_rounded, size: 18),
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _stepViewport(1),
             ),
             DropdownButton<TimelineZoomLevel>(
               value: _scale,
@@ -644,12 +628,28 @@ class _TimelinePageState extends State<TimelinePage> {
                 for (final z in TimelineZoomLevel.values)
                   DropdownMenuItem(
                     value: z,
-                    child: Text(z.label, style: const TextStyle(fontSize: 12)),
+                    child: Text(z.label, style: const TextStyle(fontSize: 12.5)),
                   ),
               ],
               onChanged: (z) {
                 if (z != null) setState(() => _scale = z);
               },
+            ),
+            IconButton(
+              tooltip: 'Previous',
+              icon: const Icon(Icons.chevron_left_rounded, size: 18),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _stepViewport(-1),
+            ),
+            TextButton(
+              onPressed: _jumpToToday,
+              child: const Text('Today', style: TextStyle(fontSize: 12.5)),
+            ),
+            IconButton(
+              tooltip: 'Next',
+              icon: const Icon(Icons.chevron_right_rounded, size: 18),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _stepViewport(1),
             ),
             SizedBox(
               width: 130,
@@ -1572,38 +1572,43 @@ class _TimelineCanvas extends StatelessWidget {
                         ),
                       if (todayOffset >= 0 && todayOffset <= canvasWidth)
                         Positioned(
-                          left: todayOffset + dayWidth * 0.5,
-                          top: 0,
+                          left: todayOffset + dayWidth * 0.5 - 11,
+                          top: 8,
                           bottom: 0,
+                          width: 22,
                           child: IgnorePointer(
                             child: Column(
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 5,
-                                    vertical: 1,
+                                  width: 22,
+                                  height: 22,
+                                  alignment: Alignment.center,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFEB5757),
+                                    shape: BoxShape.circle,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color:
-                                        Theme.of(context).colorScheme.primary,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: const Text(
-                                    'Today',
-                                    style: TextStyle(
+                                  child: Text(
+                                    '${today.day}',
+                                    style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 9,
+                                      fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                 ),
+                                Container(
+                                  width: 4,
+                                  height: 4,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFEB5757),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
                                 Expanded(
                                   child: Container(
-                                    width: 2,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .primary
-                                        .withValues(alpha: 0.72),
+                                    width: 1.5,
+                                    color: const Color(0xFFEB5757)
+                                        .withValues(alpha: 0.78),
                                   ),
                                 ),
                               ],
@@ -1659,9 +1664,6 @@ class _TimelineAxisPainter extends CustomPainter {
     };
     final alignedStart = (startDay ~/ step) * step;
 
-    final linePaint = Paint()
-      ..color = borderColor.withValues(alpha: 0.35)
-      ..strokeWidth = 1;
     canvas.drawLine(
       Offset(0, size.height),
       Offset(size.width, size.height),
@@ -1673,7 +1675,6 @@ class _TimelineAxisPainter extends CustomPainter {
     for (int d = alignedStart; d <= endDay; d += step) {
       final x = d * dayWidth;
       final date = rangeStart.add(Duration(days: d));
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), linePaint);
 
       final label = switch (scale) {
         TimelineZoomLevel.year => DateFormat('MMM').format(date),
@@ -1955,10 +1956,14 @@ class _TimelineBarRowState extends State<_TimelineBarRow> {
                     )
                   : DecoratedBox(
                       decoration: BoxDecoration(
-                        color: barColor.withValues(alpha: 0.16),
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF28282B)
+                            : Theme.of(context).cardColor,
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
-                          color: barColor.withValues(alpha: 0.55),
+                          color: Theme.of(context)
+                              .dividerColor
+                              .withValues(alpha: 0.7),
                         ),
                       ),
                       child: Row(
