@@ -11,6 +11,7 @@ import 'package:appflowy/plugins/spreadsheet/spreadsheet_model.dart';
 import 'package:appflowy/plugins/writing/writing_project_store.dart';
 import 'package:appflowy/shared/sync/hlc.dart';
 import 'package:appflowy/shared/sync/media_sync_queue.dart';
+import 'package:appflowy/shared/sync/platform_sync_coordinator.dart';
 import 'package:appflowy/shared/sync/sync_journal.dart';
 import 'package:appflowy/shared/sync/sync_merge.dart';
 import 'package:appflowy/shared/sync/sync_models.dart';
@@ -190,6 +191,7 @@ class NotelySyncEngine {
     if (_running) return;
     _running = true;
     await _ensureInitialized();
+    unawaited(PlatformSyncCoordinator.instance.start());
     unawaited(syncNow());
     _reschedulePolling();
   }
@@ -200,6 +202,7 @@ class NotelySyncEngine {
     _debounceTimer?.cancel();
     _debounceTimer = null;
     _running = false;
+    unawaited(PlatformSyncCoordinator.instance.stop());
   }
 
   void setAppFocused(bool focused) {

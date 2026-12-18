@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
+import 'package:appflowy/shared/sync/platform_sync_coordinator.dart';
+import 'package:appflowy/shared/sync/sync_engine.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/startup/tasks/app_window_size_manager.dart';
 import 'package:appflowy/workspace/application/home/home_setting_bloc.dart';
@@ -323,9 +324,13 @@ Future<void> flushAndQuitNotely() async {
     await getIt<TabsBloc>().persistOpenTabs();
   } catch (_) {}
   try {
-    await NotelyCloudExtrasSync.instance.syncNow();
+    await NotelySyncEngine.instance.flushOutboxBeforeExit();
   } catch (_) {}
   await Future<void>.delayed(const Duration(milliseconds: 120));
+  if (Platform.isLinux) {
+    await PlatformSyncCoordinator.instance.quitDesktopApp();
+    return;
+  }
   try {
     await windowManager.close();
   } catch (_) {

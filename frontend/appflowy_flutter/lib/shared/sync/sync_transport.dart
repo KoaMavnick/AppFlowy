@@ -306,6 +306,8 @@ class FirestoreSyncTransport implements SyncCloudTransport {
 
         for (final rec in slice) {
           final jsonMap = rec.toJson()
+            ..remove('retryCount')
+            ..remove('nextRetryMs')
             ..['uid'] = uid
             ..['updatedAt'] = rec.createdAtMs > 0
                 ? rec.createdAtMs

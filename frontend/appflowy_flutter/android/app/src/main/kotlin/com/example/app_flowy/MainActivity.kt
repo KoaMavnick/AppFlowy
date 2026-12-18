@@ -117,6 +117,7 @@ class MainActivity : FlutterActivity() {
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
     val messenger = flutterEngine.dartExecutor.binaryMessenger
+    NotelySyncBridge.attach(this, messenger)
 
     MethodChannel(messenger, authChannel)
       .setMethodCallHandler { call, result ->
@@ -539,6 +540,11 @@ class MainActivity : FlutterActivity() {
         res?.success(null)
       }
     }
+  }
+
+  override fun onDestroy() {
+    NotelySyncBridge.stopHeadListener()
+    super.onDestroy()
   }
 
   override fun onStop() {

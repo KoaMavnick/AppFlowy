@@ -1,0 +1,12 @@
+{
+  "name": "notely-sync-functions",
+  "description": "Cloud Functions for Notely real-time cross-device FCM sync wakeups",
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.6.0",
+    "firebase-functions": "^6.1.0"
+  }
+}

@@ -60,6 +60,60 @@ rules_version = '2';
 //     (**at least one of createdAt or updatedAt is required)
 //   - uid: string (optional, 1..128 chars, must equal userId, immutable) - Owner UID
 //
+// Collection: /users/{userId}/sync_changes/{changeId}
+// Document ID: {changeId}
+// Fields:
+//   - changeId: string (required, 1..160 chars, immutable) - Change record ID
+//   - itemId: string (required, 1..160 chars) - Synced item ID
+//   - itemType: string (required, 1..64 chars) - Sync item type identifier
+//   - op: string (required, 'upsert' | 'delete' | 'move' | 'counter_delta') - Operation kind
+//   - hlc: string (required, 1..128 chars) - Hybrid Logical Clock timestamp string
+//   - deviceId: string (required, 1..128 chars) - Originating device ID
+//   - schemaVersion: int (required, >= 1) - Sync record schema version
+//   - payload: map (optional, <= 256 keys) - Uncompressed change payload map
+//   - fieldHlc: map (optional, <= 256 keys) - Per-field HLC clocks map
+//   - compressed: bool (optional) - Whether payload is gzip+base64 compressed
+//   - compressedB64: string (optional, 0..921600 bytes / 900KB) - Gzip+base64 payload chunk
+//   - chunkIndex: int (optional, >= 0) - Zero-based chunk index
+//   - chunkCount: int (optional, >= 1) - Total chunk count
+//   - chunkGroupId: string (optional, 0..128 chars) - Multi-chunk group identifier
+//   - sha256: string (optional, 0..128 chars) - Content SHA-256 hex digest
+//   - createdAtMs: int (optional, >= 0) - Client creation epoch milliseconds
+//   - updatedAt: timestamp | int (optional, >= 0) - Last write timestamp
+//   - uid: string (optional, 1..128 chars, must equal userId, immutable) - Owner UID
+//
+// Collection: /users/{userId}/sync_meta/{metaDoc}
+// Document ID: {metaDoc} (e.g. 'head', 'rust_head')
+// Fields:
+//   - updatedAt: timestamp | int (optional*, >= 0) - Watermark update time (used by rust_head)
+//   - updatedAtMs: timestamp | int (optional*, >= 0) - Watermark update epoch ms (used by head)
+//     (*at least one of updatedAt or updatedAtMs is required)
+//   - uid: string (optional, 1..128 chars, must equal userId, immutable) - Owner UID
+//   - deviceId: string (optional, 0..128 chars) - Originating device ID
+//   - lastDeviceId: string (optional, 0..128 chars) - Last syncing device ID
+//   - latestHlc: string (optional, 0..128 chars) - Latest HLC cursor
+//   - changeCount: int (optional, >= 0) - Total change count
+//   - countsByType: map (optional, <= 64 keys) - Item counts keyed by SyncItemType
+//
+// Collection: /users/{userId}/devices/{deviceId}
+// Document ID: {deviceId} (must match data.deviceId)
+// Fields:
+//   - deviceId: string (required, 1..128 chars, must equal {deviceId}, immutable) - Device ID
+//   - name: string (required, 0..128 chars) - Human-readable device name
+//   - platform: string (required, 0..64 chars) - Device OS/platform
+//   - lastSeenMs: int (required, >= 0) - Last seen epoch milliseconds
+//   - appVersion: string (optional, 0..64 chars) - App version string
+//   - fcmToken: string (optional, 0..512 chars) - Firebase Cloud Messaging token
+//   - uid: string (optional, 1..128 chars, must equal userId, immutable) - Owner UID
+//
+// Collection: /users/{userId}/media_index/{hash}
+// Document ID: {hash}
+// Fields:
+//   - sha256: string (required, 1..128 chars, immutable) - Media SHA-256 hex digest
+//   - remotePath: string (required, 1..500 chars) - Remote storage object path
+//   - byteSize: int (required, >= 0) - Media object byte size
+//   - uid: string (optional, 1..128 chars, must equal userId, immutable) - Owner UID
+//
 // Collection: /app_admins/{adminUid}
 // Document ID: {adminUid} - Delegated admin UID
 //   (Managed exclusively by owner admins; read allowed for self or owner admins)
@@ -167,6 +221,20 @@ service cloud.firestore {
     function isValidOptionalBool(field) {
       return !(field in request.resource.data) ||
         request.resource.data[field] is bool;
+    }
+
+    // Validate optional integer >= minVal
+    function isValidOptionalInt(field, minVal) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is int &&
+         request.resource.data[field] >= minVal);
+    }
+
+    // Validate optional map with key count bound
+    function isValidOptionalMap(field, maxSize) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is map &&
+         request.resource.data[field].size() <= maxSize);
     }
 
     // Validate timestamp or non-negative integer epoch
@@ -315,6 +383,84 @@ service cloud.firestore {
         isValidOptionalTimestampOrInt('requestedAt');
     }
 
+    function isValidSyncChange(data, userId) {
+      return hasOnlyAllowedFields([
+          'changeId', 'itemId', 'itemType', 'op', 'hlc', 'deviceId',
+          'schemaVersion', 'payload', 'fieldHlc', 'compressed',
+          'compressedB64', 'chunkIndex', 'chunkCount', 'chunkGroupId',
+          'sha256', 'createdAtMs', 'updatedAt', 'uid'
+        ]) &&
+        hasRequiredFields([
+          'changeId', 'itemId', 'itemType', 'op',
+          'hlc', 'deviceId', 'schemaVersion'
+        ]) &&
+        validStringLength('changeId', 1, 160) &&
+        validStringLength('itemId', 1, 160) &&
+        validStringLength('itemType', 1, 64) &&
+        data.op is string &&
+        data.op in ['upsert', 'delete', 'move', 'counter_delta'] &&
+        validStringLength('hlc', 1, 128) &&
+        validStringLength('deviceId', 1, 128) &&
+        data.schemaVersion is int &&
+        data.schemaVersion >= 1 &&
+        isValidOptionalMap('payload', 256) &&
+        isValidOptionalMap('fieldHlc', 256) &&
+        isValidOptionalBool('compressed') &&
+        isValidOptionalString('compressedB64', 0, 921600) &&
+        isValidOptionalInt('chunkIndex', 0) &&
+        isValidOptionalInt('chunkCount', 1) &&
+        isValidOptionalString('chunkGroupId', 0, 128) &&
+        isValidOptionalString('sha256', 0, 128) &&
+        isValidOptionalInt('createdAtMs', 0) &&
+        isValidOptionalTimestampOrInt('updatedAt') &&
+        (!('uid' in data) || (data.uid is string && data.uid == userId && data.uid.size() >= 1 && data.uid.size() <= 128));
+    }
+
+    function isValidSyncMeta(data, userId) {
+      return hasOnlyAllowedFields([
+          'updatedAt', 'updatedAtMs', 'uid', 'deviceId',
+          'lastDeviceId', 'latestHlc', 'changeCount', 'countsByType'
+        ]) &&
+        ('updatedAt' in data || 'updatedAtMs' in data) &&
+        isValidOptionalTimestampOrInt('updatedAt') &&
+        isValidOptionalTimestampOrInt('updatedAtMs') &&
+        (!('uid' in data) || (data.uid is string && data.uid == userId && data.uid.size() >= 1 && data.uid.size() <= 128)) &&
+        isValidOptionalString('deviceId', 0, 128) &&
+        isValidOptionalString('lastDeviceId', 0, 128) &&
+        isValidOptionalString('latestHlc', 0, 128) &&
+        isValidOptionalInt('changeCount', 0) &&
+        isValidOptionalMap('countsByType', 64);
+    }
+
+    function isValidDevice(data, userId, deviceId) {
+      return hasOnlyAllowedFields([
+          'deviceId', 'name', 'platform', 'lastSeenMs',
+          'appVersion', 'fcmToken', 'uid'
+        ]) &&
+        hasRequiredFields(['deviceId', 'name', 'platform', 'lastSeenMs']) &&
+        data.deviceId is string &&
+        data.deviceId == deviceId &&
+        data.deviceId.size() >= 1 &&
+        data.deviceId.size() <= 128 &&
+        validStringLength('name', 0, 128) &&
+        validStringLength('platform', 0, 64) &&
+        data.lastSeenMs is int &&
+        data.lastSeenMs >= 0 &&
+        isValidOptionalString('appVersion', 0, 64) &&
+        isValidOptionalString('fcmToken', 0, 512) &&
+        (!('uid' in data) || (data.uid is string && data.uid == userId && data.uid.size() >= 1 && data.uid.size() <= 128));
+    }
+
+    function isValidMediaIndex(data, userId) {
+      return hasOnlyAllowedFields(['sha256', 'remotePath', 'byteSize', 'uid']) &&
+        hasRequiredFields(['sha256', 'remotePath', 'byteSize']) &&
+        validStringLength('sha256', 1, 128) &&
+        validStringLength('remotePath', 1, 500) &&
+        data.byteSize is int &&
+        data.byteSize >= 0 &&
+        (!('uid' in data) || (data.uid is string && data.uid == userId && data.uid.size() >= 1 && data.uid.size() <= 128));
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -403,6 +549,57 @@ service cloud.firestore {
             isValidCollabUpdate(request.resource.data, userId);
           allow delete: if isApprovedUser(userId);
         }
+      }
+
+      // v2 ordered incremental sync change log
+      match /sync_changes/{changeId} {
+        allow read: if isApprovedUser(userId);
+        allow create: if isApprovedUser(userId) &&
+          uidUnchanged() &&
+          isValidSyncChange(request.resource.data, userId);
+        allow update: if isApprovedUser(userId) &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged(['changeId']) &&
+          isValidSyncChange(request.resource.data, userId);
+        allow delete: if isApprovedUser(userId);
+      }
+
+      // Single-document sync watermarks (head, rust_head)
+      match /sync_meta/{metaDoc} {
+        allow read: if isApprovedUser(userId);
+        allow create: if isApprovedUser(userId) &&
+          uidUnchanged() &&
+          isValidSyncMeta(request.resource.data, userId);
+        allow update: if isApprovedUser(userId) &&
+          uidNotModified() &&
+          isValidSyncMeta(request.resource.data, userId);
+        allow delete: if isApprovedUser(userId);
+      }
+
+      // Registered sync devices for user
+      match /devices/{deviceId} {
+        allow read: if isApprovedUser(userId);
+        allow create: if isApprovedUser(userId) &&
+          uidUnchanged() &&
+          isValidDevice(request.resource.data, userId, deviceId);
+        allow update: if isApprovedUser(userId) &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged(['deviceId']) &&
+          isValidDevice(request.resource.data, userId, deviceId);
+        allow delete: if isApprovedUser(userId);
+      }
+
+      // Content-addressed media index metadata
+      match /media_index/{hash} {
+        allow read: if isApprovedUser(userId);
+        allow create: if isApprovedUser(userId) &&
+          uidUnchanged() &&
+          isValidMediaIndex(request.resource.data, userId);
+        allow update: if isApprovedUser(userId) &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged(['sha256']) &&
+          isValidMediaIndex(request.resource.data, userId);
+        allow delete: if isApprovedUser(userId);
       }
     }
 

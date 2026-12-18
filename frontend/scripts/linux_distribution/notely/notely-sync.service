@@ -1,0 +1,14 @@
+[Unit]
+Description=Notely Background Sync (Headless Tray Service)
+After=network-online.target graphical-session.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/notely --minimized
+Restart=on-failure
+RestartSec=10
+Environment=DISPLAY=:0
+
+[Install]
+WantedBy=default.target

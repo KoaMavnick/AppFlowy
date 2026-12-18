@@ -1,0 +1,30 @@
+rules_version = '2';
+
+// Firebase Cloud Storage security rules for Notely (project: notely-9b175).
+// Strictly scopes media/attachment blobs to their authenticated owner UID and
+// enforces per-object upload size limits (max 50 MB).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{userId}/media_blobs/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null &&
+        request.auth.uid == userId &&
+        request.resource != null &&
+        request.resource.size <= 50 * 1024 * 1024;
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/recordings/{allPaths=**} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null &&
+        request.auth.uid == userId &&
+        request.resource != null &&
+        request.resource.size <= 50 * 1024 * 1024;
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
