@@ -18,6 +18,7 @@ class AppearanceSettingGroup extends StatelessWidget {
       groupTitle: LocaleKeys.settings_menu_appearance.tr(),
       settingItemList: const [
         ThemeSetting(),
+        MobileAccentSetting(),
         FontSetting(),
         DisplaySizeSetting(),
         RTLSetting(),

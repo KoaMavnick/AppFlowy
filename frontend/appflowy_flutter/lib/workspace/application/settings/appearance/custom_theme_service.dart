@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flowy_infra/colorscheme/colorscheme.dart';
 import 'package:flowy_infra/colorscheme/default_colorscheme.dart';
@@ -252,12 +253,16 @@ class CustomThemeService {
   bool _loaded = false;
   Color? _curatedAccentOverride;
 
+  /// Returns the saved accent override synchronously if already loaded, or
+  /// loads it from `SharedPreferences`.
   Future<Color?> loadCuratedAccent() async {
     final prefs = await SharedPreferences.getInstance();
     final val = prefs.getInt(_accentStorageKey);
     _curatedAccentOverride = val != null ? Color(val) : null;
     return _curatedAccentOverride;
   }
+
+  Color? get cachedAccentOverride => _curatedAccentOverride;
 
   Future<void> setCuratedAccent(Color? color) async {
     _curatedAccentOverride = color;
@@ -267,6 +272,162 @@ class CustomThemeService {
     } else {
       await prefs.setInt(_accentStorageKey, ThemePaletteTokens.colorToInt(color));
     }
+  }
+
+  /// Parses `#RRGGBB`, `RRGGBB`, or `0xAARRGGBB` hex strings.
+  static Color? tryParseHex(String raw) {
+    var clean = raw.trim().toUpperCase();
+    if (clean.startsWith('#')) {
+      clean = clean.substring(1);
+    } else if (clean.startsWith('0X')) {
+      clean = clean.substring(2);
+    }
+    if (clean.length == 6) {
+      clean = 'FF$clean';
+    }
+    if (clean.length != 8) return null;
+    final parsed = int.tryParse(clean, radix: 16);
+    if (parsed == null) return null;
+    return Color(parsed);
+  }
+
+  static String toHexRgb(Color c) {
+    final hex = (ThemePaletteTokens.colorToInt(c) & 0x00FFFFFF)
+        .toRadixString(16)
+        .padLeft(6, '0')
+        .toUpperCase();
+    return '#$hex';
+  }
+
+  static double _channelLinear(double v) {
+    return v <= 0.03928
+        ? v / 12.92
+        : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+  }
+
+  static double relativeLuminance(Color c) {
+    final r = _channelLinear(c.r);
+    final g = _channelLinear(c.g);
+    final b = _channelLinear(c.b);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  /// WCAG 2.1 contrast ratio (`1.0` .. `21.0`).
+  static double contrastRatio(Color a, Color b) {
+    final l1 = relativeLuminance(a);
+    final l2 = relativeLuminance(b);
+    final lighter = math.max(l1, l2);
+    final darker = math.min(l1, l2);
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  /// Returns either near-black or pure white for maximum contrast atop [accent].
+  static Color accessibleOnAccent(Color accent) {
+    const white = Color(0xFFFFFFFF);
+    const darkInk = Color(0xFF111111);
+    return contrastRatio(white, accent) >= contrastRatio(darkInk, accent)
+        ? white
+        : darkInk;
+  }
+
+  /// Adjusts [rawAccent] lightness toward dark (on light surfaces) or light
+  /// (on dark surfaces) until contrast against [background] reaches [minRatio].
+  static Color ensureWcagAaAccent(
+    Color rawAccent, {
+    required Color background,
+    double minRatio = 4.5,
+  }) {
+    if (contrastRatio(rawAccent, background) >= minRatio) {
+      return rawAccent;
+    }
+    final hsl = HSLColor.fromColor(rawAccent);
+    final darken = relativeLuminance(background) > 0.5;
+    double bestL = hsl.lightness;
+    for (int i = 1; i <= 40; i++) {
+      final t = i / 40.0;
+      final candidateL = darken
+          ? hsl.lightness * (1.0 - t)
+          : hsl.lightness + (1.0 - hsl.lightness) * t;
+      final candidate = hsl.withLightness(candidateL.clamp(0.06, 0.94)).toColor();
+      bestL = candidateL;
+      if (contrastRatio(candidate, background) >= minRatio) {
+        return candidate;
+      }
+    }
+    return hsl.withLightness(bestL.clamp(0.06, 0.94)).toColor();
+  }
+
+  /// Clones [base] applying [accentOverride] (WCAG AA checked per light/dark
+  /// theme surface) across `primary`, `onPrimary`, `main1`, `main2`, and `bg3`.
+  AppTheme applyAccentOverride(AppTheme base, Color accentOverride) {
+    FlowyColorScheme withAccent(FlowyColorScheme s) {
+      final adj = ensureWcagAaAccent(accentOverride, background: s.surface);
+      final onAccent = accessibleOnAccent(adj);
+      return FlowyColorScheme(
+        surface: s.surface,
+        hover: s.hover,
+        selector: s.selector,
+        red: s.red,
+        yellow: s.yellow,
+        green: s.green,
+        shader1: s.shader1,
+        shader2: s.shader2,
+        shader3: s.shader3,
+        shader4: s.shader4,
+        shader5: s.shader5,
+        shader6: s.shader6,
+        shader7: s.shader7,
+        bg1: s.bg1,
+        bg2: s.bg2,
+        bg3: adj,
+        bg4: s.bg4,
+        tint1: s.tint1,
+        tint2: s.tint2,
+        tint3: s.tint3,
+        tint4: s.tint4,
+        tint5: s.tint5,
+        tint6: s.tint6,
+        tint7: s.tint7,
+        tint8: s.tint8,
+        tint9: s.tint9,
+        main1: adj,
+        main2: adj.withValues(alpha: 0.88),
+        shadow: s.shadow,
+        sidebarBg: s.sidebarBg,
+        divider: s.divider,
+        topbarBg: s.topbarBg,
+        icon: s.icon,
+        text: s.text,
+        secondaryText: s.secondaryText,
+        strongText: s.strongText,
+        input: s.input,
+        hint: s.hint,
+        primary: adj,
+        onPrimary: onAccent,
+        hoverBG1: s.hoverBG1,
+        hoverBG2: s.hoverBG2,
+        hoverBG3: s.hoverBG3,
+        hoverFG: s.hoverFG,
+        questionBubbleBG: s.questionBubbleBG,
+        progressBarBGColor: s.progressBarBGColor,
+        toolbarColor: s.toolbarColor,
+        toggleButtonBGColor: s.toggleButtonBGColor,
+        calendarWeekendBGColor: s.calendarWeekendBGColor,
+        gridRowCountColor: s.gridRowCountColor,
+        borderColor: s.borderColor,
+        scrollbarColor: s.scrollbarColor,
+        scrollbarHoverColor: s.scrollbarHoverColor,
+        lightIconColor: s.lightIconColor,
+        toolbarHoverColor: s.toolbarHoverColor,
+      );
+    }
+
+    return AppTheme(
+      builtIn: base.builtIn,
+      themeName: base.themeName,
+      lightTheme: withAccent(base.lightTheme),
+      darkTheme: withAccent(base.darkTheme),
+    );
   }
 
   Future<List<CustomThemeDefinition>> loadCustomThemes() async {

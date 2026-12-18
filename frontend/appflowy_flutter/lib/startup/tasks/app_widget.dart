@@ -313,16 +313,21 @@ class AppGlobals {
 }
 
 Future<AppTheme> appTheme(String themeName) async {
+  AppTheme base;
   if (themeName.isEmpty) {
-    return AppTheme.fallback;
+    base = AppTheme.fallback;
   } else {
     try {
       final custom =
           await CustomThemeService.instance.resolveThemeByName(themeName);
-      if (custom != null) return custom;
-      return await AppTheme.fromName(themeName);
+      base = custom ?? await AppTheme.fromName(themeName);
     } catch (e) {
-      return AppTheme.fallback;
+      base = AppTheme.fallback;
     }
   }
+  final accent = await CustomThemeService.instance.loadCuratedAccent();
+  if (accent != null) {
+    return CustomThemeService.instance.applyAccentOverride(base, accent);
+  }
+  return base;
 }

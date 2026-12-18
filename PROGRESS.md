@@ -14,7 +14,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 - [x] **2. Text overflow audit** (`done`): Added `Expanded`/`Flexible`, `maxLines`, `TextOverflow.ellipsis`, `isExpanded: true` on dropdowns, and hover tooltips across sidebar sections, cards, action buttons, and template gallery starter pills/preview rows.
 - [x] **3. De-AI pass** (`done`): Removed rounded `"1 step"` badge inside `ActionButtonBlockWidget`, removed gradients/glow shadows/pill radius from `VisualWikiBoardBlock`, `FlowyGradientButton`, and starter pills in favor of neutral 6px/8px borders.
-- [ ] **4. Accent colour settings**: Curated + custom hex accent colour picker in Settings, applied via theme tokens everywhere with WCAG AA contrast checking/warning/adjustment in light & dark themes.
+- [x] **4. Accent colour settings** (`done`): Added WCAG AA contrast verification/auto-adjustment (`ensureWcagAaAccent`), custom `#RRGGBB` input + curated swatches in Desktop & Mobile Appearance Settings, and live `AppearanceSettingsCubit.setAccentColor` / startup `appTheme` wiring (`custom_theme_accent_test.dart`: 3/3 pass).
 
 ## B. Columns and Layout (5)
 

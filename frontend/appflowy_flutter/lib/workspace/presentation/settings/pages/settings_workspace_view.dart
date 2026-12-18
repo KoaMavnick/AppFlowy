@@ -1637,53 +1637,165 @@ class _CuratedAccentSetting extends StatefulWidget {
 
 class _CuratedAccentSettingState extends State<_CuratedAccentSetting> {
   Color? _selectedAccent;
+  final TextEditingController _hexCtrl = TextEditingController();
+  String? _hexError;
 
   @override
   void initState() {
     super.initState();
     CustomThemeService.instance.loadCuratedAccent().then((c) {
-      if (mounted) setState(() => _selectedAccent = c);
+      if (mounted) {
+        setState(() {
+          _selectedAccent = c;
+          _hexCtrl.text = c != null ? CustomThemeService.toHexRgb(c) : '';
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _hexCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _selectAccent(Color? color) async {
+    final cubit = context.read<AppearanceSettingsCubit?>();
+    if (cubit != null) {
+      await cubit.setAccentColor(color);
+    } else {
+      await CustomThemeService.instance.setCuratedAccent(color);
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectedAccent = color;
+      _hexError = null;
+      _hexCtrl.text = color != null ? CustomThemeService.toHexRgb(color) : '';
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return SettingListTile(
-      label: 'Accent color',
-      trailing: [
-        Wrap(
-          spacing: 8,
-          children: CustomThemeService.curatedAccents.map((entry) {
-            final (name, color) = entry;
-            final isSelected = _selectedAccent != null &&
-                ThemePaletteTokens.colorToInt(_selectedAccent!) ==
-                    ThemePaletteTokens.colorToInt(color);
-            return Tooltip(
-              message: name,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () async {
-                  await CustomThemeService.instance.setCuratedAccent(color);
-                  if (mounted) setState(() => _selectedAccent = color);
-                },
-                child: Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.onSurface
-                          : Colors.transparent,
-                      width: 2,
+    final theme = Theme.of(context);
+    final active = _selectedAccent;
+    final lightBg =
+        context.read<AppearanceSettingsCubit?>()?.state.appTheme.lightTheme.surface ??
+            const Color(0xFFFCFBF8);
+    final darkBg =
+        context.read<AppearanceSettingsCubit?>()?.state.appTheme.darkTheme.surface ??
+            const Color(0xFF0E0E0E);
+
+    final lightRatio = active != null
+        ? CustomThemeService.contrastRatio(active, lightBg)
+        : null;
+    final darkRatio = active != null
+        ? CustomThemeService.contrastRatio(active, darkBg)
+        : null;
+    final adjustedLight = active != null
+        ? (lightRatio! < 4.5)
+        : false;
+    final adjustedDark = active != null
+        ? (darkRatio! < 4.5)
+        : false;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingListTile(
+          label: 'Accent color',
+          trailing: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ...CustomThemeService.curatedAccents.map((entry) {
+                  final (name, color) = entry;
+                  final isSelected = active != null &&
+                      ThemePaletteTokens.colorToInt(active) ==
+                          ThemePaletteTokens.colorToInt(color);
+                  return Tooltip(
+                    message: name,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => _selectAccent(color),
+                      child: Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isSelected
+                                ? theme.colorScheme.onSurface
+                                : Colors.transparent,
+                            width: 2,
+                          ),
+                        ),
+                      ),
                     ),
+                  );
+                }),
+                SizedBox(
+                  width: 96,
+                  child: TextField(
+                    controller: _hexCtrl,
+                    decoration: InputDecoration(
+                      hintText: '#2383E2',
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      border: const OutlineInputBorder(),
+                      errorText: _hexError,
+                    ),
+                    style: const TextStyle(fontSize: 12),
+                    onSubmitted: (raw) {
+                      final parsed = CustomThemeService.tryParseHex(raw);
+                      if (parsed == null) {
+                        setState(() => _hexError = 'Use #RRGGBB');
+                        return;
+                      }
+                      _selectAccent(parsed);
+                    },
                   ),
                 ),
-              ),
-            );
-          }).toList(),
+                TextButton(
+                  onPressed: () {
+                    final parsed = CustomThemeService.tryParseHex(_hexCtrl.text);
+                    if (parsed == null) {
+                      setState(() => _hexError = 'Use #RRGGBB');
+                      return;
+                    }
+                    _selectAccent(parsed);
+                  },
+                  child: const Text('Apply'),
+                ),
+                if (active != null)
+                  TextButton(
+                    onPressed: () => _selectAccent(null),
+                    child: const Text('Reset'),
+                  ),
+              ],
+            ),
+          ],
         ),
+        if (active != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(
+              (adjustedLight || adjustedDark)
+                  ? 'Low contrast (${lightRatio!.toStringAsFixed(1)}:1 light, ${darkRatio!.toStringAsFixed(1)}:1 dark) — auto-adjusted for WCAG AA (4.5:1) readability.'
+                  : 'WCAG AA contrast OK (${lightRatio!.toStringAsFixed(1)}:1 light · ${darkRatio!.toStringAsFixed(1)}:1 dark).',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: (adjustedLight || adjustedDark)
+                    ? theme.colorScheme.error
+                    : theme.hintColor,
+              ),
+            ),
+          ),
       ],
     );
   }

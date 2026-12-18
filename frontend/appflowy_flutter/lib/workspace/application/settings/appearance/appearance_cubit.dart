@@ -105,7 +105,11 @@ class AppearanceSettingsCubit extends Cubit<AppearanceSettingsState> {
       final custom = await CustomThemeService.instance.resolveThemeByName(
         themeName,
       );
-      final theme = custom ?? await AppTheme.fromName(themeName);
+      var theme = custom ?? await AppTheme.fromName(themeName);
+      final accent = await CustomThemeService.instance.loadCuratedAccent();
+      if (accent != null) {
+        theme = CustomThemeService.instance.applyAccentOverride(theme, accent);
+      }
       emit(state.copyWith(appTheme: theme));
     } catch (e) {
       Log.error("Error setting theme: $e");
@@ -133,6 +137,13 @@ class AppearanceSettingsCubit extends Cubit<AppearanceSettingsState> {
   /// Resets the current brightness setting
   void resetThemeMode() =>
       setThemeMode(DefaultAppearanceSettings.kDefaultThemeMode);
+
+  /// Updates the user's accent color override (or resets when [color] is
+  /// null) and immediately re-emits the active [AppTheme] with WCAG AA contrast.
+  Future<void> setAccentColor(Color? color) async {
+    await CustomThemeService.instance.setCuratedAccent(color);
+    await setTheme(_appearanceSettings.theme);
+  }
 
   /// Toggle the theme mode
   void toggleThemeMode() {
