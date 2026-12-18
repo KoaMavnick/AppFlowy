@@ -6,7 +6,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 ## Priority Fixes First (1, 6, 7)
 
-- [ ] **1. Icon + name rendering bug**: Prevent raw `{"groupName":...}` icon JSON strings from rendering as text or getting merged into titles across sidebar, tabs, breadcrumbs, cards, mentions, recents, mobile home/search, and studio views; add shared helper, safe backup+migration if stored merged, and tests.
+- [x] **1. Icon + name rendering bug** (`done`): Added `NotelyViewIcon`, `NotelyViewIconHelper`, and `NotelyIconTitleMigration` (with timestamped backup) so serialized `{"groupName":...}` icon JSON renders via `RawEmojiIconWidget` and never leaks into titles across mobile home, sidebar sections/bulk bar, breadcrumbs, studio bar/linker, cards, templates, and view names; verified with 14 passing tests.
 - [ ] **6. Column height bug (deterministic height model)**: Replace viewport-width-coupled column height behavior with deterministic `auto` vs explicit stored `heightPx` invariant across window widths, plus failing->passing test.
 - [ ] **7. Resize column HEIGHT handle**: Add bottom-edge height resize drag handle with resize cursor on hover, drag to set explicit height, double-click to reset to auto, scrollable overflow inside fixed-height columns, and touch long-press-drag support.
 

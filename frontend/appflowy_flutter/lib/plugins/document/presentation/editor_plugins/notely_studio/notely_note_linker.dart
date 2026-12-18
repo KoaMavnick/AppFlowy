@@ -5,6 +5,8 @@ import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/sub_page/sub_page_block_component.dart';
+import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -405,17 +407,13 @@ class _NotePickerDialogState extends State<_NotePickerDialog> {
                         separatorBuilder: (_, __) => const Divider(height: 1),
                         itemBuilder: (context, index) {
                           final view = filtered[index];
-                          final iconText = view.icon.value.isNotEmpty
-                              ? view.icon.value
-                              : '📄';
                           return ListTile(
                             dense: true,
-                            leading: Text(
-                              iconText,
-                              style: const TextStyle(fontSize: 16),
+                            leading: NotelyViewIcon.fromView(
+                              view,
                             ),
                             title: Text(
-                              view.name,
+                              view.nameOrDefault,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),

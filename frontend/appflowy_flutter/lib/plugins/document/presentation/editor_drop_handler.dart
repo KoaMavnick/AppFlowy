@@ -4,6 +4,7 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_p
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_card_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/shared/patterns/file_type_patterns.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/presentation/widgets/draggable_item/draggable_item.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -177,7 +178,7 @@ class EditorDropHandler extends StatelessWidget {
           _ => NotelyCardTargetType.page,
         };
         final node = notelyCardNode(
-          title: view.name.isEmpty ? 'Untitled' : view.name,
+          title: view.nameOrDefault,
           icon: view.icon.value,
           targetType: targetType,
           targetId: view.id,

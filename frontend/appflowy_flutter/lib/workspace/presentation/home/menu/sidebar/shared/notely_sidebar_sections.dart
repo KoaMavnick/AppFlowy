@@ -2,6 +2,7 @@ import 'package:appflowy/plugins/writing/add_document_dialog.dart';
 import 'package:appflowy/plugins/writing/writing_project_models.dart';
 import 'package:appflowy/plugins/writing/writing_project_store.dart';
 import 'package:appflowy/plugins/writing/writing_v2_models.dart';
+import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/recent/cached_recent_service.dart';
 import 'package:appflowy/workspace/application/sidebar/sidebar_customization_service.dart';
@@ -84,10 +85,10 @@ class _NotelyRecentSidebarSectionState
         if (_expanded)
           for (final v in _recent)
             _SidebarQuickRow(
-              label: v.name.isEmpty ? 'Untitled' : v.name,
-              emoji: widget.iconStyle == SidebarIconStyle.emoji &&
+              label: v.nameOrDefault,
+              view: widget.iconStyle == SidebarIconStyle.emoji &&
                       v.icon.value.isNotEmpty
-                  ? v.icon.value
+                  ? v
                   : null,
               fallbackIcon: Icons.history_rounded,
               iconStyle: widget.iconStyle,
@@ -712,10 +713,10 @@ class _NotelyWikisSidebarSectionState extends State<NotelyWikisSidebarSection> {
         if (_expanded)
           for (final v in _wikis)
             _SidebarQuickRow(
-              label: v.name,
-              emoji: widget.iconStyle == SidebarIconStyle.emoji &&
+              label: v.nameOrDefault,
+              view: widget.iconStyle == SidebarIconStyle.emoji &&
                       v.icon.value.isNotEmpty
-                  ? v.icon.value
+                  ? v
                   : null,
               fallbackIcon: Icons.library_books_outlined,
               iconStyle: widget.iconStyle,
@@ -730,14 +731,14 @@ class _NotelyWikisSidebarSectionState extends State<NotelyWikisSidebarSection> {
 class _SidebarQuickRow extends StatelessWidget {
   const _SidebarQuickRow({
     required this.label,
-    required this.emoji,
+    this.view,
     required this.fallbackIcon,
     required this.iconStyle,
     required this.onTap,
   });
 
   final String label;
-  final String? emoji;
+  final ViewPB? view;
   final IconData fallbackIcon;
   final SidebarIconStyle iconStyle;
   final VoidCallback onTap;
@@ -752,8 +753,13 @@ class _SidebarQuickRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         child: Row(
           children: [
-            if (emoji != null)
-              Text(emoji!, style: const TextStyle(fontSize: 13.5))
+            if (view != null && view!.icon.value.isNotEmpty)
+              NotelyViewIcon.fromView(
+                view!,
+                size: 14,
+                fallbackIcon: fallbackIcon,
+                fallbackColor: theme.hintColor,
+              )
             else
               Container(
                 padding: iconStyle == SidebarIconStyle.outline

@@ -1,5 +1,7 @@
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
+import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/mobile/presentation/home/mobile_folders.dart';
 import 'package:appflowy/plugins/writing/new_writing_project_dialog.dart';
 import 'package:appflowy/plugins/writing/writing_project_models.dart';
@@ -121,7 +123,6 @@ class _NotionJumpBackInStrip extends StatelessWidget {
                 separatorBuilder: (_, __) => const SizedBox(width: 10),
                 itemBuilder: (context, index) {
                   final view = recent[index].item;
-                  final iconStr = view.icon.value.trim();
                   return InkWell(
                     borderRadius: BorderRadius.circular(12),
                     onTap: () => context.pushView(view),
@@ -143,16 +144,15 @@ class _NotionJumpBackInStrip extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              if (iconStr.isNotEmpty)
-                                Text(iconStr, style: const TextStyle(fontSize: 16))
-                              else
-                                Icon(
-                                  view.layout == ViewLayoutPB.Document
-                                      ? Icons.description_outlined
-                                      : Icons.table_chart_outlined,
-                                  size: 16,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+                              NotelyViewIcon.fromView(
+                                view,
+                                fallbackIcon:
+                                    view.layout == ViewLayoutPB.Document
+                                        ? null
+                                        : Icons.table_chart_outlined,
+                                fallbackColor:
+                                    theme.colorScheme.onSurfaceVariant,
+                              ),
                               const Spacer(),
                               Icon(
                                 Icons.north_east,
@@ -163,7 +163,7 @@ class _NotionJumpBackInStrip extends StatelessWidget {
                             ],
                           ),
                           Text(
-                            view.name.isEmpty ? 'Untitled' : view.name,
+                            view.nameOrDefault,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(

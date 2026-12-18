@@ -1,5 +1,6 @@
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_page_templates.dart';
+import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
@@ -7,6 +8,7 @@ import 'package:appflowy/workspace/application/templates/built_in_template_bundl
 import 'package:appflowy/workspace/application/templates/template_edit_session_service.dart';
 import 'package:appflowy/workspace/application/templates/template_engine_service.dart';
 import 'package:appflowy/workspace/application/templates/workspace_template_bundle.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/settings_category.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/single_setting_action.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
@@ -301,7 +303,11 @@ class _StarterPill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(icon, style: const TextStyle(fontSize: 13.5)),
+            NotelyViewIcon.fromRawIcon(
+              icon,
+              size: 14,
+              fallbackIcon: Icons.description_outlined,
+            ),
             const SizedBox(width: 6),
             Text(
               label,
@@ -530,7 +536,11 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
           ),
           child: Row(
             children: [
-              Text(t.icon, style: const TextStyle(fontSize: 22)),
+              NotelyViewIcon.fromRawIcon(
+                t.icon,
+                size: 22,
+                fallbackIcon: Icons.description_outlined,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -792,7 +802,11 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
         children: [
           Row(
             children: [
-              Text(bundle.icon, style: const TextStyle(fontSize: 28)),
+              NotelyViewIcon.fromRawIcon(
+                bundle.icon,
+                size: 28,
+                fallbackIcon: Icons.description_outlined,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -827,14 +841,15 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
                       padding: const EdgeInsets.only(bottom: 5),
                       child: Row(
                         children: [
-                          Text(
-                            p.icon.isEmpty ? '📄' : p.icon,
-                            style: const TextStyle(fontSize: 13),
+                          NotelyViewIcon.fromRawIcon(
+                            p.icon,
+                            size: 13,
+                            fallbackIcon: Icons.description_outlined,
                           ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              'Page: ${p.title}',
+                              'Page: ${NotelyViewIconHelper.sanitizeTitleOnly(p.title)}',
                               style: const TextStyle(fontSize: 12.5),
                             ),
                           ),
@@ -846,7 +861,11 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
                       padding: const EdgeInsets.only(bottom: 5),
                       child: Row(
                         children: [
-                          Text(db.icon, style: const TextStyle(fontSize: 13)),
+                          NotelyViewIcon.fromRawIcon(
+                            db.icon,
+                            size: 13,
+                            fallbackIcon: Icons.table_chart_outlined,
+                          ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
@@ -951,14 +970,16 @@ class _SaveAsTemplateDialog extends StatefulWidget {
 class _SaveAsTemplateDialogState extends State<_SaveAsTemplateDialog> {
   late final TextEditingController _nameCtrl = TextEditingController(
     text: (widget.view != null && widget.view!.name.isNotEmpty)
-        ? widget.view!.name
+        ? widget.view!.nameOrDefault
         : (widget.initialName ?? 'Untitled Template'),
   );
   final TextEditingController _descCtrl = TextEditingController();
   late final TextEditingController _iconCtrl = TextEditingController(
-    text: (widget.view != null && widget.view!.icon.value.isNotEmpty)
-        ? widget.view!.icon.value
-        : '📄',
+    text: () {
+      final raw = widget.view?.icon.value ?? '';
+      final editable = NotelyViewIconHelper.editableIconString(raw);
+      return editable.isEmpty ? '📄' : editable;
+    }(),
   );
   String _category = 'Custom';
   bool _includeDatabaseRows = true;

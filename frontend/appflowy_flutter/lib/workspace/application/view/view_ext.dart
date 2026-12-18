@@ -11,6 +11,7 @@ import 'package:appflowy/plugins/database/grid/presentation/mobile_grid_page.dar
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
 import 'package:appflowy/plugins/document/document.dart';
 import 'package:appflowy/shared/icon_emoji_picker/icon_picker.dart';
+import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
@@ -67,8 +68,11 @@ extension MinimalViewExtension on FolderViewMinimalPB {
 }
 
 extension ViewExtension on ViewPB {
-  String get nameOrDefault =>
-      name.isEmpty ? LocaleKeys.menuAppHeader_defaultNewPageName.tr() : name;
+  String get nameOrDefault {
+    final fallback = LocaleKeys.menuAppHeader_defaultNewPageName.tr();
+    if (name.isEmpty) return fallback;
+    return NotelyViewIconHelper.sanitizeTitleOnly(name, fallback: fallback);
+  }
 
   bool get isDocument => pluginType == PluginType.document;
   bool get isDatabase => [

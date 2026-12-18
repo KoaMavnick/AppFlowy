@@ -1,4 +1,6 @@
+import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/sidebar_selection_service.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
@@ -58,12 +60,11 @@ class SidebarBulkActionBar extends StatelessWidget {
               ))
                 ListTile(
                   dense: true,
-                  leading: Text(
-                    v.icon.value.isEmpty ? '📄' : v.icon.value,
-                    style: const TextStyle(fontSize: 15),
+                  leading: NotelyViewIcon.fromView(
+                    v,
                   ),
                   title: Text(
-                    v.name.isEmpty ? 'Untitled' : v.name,
+                    v.nameOrDefault,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

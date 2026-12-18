@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_note_linker.dart';
+import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
@@ -188,7 +190,6 @@ class _NotelyBacklinksFooterState extends State<NotelyBacklinksFooter> {
 
   Widget _buildNoteLinkButton(BuildContext context, ViewPB view) {
     final theme = Theme.of(context);
-    final iconStr = view.icon.value.isNotEmpty ? view.icon.value : '📄';
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: () => NotelyNoteLinker.openLinkedNote(
@@ -205,10 +206,14 @@ class _NotelyBacklinksFooterState extends State<NotelyBacklinksFooter> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(iconStr, style: const TextStyle(fontSize: 12)),
+            NotelyViewIcon.fromView(
+              view,
+              size: 13,
+              fallbackIcon: Icons.description_outlined,
+            ),
             const SizedBox(width: 5),
             Text(
-              view.name,
+              view.nameOrDefault,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,

@@ -4,6 +4,7 @@ import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_block.dart';
 import 'package:appflowy/plugins/writing/writing_project_store.dart';
+import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
@@ -172,9 +173,19 @@ class NotelyCardTargetResolver {
   static Future<ResolvedCardTarget> resolve(
     Map<String, dynamic> attributes,
   ) async {
-    final fallbackTitle =
+    final rawFallbackTitle =
         attributes[NotelyCardBlockKeys.title]?.toString() ?? 'Untitled Card';
-    final fallbackIcon = attributes[NotelyCardBlockKeys.icon]?.toString() ?? '';
+    final rawFallbackIcon =
+        attributes[NotelyCardBlockKeys.icon]?.toString() ?? '';
+    final parsedFallback = NotelyViewIconHelper.extractIconAndTitle(
+      rawFallbackTitle,
+      existingIcon: rawFallbackIcon,
+      fallbackTitle: 'Untitled Card',
+    );
+    final fallbackTitle = parsedFallback.title;
+    final fallbackIcon = rawFallbackIcon.isNotEmpty
+        ? rawFallbackIcon
+        : parsedFallback.icon.emoji;
     final type = NotelyCardTargetType.fromId(
       attributes[NotelyCardBlockKeys.targetType]?.toString(),
     );
@@ -202,7 +213,7 @@ class NotelyCardTargetResolver {
         );
       }
       return ResolvedCardTarget(
-        title: view.name.isNotEmpty ? view.name : fallbackTitle,
+        title: view.name.isNotEmpty ? view.nameOrDefault : fallbackTitle,
         icon: view.icon.value.isNotEmpty ? view.icon.value : fallbackIcon,
         isMissing: false,
         view: view,
@@ -540,12 +551,18 @@ class _NotelyCardBlockWidgetState extends State<NotelyCardBlockWidget> {
         ),
       );
     }
-    if (iconStr.isNotEmpty) {
+    final parsedIcon = NotelyViewIconHelper.parseRawIcon(iconStr);
+    if (parsedIcon.isNotEmpty) {
       return SizedBox(
         width: 28,
         height: 28,
         child: Center(
-          child: Text(iconStr, style: const TextStyle(fontSize: 20)),
+          child: NotelyViewIcon(
+            iconData: parsedIcon,
+            size: 20,
+            fallbackIcon: targetType.fallbackIcon,
+            fallbackColor: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     }
@@ -947,10 +964,13 @@ Future<void> showCardConfigDialog(
                               targetType = NotelyCardTargetType.fromView(v);
                               targetId = v.id;
                               targetProjectId = '';
-                              titleCtrl.text =
-                                  v.name.isEmpty ? 'Untitled' : v.name;
+                              titleCtrl.text = v.nameOrDefault;
                               if (v.icon.value.isNotEmpty) {
-                                iconCtrl.text = v.icon.value;
+                                final editable =
+                                    NotelyViewIconHelper.editableIconString(
+                                  v.icon.value,
+                                );
+                                iconCtrl.text = editable;
                               }
                             }),
                           ),

@@ -1,6 +1,8 @@
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
+import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -252,26 +254,21 @@ class _BreadcrumbChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final iconText = view.icon.value.trim();
-    final title = view.name.isEmpty ? 'Untitled' : view.name;
+    final title = view.nameOrDefault;
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (iconText.isNotEmpty) ...[
-            Text(iconText, style: const TextStyle(fontSize: 12.5)),
-            const SizedBox(width: 4),
-          ] else ...[
-            Icon(
-              Icons.description_outlined,
-              size: 13,
-              color: isCurrent
-                  ? theme.textTheme.bodyMedium?.color
-                  : theme.hintColor,
-            ),
-            const SizedBox(width: 4),
-          ],
+          NotelyViewIcon.fromView(
+            view,
+            size: 13,
+            fallbackIcon: Icons.description_outlined,
+            fallbackColor: isCurrent
+                ? theme.textTheme.bodyMedium?.color
+                : theme.hintColor,
+          ),
+          const SizedBox(width: 4),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 180),
             child: Text(

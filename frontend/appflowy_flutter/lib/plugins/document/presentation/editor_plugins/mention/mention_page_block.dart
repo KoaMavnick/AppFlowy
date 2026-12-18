@@ -718,7 +718,7 @@ Future<void> convertPageMentionToCard(
   int index,
 ) async {
   final card = notelyCardNode(
-    title: view.name.isEmpty ? 'Untitled' : view.name,
+    title: view.nameOrDefault,
     icon: view.icon.value,
     targetType: NotelyCardTargetType.fromView(view),
     targetId: view.id,
