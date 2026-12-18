@@ -1,5 +1,7 @@
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
+import 'package:appflowy/mobile/presentation/productivity/mobile_todos_page.dart';
+import 'package:appflowy/plugins/productivity/productivity_store.dart';
 import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
@@ -15,6 +17,7 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 class MobileHomeSpace extends StatefulWidget {
   const MobileHomeSpace({super.key, required this.userProfile});
@@ -77,6 +80,8 @@ class _MobileHomeSpaceState extends State<MobileHomeSpace>
                 const NotelyMobileProjectsDropdown(),
                 const SizedBox(height: 10),
                 const NotelyBrowseTemplatesRow(),
+                const SizedBox(height: 8),
+                const NotelyMobileTodosEntryRow(),
               ],
             ),
           ),
@@ -540,6 +545,82 @@ class NotelyBrowseTemplatesRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class NotelyMobileTodosEntryRow extends StatelessWidget {
+  const NotelyMobileTodosEntryRow({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ValueListenableBuilder<List<GlobalTaskItem>>(
+      valueListenable: ProductivityStore.instance.tasksNotifier,
+      builder: (context, tasks, _) {
+        final pending = tasks.where((t) => !t.done).length;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => context.push(MobileTodosPage.routeName),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 52),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: theme.colorScheme.surfaceContainerHighest
+                    .withValues(alpha: 0.35),
+                border: Border.all(
+                  color: theme.dividerColor.withValues(alpha: 0.4),
+                  width: 0.8,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.checklist_rounded,
+                    size: 20,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'To-Dos',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w500,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                        Text(
+                          pending == 0
+                              ? 'All caught up · Quick-add & lists'
+                              : '$pending pending · Today, Upcoming, By list',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, color: theme.hintColor),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

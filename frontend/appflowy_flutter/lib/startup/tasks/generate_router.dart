@@ -12,6 +12,7 @@ import 'package:appflowy/mobile/presentation/database/mobile_grid_screen.dart';
 import 'package:appflowy/mobile/presentation/favorite/mobile_favorite_page.dart';
 import 'package:appflowy/mobile/presentation/notifications/mobile_notifications_multiple_select_page.dart';
 import 'package:appflowy/mobile/presentation/notifications/mobile_notifications_screen.dart';
+import 'package:appflowy/mobile/presentation/productivity/mobile_todos_page.dart';
 import 'package:appflowy/mobile/presentation/presentation.dart';
 import 'package:appflowy/mobile/presentation/search/mobile_search_page.dart';
 import 'package:appflowy/mobile/presentation/setting/cloud/appflowy_cloud_page.dart';
@@ -105,6 +106,7 @@ GoRouter generateRouter(Widget child) {
 
         // notifications
         _mobileNotificationMultiSelectPageRoute(),
+        _mobileTodosPageRoute(),
 
         // invite members
         _mobileInviteMembersPageRoute(),
@@ -250,6 +252,19 @@ GoRoute _mobileNotificationMultiSelectPageRoute() {
       return const MaterialExtendedPage(
         child: MobileNotificationsMultiSelectScreen(),
         name: MobileNotificationsMultiSelectScreen.routeName,
+      );
+    },
+  );
+}
+
+GoRoute _mobileTodosPageRoute() {
+  return GoRoute(
+    parentNavigatorKey: AppGlobals.rootNavKey,
+    path: MobileTodosPage.routeName,
+    pageBuilder: (context, state) {
+      return const MaterialExtendedPage(
+        child: MobileTodosPage(),
+        name: MobileTodosPage.routeName,
       );
     },
   );

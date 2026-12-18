@@ -31,7 +31,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 - [x] **12. Mobile bottom nav: Notifications -> Settings** (`done`): Replaced 4th bottom navigation tab with Settings (`Icons.settings_outlined` -> `mobileSettingsTabRoute`) and added Notifications & Reminders Inbox entries inside `NotificationsSettingGroup` and `MobileHomePageHeader` (`bottom_nav_settings_test.dart` 2/2 pass).
 - [x] **13. Mobile Spaces/Home page**: (`done`) Rebuilt mobile Home Spaces with Recents card carousel, collapsible Private/Favorites/Projects dropdown sections, and Browse templates row (`home_space_layout_test.dart` 1/1 pass).
-- [ ] **14. Dedicated mobile To-do view**: All tasks view (today, upcoming, by list), quick add, tap complete, swipe delete + undo, inline edit.
+- [x] **14. Dedicated mobile To-do view**: (`done`) Built `MobileTodosPage` (`/mobile_todos`) wired into Home Space & GoRouter with All/Today/Upcoming/By List filters, inline quick-add, tap complete, inline edit, and swipe-to-delete + Undo (`mobile_todos_page_test.dart` 1/1 pass).
 - [ ] **15. Android pinned home-screen shortcuts**: `"Add to home screen"` rendering page emoji/icon as Android pinned/dynamic launcher shortcuts with deep-link navigation (including cold start and after unlock).
 - [ ] **16. Verify/extend interactive Android home-screen widgets**: Minimal SyncTasks-style to-do & counter home widgets with tap-to-complete/increment.
 
