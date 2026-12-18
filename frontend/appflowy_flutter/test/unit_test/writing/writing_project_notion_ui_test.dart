@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/writing/add_document_dialog.dart';
 import 'package:appflowy/plugins/writing/writing_project_block.dart';
 import 'package:appflowy/plugins/writing/writing_project_models.dart';
 import 'package:appflowy/plugins/writing/writing_project_store.dart';
@@ -69,6 +70,28 @@ void main() {
 
       // Drain cloud sync debounce timer.
       await tester.pump(const Duration(milliseconds: 450));
+    });
+
+    testWidgets('document picker dialog renders unified Notion-style layout',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => TextButton(
+                onPressed: () => showAddProjectDocumentDialog(ctx),
+                child: const Text('Open Picker'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Picker'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add Document to Project'), findsOneWidget);
+      expect(find.text('Filter document types...'), findsOneWidget);
+      expect(find.text('Create'), findsOneWidget);
     });
   });
 }

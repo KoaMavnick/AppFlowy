@@ -47,9 +47,10 @@ Future<ProjectDocument?> showAddProjectDocumentDialog(
     context: context,
     builder: (_) => Dialog(
       insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 580),
+        constraints: const BoxConstraints(maxWidth: 800, maxHeight: 560),
         child: _AddProjectDocumentView(
           initialFolderId: initialFolderId,
           folders: folders,
@@ -316,23 +317,23 @@ class _AddProjectDocumentViewState extends State<_AddProjectDocumentView> {
                           children: [
                             for (final type in items)
                               InkWell(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(8),
                                 onTap: () => _selectType(type),
                                 child: Container(
                                   width: widget.isFullScreenMobile ? 148 : 138,
-                                  padding: const EdgeInsets.all(12),
+                                  padding: const EdgeInsets.all(11),
                                   decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: BorderRadius.circular(8),
                                     color: _selected == type
-                                        ? theme.colorScheme.primary
-                                            .withValues(alpha: 0.08)
-                                        : theme.cardColor,
+                                        ? theme.colorScheme.surfaceContainerHighest
+                                            .withValues(alpha: 0.45)
+                                        : Colors.transparent,
                                     border: Border.all(
                                       color: _selected == type
                                           ? theme.colorScheme.primary
                                           : theme.dividerColor
-                                              .withValues(alpha: 0.55),
-                                      width: _selected == type ? 1.5 : 1,
+                                              .withValues(alpha: 0.45),
+                                      width: _selected == type ? 1.25 : 0.8,
                                     ),
                                   ),
                                   child: Column(
@@ -341,19 +342,19 @@ class _AddProjectDocumentViewState extends State<_AddProjectDocumentView> {
                                     children: [
                                       Icon(
                                         iconForProjectDocumentType(type),
-                                        size: 20,
+                                        size: 19,
                                         color: _selected == type
                                             ? theme.colorScheme.primary
                                             : theme.colorScheme.onSurfaceVariant,
                                       ),
-                                      const SizedBox(height: 8),
+                                      const SizedBox(height: 7),
                                       Text(
                                         type.label,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                           fontSize: 13,
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: FontWeight.w500,
                                         ),
                                       ),
                                       if (type.isScreenplayPreset)
@@ -361,8 +362,7 @@ class _AddProjectDocumentViewState extends State<_AddProjectDocumentView> {
                                           'Preset format',
                                           style: TextStyle(
                                             fontSize: 10.5,
-                                            color: theme
-                                                .colorScheme.onSurfaceVariant,
+                                            color: theme.hintColor,
                                           ),
                                         ),
                                     ],
@@ -390,18 +390,24 @@ class _AddProjectDocumentViewState extends State<_AddProjectDocumentView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
+                  color: theme.colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
                   iconForProjectDocumentType(_selected),
-                  size: 24,
-                  color: theme.colorScheme.primary,
+                  size: 22,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
               const SizedBox(width: 12),
@@ -530,7 +536,11 @@ class _AddProjectDocumentViewState extends State<_AddProjectDocumentView> {
                 style: TextStyle(fontSize: 13.5),
               ),
             ),
-          const Spacer(),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -546,6 +556,11 @@ class _AddProjectDocumentViewState extends State<_AddProjectDocumentView> {
                 ),
               const SizedBox(width: 8),
               FilledButton(
+                style: FilledButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
                 onPressed: () => Navigator.of(context).pop(_buildDocument()),
                 child: const Text('Create'),
               ),

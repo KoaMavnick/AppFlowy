@@ -163,7 +163,11 @@ class _NewWritingProjectDialogState extends State<_NewWritingProjectDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('New Writing Project'),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      title: const Text(
+        'New Writing Project',
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      ),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: SingleChildScrollView(
@@ -302,6 +306,11 @@ class _NewWritingProjectDialogState extends State<_NewWritingProjectDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
+          style: FilledButton.styleFrom(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
           onPressed: _creating ? null : _createProject,
           child: _creating
               ? const SizedBox(
