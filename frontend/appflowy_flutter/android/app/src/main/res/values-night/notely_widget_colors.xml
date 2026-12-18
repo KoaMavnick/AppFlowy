@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notely_widget_surface">#FF1B1B1D</color>
+    <color name="notely_widget_border">#FF2E2E32</color>
+    <color name="notely_widget_chip_bg">#FF262629</color>
+    <color name="notely_widget_text_primary">#FFECECE9</color>
+    <color name="notely_widget_text_secondary">#FF9B9A97</color>
+</resources>

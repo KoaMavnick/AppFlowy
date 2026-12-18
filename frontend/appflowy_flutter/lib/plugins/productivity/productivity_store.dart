@@ -283,6 +283,77 @@ class HabitItem {
       };
 }
 
+class NotelyCounterItem {
+  const NotelyCounterItem({
+    required this.id,
+    this.label = 'Counter',
+    this.value = 0,
+    this.step = 1,
+    this.minValue,
+    this.maxValue,
+    this.historyMs = const [],
+  });
+
+  factory NotelyCounterItem.fromJson(Map<String, dynamic> json) =>
+      NotelyCounterItem(
+        id: json['id']?.toString() ?? nanoid(8),
+        label: json['label']?.toString() ?? 'Counter',
+        value: (json['value'] as num?)?.toInt() ?? 0,
+        step: (json['step'] as num?)?.toInt() ?? 1,
+        minValue: (json['minValue'] as num?)?.toInt(),
+        maxValue: (json['maxValue'] as num?)?.toInt(),
+        historyMs: (json['historyMs'] as List<dynamic>? ?? const [])
+            .whereType<num>()
+            .map((e) => e.toInt())
+            .toList(),
+      );
+
+  final String id;
+  final String label;
+  final int value;
+  final int step;
+  final int? minValue;
+  final int? maxValue;
+  final List<int> historyMs;
+
+  int clampVal(int raw) {
+    var next = raw;
+    if (minValue != null && next < minValue!) next = minValue!;
+    if (maxValue != null && next > maxValue!) next = maxValue!;
+    return next;
+  }
+
+  NotelyCounterItem copyWith({
+    String? label,
+    int? value,
+    int? step,
+    int? minValue,
+    bool clearMin = false,
+    int? maxValue,
+    bool clearMax = false,
+    List<int>? historyMs,
+  }) =>
+      NotelyCounterItem(
+        id: id,
+        label: label ?? this.label,
+        value: value ?? this.value,
+        step: step ?? this.step,
+        minValue: clearMin ? null : (minValue ?? this.minValue),
+        maxValue: clearMax ? null : (maxValue ?? this.maxValue),
+        historyMs: historyMs ?? this.historyMs,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        'value': value,
+        'step': step,
+        if (minValue != null) 'minValue': minValue,
+        if (maxValue != null) 'maxValue': maxValue,
+        if (historyMs.isNotEmpty) 'historyMs': historyMs,
+      };
+}
+
 class ProductivityStore {
   ProductivityStore._();
 
@@ -290,6 +361,7 @@ class ProductivityStore {
 
   static const String _tasksKey = CalendarMeetingsStore.globalTasksKey;
   static const String _habitsKey = 'notely_habits_v1';
+  static const String countersPrefsKey = 'notely_counters_v1';
   static const String _listConfigPrefix = 'notely_list_cfg_v1_';
   static const MethodChannel _widgetChannel =
       MethodChannel('io.notely.app/widget');
@@ -297,6 +369,8 @@ class ProductivityStore {
   final ValueNotifier<List<GlobalTaskItem>> tasksNotifier =
       ValueNotifier(const []);
   final ValueNotifier<List<HabitItem>> habitsNotifier =
+      ValueNotifier(const []);
+  final ValueNotifier<List<NotelyCounterItem>> countersNotifier =
       ValueNotifier(const []);
 
   Future<NotelyListViewConfig> loadListConfig(String viewKey) async {
@@ -592,14 +666,80 @@ class ProductivityStore {
     await saveHabits(next);
   }
 
-  /// Applies queued complete/delete actions triggered from the native Android
-  /// home-screen widget so widget edits stay in sync with the local store.
-  Future<void> drainNativeWidgetPendingActions() async {
-    if (!defaultTargetPlatform.name.toLowerCase().contains('android')) return;
-    try {
-      final raw = await _widgetChannel.invokeMethod<String>(
-        'drainWidgetActions',
+  Future<List<NotelyCounterItem>> loadCounters() async {
+    await drainNativeWidgetPendingActions();
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(countersPrefsKey);
+    final list = <NotelyCounterItem>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        for (final item in (jsonDecode(raw) as List<dynamic>)
+            .whereType<Map<String, dynamic>>()) {
+          list.add(NotelyCounterItem.fromJson(item));
+        }
+      } catch (_) {}
+    }
+    countersNotifier.value = list;
+    return list;
+  }
+
+  Future<void> saveCounters(List<NotelyCounterItem> items) async {
+    countersNotifier.value = items;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      countersPrefsKey,
+      jsonEncode(items.map((c) => c.toJson()).toList()),
+    );
+    NotelyCloudExtrasSync.instance.notifyLocalChange();
+    await syncNativeWidgetData();
+  }
+
+  Future<NotelyCounterItem> upsertCounter(NotelyCounterItem item) async {
+    final cur = await loadCounters();
+    final exists = cur.any((c) => c.id == item.id);
+    final next = exists
+        ? cur.map((c) => c.id == item.id ? item : c).toList()
+        : [...cur, item];
+    await saveCounters(next);
+    return item;
+  }
+
+  Future<NotelyCounterItem?> incrementCounter(
+    String id, {
+    int? deltaOverride,
+  }) async {
+    final cur = await loadCounters();
+    NotelyCounterItem? updated;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final next = cur.map((c) {
+      if (c.id != id) return c;
+      final nextVal = c.clampVal(c.value + (deltaOverride ?? c.step));
+      updated = c.copyWith(
+        value: nextVal,
+        historyMs: [...c.historyMs.take(199), nowMs],
       );
+      return updated!;
+    }).toList();
+    if (updated != null) {
+      await saveCounters(next);
+    }
+    return updated;
+  }
+
+  /// Applies queued complete/delete/increment actions triggered from the native
+  /// Android home-screen widget so widget edits stay in sync with the local store.
+  Future<void> drainNativeWidgetPendingActions({
+    String? pendingActionsJsonOverride,
+  }) async {
+    if (pendingActionsJsonOverride == null &&
+        !defaultTargetPlatform.name.toLowerCase().contains('android')) {
+      return;
+    }
+    try {
+      final raw = pendingActionsJsonOverride ??
+          await _widgetChannel.invokeMethod<String>(
+            'drainWidgetActions',
+          );
       if (raw == null || raw.isEmpty) return;
       final actions = (jsonDecode(raw) as List<dynamic>)
           .whereType<Map<String, dynamic>>();
@@ -618,10 +758,19 @@ class ProductivityStore {
               .whereType<Map<String, dynamic>>()
               .map(HabitItem.fromJson)
               .toList();
+      final countersRaw = prefs.getString(countersPrefsKey);
+      var counters = countersRaw == null || countersRaw.isEmpty
+          ? <NotelyCounterItem>[]
+          : (jsonDecode(countersRaw) as List<dynamic>)
+              .whereType<Map<String, dynamic>>()
+              .map(NotelyCounterItem.fromJson)
+              .toList();
 
       bool tasksDirty = false;
       bool habitsDirty = false;
+      bool countersDirty = false;
       final today = DateTime.now();
+      final nowMs = today.millisecondsSinceEpoch;
 
       for (final act in actions) {
         final op = act['action']?.toString() ?? '';
@@ -648,6 +797,16 @@ class ProductivityStore {
             habits = habits.where((h) => h.id != id).toList();
             habitsDirty = true;
           }
+        } else if (kind == 'counter' && op == 'increment') {
+          counters = counters.map((c) {
+            if (c.id != id) return c;
+            final delta = (act['delta'] as num?)?.toInt() ?? c.step;
+            return c.copyWith(
+              value: c.clampVal(c.value + delta),
+              historyMs: [...c.historyMs, nowMs],
+            );
+          }).toList();
+          countersDirty = true;
         }
       }
 
@@ -665,36 +824,57 @@ class ProductivityStore {
           jsonEncode(habits.map((h) => h.toJson()).toList()),
         );
       }
+      if (countersDirty) {
+        countersNotifier.value = counters;
+        await prefs.setString(
+          countersPrefsKey,
+          jsonEncode(counters.map((c) => c.toJson()).toList()),
+        );
+      }
     } catch (_) {}
   }
 
+  String buildNativeWidgetSnapshotJson([DateTime? nowOverride]) {
+    final today = nowOverride ?? DateTime.now();
+    return jsonEncode({
+      'tasks': tasksNotifier.value
+          .where((t) => !t.done)
+          .take(5)
+          .map((t) => {'id': t.id, 'title': t.title, 'done': t.done})
+          .toList(),
+      'habits': habitsNotifier.value
+          .where((h) => !h.archived)
+          .take(3)
+          .map(
+            (h) => {
+              'id': h.id,
+              'name': h.name,
+              'done': h.isCompletedOn(today),
+              'streak': h.currentStreak(today),
+            },
+          )
+          .toList(),
+      'counters': countersNotifier.value
+          .take(2)
+          .map(
+            (c) => {
+              'id': c.id,
+              'label': c.label,
+              'value': c.value,
+              'step': c.step,
+            },
+          )
+          .toList(),
+    });
+  }
+
   /// Syncs a compact JSON snapshot for Android `NotelyWidgetProvider` so home-screen
-  /// widgets show live tasks + today's habits even offline.
+  /// widgets show live tasks, today's habits, and counters even offline.
   Future<void> syncNativeWidgetData() async {
     if (!defaultTargetPlatform.name.toLowerCase().contains('android')) return;
     try {
-      final today = DateTime.now();
-      final payload = jsonEncode({
-        'tasks': tasksNotifier.value
-            .where((t) => !t.done)
-            .take(5)
-            .map((t) => {'id': t.id, 'title': t.title, 'done': t.done})
-            .toList(),
-        'habits': habitsNotifier.value
-            .where((h) => !h.archived)
-            .take(4)
-            .map(
-              (h) => {
-                'id': h.id,
-                'name': h.name,
-                'done': h.isCompletedOn(today),
-                'streak': h.currentStreak(today),
-              },
-            )
-            .toList(),
-      });
       await _widgetChannel.invokeMethod<void>('updateWidgetSnapshot', {
-        'snapshotJson': payload,
+        'snapshotJson': buildNativeWidgetSnapshotJson(),
       });
     } catch (_) {}
   }

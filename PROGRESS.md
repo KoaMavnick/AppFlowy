@@ -33,7 +33,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 - [x] **13. Mobile Spaces/Home page**: (`done`) Rebuilt mobile Home Spaces with Recents card carousel, collapsible Private/Favorites/Projects dropdown sections, and Browse templates row (`home_space_layout_test.dart` 1/1 pass).
 - [x] **14. Dedicated mobile To-do view**: (`done`) Built `MobileTodosPage` (`/mobile_todos`) wired into Home Space & GoRouter with All/Today/Upcoming/By List filters, inline quick-add, tap complete, inline edit, and swipe-to-delete + Undo (`mobile_todos_page_test.dart` 1/1 pass).
 - [x] **15. Android pinned home-screen shortcuts**: (`done` — Kotlin `ShortcutManager` runtime unverified on Linux) Added `NotelyAndroidShortcutService` (`notely_android_shortcuts.dart`), `MainActivity.kt` `io.notely.app/shortcuts` (`pinShortcut` bitmap emoji/initial badge, usage-ranked `updateDynamicShortcuts`, cold/warm `notely://open/...` deep links), `"Add to home screen"` in page & To-Dos menus, and App Lock unlock queueing (`android_shortcuts_deeplink_test.dart` 2/2 pass).
-- [ ] **16. Verify/extend interactive Android home-screen widgets**: Minimal SyncTasks-style to-do & counter home widgets with tap-to-complete/increment.
+- [x] **16. Verify/extend interactive Android home-screen widgets**: (`done` — Android AppWidget runtime unverified on Linux) Added `NotelyCounterItem` snapshot sync & pending increment drain in `ProductivityStore` and restyled `NotelyWidgetProvider.kt` + `widget_notely_tasks.xml` (`notely_widget_bg`, light/night colors, tap-to-complete tasks/habits & tap-to-increment counter badge) (`widget_snapshot_sync_test.dart` 1/1 pass).
 
 ## E. Whiteboard (17)
 

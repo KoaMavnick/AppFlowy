@@ -17,6 +17,7 @@ class NotelyWidgetProvider : AppWidgetProvider() {
     const val KEY_SNAPSHOT = "snapshot_json"
     const val KEY_PENDING_ACTIONS = "pending_actions_json"
     const val ACTION_TOGGLE_ITEM = "io.notely.app.WIDGET_TOGGLE_ITEM"
+    const val ACTION_INCREMENT_COUNTER = "io.notely.app.WIDGET_INCREMENT_COUNTER"
     const val EXTRA_KIND = "kind"
     const val EXTRA_INDEX = "index"
 
@@ -31,7 +32,8 @@ class NotelyWidgetProvider : AppWidgetProvider() {
       context: Context,
       action: String,
       kind: String,
-      id: String
+      id: String,
+      delta: Int? = null
     ) {
       if (id.isEmpty()) return
       val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -41,6 +43,7 @@ class NotelyWidgetProvider : AppWidgetProvider() {
         put("action", action)
         put("kind", kind)
         put("id", id)
+        if (delta != null) put("delta", delta)
       })
       prefs.edit().putString(KEY_PENDING_ACTIONS, arr.toString()).apply()
     }
@@ -79,19 +82,39 @@ class NotelyWidgetProvider : AppWidgetProvider() {
       )
 
       val lines = mutableListOf<Triple<String, Int, String>>()
+      views.setViewVisibility(R.id.notely_widget_counter_0, View.GONE)
       if (!raw.isNullOrEmpty()) {
         try {
           val obj = JSONObject(raw)
+          val counters = obj.optJSONArray("counters") ?: JSONArray()
+          if (counters.length() > 0) {
+            val c = counters.getJSONObject(0)
+            val label = c.optString("label", "Count")
+            val valNum = c.optInt("value", 0)
+            views.setTextViewText(R.id.notely_widget_counter_0, "$label · $valNum  +")
+            views.setViewVisibility(R.id.notely_widget_counter_0, View.VISIBLE)
+            val incIntent = Intent(context, NotelyWidgetProvider::class.java).apply {
+              action = ACTION_INCREMENT_COUNTER
+              putExtra(EXTRA_INDEX, 0)
+            }
+            val incPending = PendingIntent.getBroadcast(
+              context,
+              200,
+              incIntent,
+              PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.notely_widget_counter_0, incPending)
+          }
           val tasks = obj.optJSONArray("tasks") ?: JSONArray()
           for (i in 0 until tasks.length()) {
             val t = tasks.getJSONObject(i)
-            val prefix = if (t.optBoolean("done", false)) "☑ " else "☐ "
+            val prefix = if (t.optBoolean("done", false)) "✓  " else "○  "
             lines.add(Triple("task", i, prefix + t.optString("title", "Task")))
           }
           val habits = obj.optJSONArray("habits") ?: JSONArray()
           for (i in 0 until habits.length()) {
             val h = habits.getJSONObject(i)
-            val prefix = if (h.optBoolean("done", false)) "🔥 " else "○ "
+            val prefix = if (h.optBoolean("done", false)) "●  " else "○  "
             val streak = h.optInt("streak", 0)
             lines.add(Triple("habit", i, "$prefix${h.optString("name", "Habit")} (${streak}d)"))
           }
@@ -148,6 +171,27 @@ class NotelyWidgetProvider : AppWidgetProvider() {
             action = "toggle",
             kind = kind,
             id = item.optString("id", "")
+          )
+          pushSnapshot(context, obj.toString())
+        }
+      } catch (_: Exception) {}
+    } else if (intent.action == ACTION_INCREMENT_COUNTER) {
+      val idx = intent.getIntExtra(EXTRA_INDEX, 0)
+      val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      val raw = prefs.getString(KEY_SNAPSHOT, null) ?: return
+      try {
+        val obj = JSONObject(raw)
+        val arr = obj.optJSONArray("counters") ?: return
+        if (idx in 0 until arr.length()) {
+          val item = arr.getJSONObject(idx)
+          val step = item.optInt("step", 1)
+          item.put("value", item.optInt("value", 0) + step)
+          enqueuePendingAction(
+            context = context,
+            action = "increment",
+            kind = "counter",
+            id = item.optString("id", ""),
+            delta = step
           )
           pushSnapshot(context, obj.toString())
         }
