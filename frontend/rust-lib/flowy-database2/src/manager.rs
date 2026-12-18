@@ -4,7 +4,8 @@ use async_trait::async_trait;
 use collab::core::collab::DataSource;
 use collab::core::origin::CollabOrigin;
 use collab::lock::RwLock;
-use collab::preclude::Collab;
+use collab::preclude::{Collab, Update};
+use collab::preclude::updates::decoder::Decode;
 use collab_database::database::{Database, DatabaseData};
 use collab_database::entity::{CreateDatabaseParams, CreateViewParams, EncodedDatabase};
 use collab_database::error::DatabaseError;
@@ -1129,6 +1130,98 @@ impl DatabaseManager {
         result: String::new(),
         error: err,
       }),
+    }
+  }
+
+  /// Enumerates real WorkspaceDatabase, Database (`database_id`), DatabaseRow (`row_id`),
+  /// and Row-attached Document IDs so cloud sync pushes/pulls complete database trees.
+  pub async fn export_all_database_collab_objects(&self) -> Vec<(String, CollabType)> {
+    let mut out = Vec::new();
+    if let Ok(ws_db_id) = self.user.workspace_database_object_id() {
+      out.push((ws_db_id.to_string(), CollabType::WorkspaceDatabase));
+    }
+
+    let metas = self.get_all_databases_meta().await;
+    let Some(wdb_lock) = self.workspace_database_manager.load_full() else {
+      return out;
+    };
+
+    for meta in metas {
+      out.push((meta.database_id.clone(), CollabType::Database));
+
+      let open_editor = self.editors.lock().await.get(&meta.database_id).cloned();
+      let db_arc = if let Some(ed) = open_editor {
+        Some(ed.database.clone())
+      } else {
+        let wdb = wdb_lock.read().await;
+        wdb.get_or_init_database(&meta.database_id).await.ok()
+      };
+
+      if let Some(db_lock) = db_arc {
+        let db = db_lock.read().await;
+        let row_orders = db.get_all_row_orders().await;
+        for row_order in row_orders {
+          out.push((row_order.id.to_string(), CollabType::DatabaseRow));
+          if let Some(doc_id) = db.get_row_document_id(&row_order.id) {
+            out.push((doc_id, CollabType::Document));
+          }
+        }
+      }
+    }
+    out
+  }
+
+  /// Applies remote Yrs updates into open WorkspaceDatabase / Database / DatabaseRow
+  /// instances in memory and evicts stale `removing_editor` caches cleanly.
+  pub async fn apply_remote_database_collab(
+    &self,
+    object_id: &str,
+    collab_type: CollabType,
+    remote_bytes: &[u8],
+  ) -> bool {
+    let Ok(update) = Update::decode_v1(remote_bytes) else {
+      return false;
+    };
+
+    match collab_type {
+      CollabType::WorkspaceDatabase => {
+        if let Some(wdb_lock) = self.workspace_database_manager.load_full() {
+          let mut wdb = wdb_lock.write().await;
+          return wdb.apply_workspace_database_update(update);
+        }
+        false
+      },
+      CollabType::Database => {
+        let _ = self.removing_editor.lock().await.remove(object_id);
+        let editor = self.editors.lock().await.get(object_id).cloned();
+        if let Some(ed) = editor {
+          let mut db = ed.database.write().await;
+          let mut txn = db.collab.transact_mut();
+          return txn.apply_update(update).is_ok();
+        }
+        if let Some(wdb_lock) = self.workspace_database_manager.load_full() {
+          let wdb = wdb_lock.write().await;
+          wdb.close_database(object_id);
+        }
+        false
+      },
+      CollabType::DatabaseRow => {
+        let row_id = RowId::from(object_id.to_string());
+        let editors: Vec<Arc<DatabaseEditor>> =
+          self.editors.lock().await.values().cloned().collect();
+        for ed in editors {
+          let db = ed.database.read().await;
+          if let Some(row_lock) = db.get_database_row(&row_id).await {
+            if let Ok(row_update) = Update::decode_v1(remote_bytes) {
+              let mut row = row_lock.write().await;
+              let mut txn = row.collab.transact_mut();
+              return txn.apply_update(row_update).is_ok();
+            }
+          }
+        }
+        false
+      },
+      _ => false,
     }
   }
 }

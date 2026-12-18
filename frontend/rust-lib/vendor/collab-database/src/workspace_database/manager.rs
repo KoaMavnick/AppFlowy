@@ -4,7 +4,7 @@ use crate::error::DatabaseError;
 use crate::workspace_database::body::{DatabaseMeta, WorkspaceDatabase};
 use async_trait::async_trait;
 use collab::core::collab::DataSource;
-use collab::preclude::Collab;
+use collab::preclude::{Collab, Update};
 use collab_entity::CollabType;
 
 use collab::entity::EncodedCollab;
@@ -378,6 +378,11 @@ impl WorkspaceDatabaseManager {
   /// Return all the database records.
   pub fn get_all_database_meta(&self) -> Vec<DatabaseMeta> {
     self.body.get_all_database_meta()
+  }
+
+  pub fn apply_workspace_database_update(&mut self, update: Update) -> bool {
+    let mut txn = self.body.collab.transact_mut();
+    txn.apply_update(update).is_ok()
   }
 
   pub fn get_database_meta(&self, database_id: &str) -> Option<DatabaseMeta> {

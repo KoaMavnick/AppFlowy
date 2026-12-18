@@ -312,14 +312,20 @@ impl DocumentManager {
 
   /// Encode live in-memory doc state if currently open (for low-latency Firebase sync).
   pub async fn encode_live_doc_state(&self, doc_id: &Uuid) -> Option<Vec<u8>> {
-    let doc_lock = self.documents.get(doc_id).map(|item| item.value().clone())?;
+    let doc_lock = self
+      .documents
+      .get(doc_id)
+      .or_else(|| self.removing_documents.get(doc_id))
+      .map(|item| item.value().clone())?;
     let doc = doc_lock.read().await;
     let encoded = doc.encode_collab().ok()?;
     Some(encoded.doc_state.to_vec())
   }
 
-  /// Apply remote Yrs DocStateV1 bytes directly into an open document so live edits appear immediately.
+  /// Apply remote Yrs DocStateV1 bytes directly into an open document so live edits appear immediately,
+  /// and evict any stale recently-closed entry in `removing_documents` so reopen loads from disk.
   pub async fn apply_remote_doc_state(&self, doc_id: &Uuid, remote_doc_state: &[u8]) -> bool {
+    let _ = self.removing_documents.remove(doc_id);
     let Some(doc_lock) = self.documents.get(doc_id).map(|item| item.value().clone()) else {
       return false;
     };

@@ -2660,6 +2660,11 @@ impl FolderManager {
               }
               next.done()
             });
+            if let Ok(pid) = Uuid::parse_str(&target_parent) {
+              if !changed_parents.contains(&pid) {
+                changed_parents.push(pid);
+              }
+            }
             changed = true;
           }
 
@@ -2669,6 +2674,11 @@ impl FolderManager {
             } else {
               folder.delete_trash_view_ids(vec![item.view.id.clone()]);
             }
+            if let Ok(pid) = Uuid::parse_str(&target_parent) {
+              if !changed_parents.contains(&pid) {
+                changed_parents.push(pid);
+              }
+            }
             changed = true;
           }
           if item.is_private != existing_private && item.view.last_edited_time >= existing.last_edited_time {
@@ -2676,6 +2686,11 @@ impl FolderManager {
               folder.add_private_view_ids(vec![item.view.id.clone()]);
             } else {
               folder.delete_private_view_ids(vec![item.view.id.clone()]);
+            }
+            if let Ok(pid) = Uuid::parse_str(&target_parent) {
+              if !changed_parents.contains(&pid) {
+                changed_parents.push(pid);
+              }
             }
             changed = true;
           }
@@ -2715,6 +2730,43 @@ impl FolderManager {
     }
 
     Ok(changed)
+  }
+
+  /// Apply remote permanent-delete tombstones so deleted pages never resurrect on stale clients.
+  pub async fn apply_remote_deleted_views(&self, deleted_ids: &[String]) -> FlowyResult<bool> {
+    if deleted_ids.is_empty() {
+      return Ok(false);
+    }
+    let workspace_uuid = self.user.workspace_id()?;
+    let Some(lock) = self.mutex_folder.load_full() else {
+      return Ok(false);
+    };
+    let mut removed = Vec::new();
+    {
+      let mut folder = lock.write().await;
+      for vid in deleted_ids {
+        if let Some(view) = folder.get_view(vid) {
+          removed.push((vid.clone(), view.layout.clone()));
+        }
+      }
+      if removed.is_empty() {
+        return Ok(false);
+      }
+      let ids_only: Vec<String> = removed.iter().map(|(id, _)| id.clone()).collect();
+      folder.delete_trash_view_ids(ids_only.clone());
+      let str_refs: Vec<&str> = ids_only.iter().map(|s| s.as_str()).collect();
+      folder.delete_views(str_refs);
+      notify_did_update_workspace(&workspace_uuid, &folder);
+      notify_did_update_section_views(&workspace_uuid, &folder);
+    }
+    for (vid, layout) in removed {
+      if let Ok(uuid) = Uuid::from_str(&vid) {
+        if let Ok(handler) = self.get_handler(&layout) {
+          let _ = handler.delete_view(&uuid).await;
+        }
+      }
+    }
+    Ok(true)
   }
 }
 
