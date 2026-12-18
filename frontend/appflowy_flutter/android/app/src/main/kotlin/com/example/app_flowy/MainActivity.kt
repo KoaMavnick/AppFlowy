@@ -16,10 +16,15 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.MediaPlayer
+import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.security.keystore.KeyGenParameterSpec
+import java.io.File
+import java.io.FileOutputStream
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
@@ -42,9 +47,17 @@ class MainActivity : FlutterActivity() {
   private val shakeSensorChannel = "io.notely.app/shake_sensor"
   private val lifecycleChannel = "io.notely.app/app_lifecycle"
   private val shortcutsChannel = "io.notely.app/shortcuts"
+  private val mediaCaptureChannel = "io.notely.app/media_capture"
   private var shakeListener: SensorEventListener? = null
   private var pendingInitialDeepLink: String? = null
   private var shortcutsMethodChannel: MethodChannel? = null
+  private var audioRecorder: MediaRecorder? = null
+  private var activeAudioPath: String? = null
+  private var audioPlayer: MediaPlayer? = null
+  private var pendingPermissionResult: MethodChannel.Result? = null
+  private var pendingPermissionOp: (() -> Unit)? = null
+  private var pendingVideoResult: MethodChannel.Result? = null
+  private var pendingVideoOutputPath: String? = null
   private val keyAlias = "notely_master_aes_key_v1"
   private val prefsName = "notely_secure_keystore_blobs"
 
@@ -216,6 +229,146 @@ class MainActivity : FlutterActivity() {
 
     val scChannel = MethodChannel(messenger, shortcutsChannel)
     shortcutsMethodChannel = scChannel
+
+    MethodChannel(messenger, mediaCaptureChannel)
+      .setMethodCallHandler { call, result ->
+        when (call.method) {
+          "startAudioRecording" -> {
+            val outPath = call.argument<String>("filePath")
+            if (outPath.isNullOrEmpty()) {
+              result.error("INVALID_ARG", "Missing filePath", null)
+              return@setMethodCallHandler
+            }
+            val startOp = {
+              try {
+                File(outPath).parentFile?.mkdirs()
+                audioRecorder?.release()
+                val rec = MediaRecorder(this).apply {
+                  setAudioSource(MediaRecorder.AudioSource.MIC)
+                  setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                  setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                  setAudioEncodingBitRate(128000)
+                  setAudioSamplingRate(44100)
+                  setOutputFile(outPath)
+                  prepare()
+                  start()
+                }
+                audioRecorder = rec
+                activeAudioPath = outPath
+                result.success(outPath)
+              } catch (e: Exception) {
+                audioRecorder?.release()
+                audioRecorder = null
+                result.error("AUDIO_START_FAILED", e.message ?: "Failed to start microphone", null)
+              }
+            }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+              startOp()
+            } else {
+              pendingPermissionResult = result
+              pendingPermissionOp = startOp
+              requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4002)
+            }
+          }
+          "pauseAudioRecording" -> {
+            try {
+              audioRecorder?.pause()
+              result.success(true)
+            } catch (e: Exception) {
+              result.error("AUDIO_PAUSE_FAILED", e.message, null)
+            }
+          }
+          "resumeAudioRecording" -> {
+            try {
+              audioRecorder?.resume()
+              result.success(true)
+            } catch (e: Exception) {
+              result.error("AUDIO_RESUME_FAILED", e.message, null)
+            }
+          }
+          "getAudioAmplitude" -> {
+            val amp = try { (audioRecorder?.maxAmplitude ?: 0) / 32767.0 } catch (_: Exception) { 0.0 }
+            result.success(amp.coerceIn(0.0, 1.0))
+          }
+          "stopAudioRecording" -> {
+            val path = activeAudioPath
+            try {
+              audioRecorder?.stop()
+            } catch (_: Exception) {
+              // Ignore short-capture stop errors; keep any flushed bytes on disk.
+            } finally {
+              audioRecorder?.release()
+              audioRecorder = null
+              activeAudioPath = null
+            }
+            result.success(path)
+          }
+          "playAudio" -> {
+            val path = call.argument<String>("filePath")
+            if (path.isNullOrEmpty() || !File(path).exists()) {
+              result.error("AUDIO_MISSING", "Audio file not found", null)
+              return@setMethodCallHandler
+            }
+            try {
+              audioPlayer?.release()
+              audioPlayer = MediaPlayer().apply {
+                setDataSource(path)
+                prepare()
+                start()
+              }
+              result.success(true)
+            } catch (e: Exception) {
+              result.error("AUDIO_PLAY_FAILED", e.message, null)
+            }
+          }
+          "stopAudioPlayback" -> {
+            try {
+              audioPlayer?.stop()
+            } catch (_: Exception) {}
+            audioPlayer?.release()
+            audioPlayer = null
+            result.success(true)
+          }
+          "captureVideo" -> {
+            val outPath = call.argument<String>("filePath")
+            if (outPath.isNullOrEmpty()) {
+              result.error("INVALID_ARG", "Missing filePath", null)
+              return@setMethodCallHandler
+            }
+            if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+              result.error("NO_CAMERA", "No camera hardware detected on this device.", null)
+              return@setMethodCallHandler
+            }
+            val launchCam = {
+              try {
+                File(outPath).parentFile?.mkdirs()
+                pendingVideoResult = result
+                pendingVideoOutputPath = outPath
+                val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE)
+                startActivityForResult(intent, 4005)
+              } catch (e: Exception) {
+                pendingVideoResult = null
+                result.error("VIDEO_LAUNCH_FAILED", e.message ?: "Could not open camera", null)
+              }
+            }
+            val needPerms = mutableListOf<String>()
+            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+              needPerms.add(Manifest.permission.CAMERA)
+            }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+              needPerms.add(Manifest.permission.RECORD_AUDIO)
+            }
+            if (needPerms.isEmpty()) {
+              launchCam()
+            } else {
+              pendingPermissionResult = result
+              pendingPermissionOp = launchCam
+              requestPermissions(needPerms.toTypedArray(), 4003)
+            }
+          }
+          else -> result.notImplemented()
+        }
+      }
     scChannel.setMethodCallHandler { call, result ->
       val mgr = getSystemService(ShortcutManager::class.java)
       when (call.method) {
@@ -342,5 +495,63 @@ class MainActivity : FlutterActivity() {
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
     return String(cipher.doFinal(ct), StandardCharsets.UTF_8)
+  }
+
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<out String>,
+    grantResults: IntArray
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode == 4002 || requestCode == 4003) {
+      val res = pendingPermissionResult
+      val op = pendingPermissionOp
+      pendingPermissionResult = null
+      pendingPermissionOp = null
+      if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+        op?.invoke()
+      } else {
+        res?.error("PERMISSION_DENIED", "Microphone / Camera permission denied by user.", null)
+      }
+    }
+  }
+
+  @Deprecated("Deprecated in Java")
+  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    super.onActivityResult(requestCode, resultCode, data)
+    if (requestCode == 4005) {
+      val res = pendingVideoResult
+      val outPath = pendingVideoOutputPath
+      pendingVideoResult = null
+      pendingVideoOutputPath = null
+      if (resultCode == RESULT_OK && data?.data != null && !outPath.isNullOrEmpty()) {
+        try {
+          contentResolver.openInputStream(data.data!!)?.use { input ->
+            FileOutputStream(File(outPath)).use { output ->
+              input.copyTo(output)
+            }
+          }
+          res?.success(outPath)
+        } catch (e: Exception) {
+          res?.error("VIDEO_SAVE_FAILED", e.message, null)
+        }
+      } else {
+        res?.success(null)
+      }
+    }
+  }
+
+  override fun onStop() {
+    super.onStop()
+    // Ensure active audio recording is safely flushed to disk on background interruption.
+    if (audioRecorder != null) {
+      try {
+        audioRecorder?.stop()
+      } catch (_: Exception) {
+      } finally {
+        audioRecorder?.release()
+        audioRecorder = null
+      }
+    }
   }
 }

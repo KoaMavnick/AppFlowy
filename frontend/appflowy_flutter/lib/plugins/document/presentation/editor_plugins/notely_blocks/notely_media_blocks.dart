@@ -1,16 +1,21 @@
 import 'dart:async';
 
 import 'package:appflowy/core/helpers/url_launcher.dart';
+import 'package:appflowy/plugins/ai_byok/notely_ai_byok_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/inline_math_equation/inline_math_equation.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/notely_media_recorder_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/video/video_block_component.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flowy_infra/file_picker/file_picker_service.dart';
+import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 // ---------------------------------------------------------------------------
-// 1. Audio Block (/audio) — Upload local audio, URL, or voice memo marker
+// 1. Audio Block (/audio & /record audio) — Record, upload audio, URL, play
 // ---------------------------------------------------------------------------
 class AudioBlockKeys {
   const AudioBlockKeys._();
@@ -18,13 +23,26 @@ class AudioBlockKeys {
   static const String type = 'notely_audio';
   static const String url = 'url';
   static const String title = 'title';
+  static const String autoRecord = 'auto_record';
+  static const String transcript = 'transcript';
+  static const String partial = 'partial';
 }
 
-Node audioBlockNode({String url = '', String title = 'Audio Clip'}) => Node(
+Node audioBlockNode({
+  String url = '',
+  String title = 'Audio Clip',
+  bool autoRecord = false,
+  String transcript = '',
+  bool partial = false,
+}) =>
+    Node(
       type: AudioBlockKeys.type,
       attributes: {
         AudioBlockKeys.url: url,
         AudioBlockKeys.title: title,
+        if (autoRecord) AudioBlockKeys.autoRecord: true,
+        if (transcript.isNotEmpty) AudioBlockKeys.transcript: transcript,
+        if (partial) AudioBlockKeys.partial: true,
       },
     );
 
@@ -37,10 +55,97 @@ final SelectionMenuItem audioBlockSlashMenuItem = SelectionMenuItem.node(
         ? style.selectionMenuItemSelectedIconColor
         : style.selectionMenuItemIconColor,
   ),
-  keywords: const ['audio', 'sound', 'voice', 'podcast', 'mp3', 'record'],
+  keywords: const ['audio', 'sound', 'voice', 'podcast', 'mp3'],
   nodeBuilder: (_, __) => audioBlockNode(),
   replace: (_, node) => node.delta?.isEmpty ?? false,
 );
+
+final SelectionMenuItem recordAudioSlashMenuItem = SelectionMenuItem.node(
+  getName: () => 'Record Audio',
+  iconBuilder: (_, onSelected, style) => Icon(
+    Icons.mic_rounded,
+    size: 18,
+    color: onSelected
+        ? style.selectionMenuItemSelectedIconColor
+        : style.selectionMenuItemIconColor,
+  ),
+  keywords: const [
+    'record',
+    'record audio',
+    'mic',
+    'microphone',
+    'voice memo',
+    'dictation',
+  ],
+  nodeBuilder: (_, __) => audioBlockNode(
+    title: 'Voice Recording',
+    autoRecord: true,
+  ),
+  replace: (_, node) => node.delta?.isEmpty ?? false,
+);
+
+/// Header mic button for quick in-page audio recording without opening "/" menu.
+class NotelyRecordMicHeaderButton extends StatelessWidget {
+  const NotelyRecordMicHeaderButton({
+    super.key,
+    required this.view,
+  });
+
+  final ViewPB view;
+
+  Future<void> _insertAudioRecorder(BuildContext context) async {
+    final editor = NotelyActiveEditorRegistry.get(view.id);
+    if (editor == null) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Open the document editor first to insert audio.'),
+          ),
+        );
+      }
+      return;
+    }
+    final newNode = audioBlockNode(
+      title: 'Voice Recording',
+      autoRecord: true,
+    );
+    final sel = editor.selection;
+    final txn = editor.transaction;
+    if (sel != null) {
+      final path = sel.start.path;
+      final current = editor.getNodeAtPath(path);
+      if (current != null &&
+          current.type == ParagraphBlockKeys.type &&
+          (current.delta?.isEmpty ?? true)) {
+        txn.insertNode(path, newNode);
+        txn.deleteNode(current);
+      } else {
+        txn.insertNode(path.next, newNode);
+      }
+    } else {
+      final root = editor.document.root;
+      txn.insertNode([root.children.length], newNode);
+    }
+    await editor.apply(txn);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FlowyTooltip(
+      message: 'Record audio into page',
+      child: FlowyIconButton(
+        width: 28,
+        height: 28,
+        icon: Icon(
+          Icons.mic_none_rounded,
+          size: 16,
+          color: Theme.of(context).iconTheme.color,
+        ),
+        onPressed: () => _insertAudioRecorder(context),
+      ),
+    );
+  }
+}
 
 class AudioBlockComponentBuilder extends BlockComponentBuilder {
   AudioBlockComponentBuilder({super.configuration});
@@ -72,15 +177,61 @@ class AudioBlockWidget extends BlockComponentStatefulWidget {
   State<AudioBlockWidget> createState() => _AudioBlockWidgetState();
 }
 
-class _AudioBlockWidgetState extends State<AudioBlockWidget> {
+class _AudioBlockWidgetState extends State<AudioBlockWidget>
+    with WidgetsBindingObserver {
   late EditorState _editorState;
   bool _playing = false;
+  bool _recording = false;
+  bool _paused = false;
+  bool _transcribing = false;
+  bool _aiTranscriptionAvailable = false;
   double _progress = 0.0;
+  double _level = 0.0;
+  int _elapsedSeconds = 0;
+  String? _error;
   Timer? _tick;
+  Timer? _levelTimer;
+  Timer? _durationTimer;
 
   String get _url => widget.node.attributes[AudioBlockKeys.url] as String? ?? '';
   String get _title =>
       widget.node.attributes[AudioBlockKeys.title] as String? ?? 'Audio Clip';
+  String get _transcript =>
+      widget.node.attributes[AudioBlockKeys.transcript] as String? ?? '';
+  bool get _isPartial =>
+      widget.node.attributes[AudioBlockKeys.partial] == true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkAiAvailability();
+    final shouldAuto =
+        widget.node.attributes[AudioBlockKeys.autoRecord] == true &&
+            _url.isEmpty;
+    if (shouldAuto) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _clearAutoRecordFlag();
+        _startRecording();
+      });
+    }
+  }
+
+  Future<void> _checkAiAvailability() async {
+    final available =
+        await NotelyMediaRecorderService.instance.hasAiTranscriptionConfigured();
+    if (mounted) {
+      setState(() => _aiTranscriptionAvailable = available);
+    }
+  }
+
+  Future<void> _clearAutoRecordFlag() async {
+    if (widget.node.attributes[AudioBlockKeys.autoRecord] != true) return;
+    final txn = _editorState.transaction
+      ..updateNode(widget.node, {AudioBlockKeys.autoRecord: null});
+    await _editorState.apply(txn);
+  }
 
   @override
   void didChangeDependencies() {
@@ -93,28 +244,160 @@ class _AudioBlockWidgetState extends State<AudioBlockWidget> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if ((state == AppLifecycleState.paused ||
+            state == AppLifecycleState.detached) &&
+        _recording) {
+      _finishRecording(interrupted: true);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
+    _levelTimer?.cancel();
+    _durationTimer?.cancel();
+    if (_recording) {
+      // Preserve any buffered audio cleanly if block/page closes mid-recording.
+      unawaited(
+        NotelyMediaRecorderService.instance.stopAudioRecording(
+          interrupted: true,
+        ),
+      );
+    }
     super.dispose();
   }
 
-  Future<void> _updateAudio(String title, String url) async {
+  Future<void> _updateAudio(
+    String title,
+    String url, {
+    String? transcript,
+    bool? partial,
+  }) async {
     final txn = _editorState.transaction
       ..updateNode(widget.node, {
         AudioBlockKeys.title: title,
         AudioBlockKeys.url: url,
+        AudioBlockKeys.autoRecord: null,
+        if (transcript != null) AudioBlockKeys.transcript: transcript,
+        if (partial != null) AudioBlockKeys.partial: partial ? true : null,
       });
     await _editorState.apply(txn);
   }
 
-  void _togglePlayback() {
+  Future<void> _startRecording() async {
+    if (_recording) return;
+    if (_playing) {
+      await _stopPlayback();
+    }
+    setState(() {
+      _error = null;
+      _level = 0.0;
+      _elapsedSeconds = 0;
+    });
+    try {
+      await NotelyMediaRecorderService.instance.startAudioRecording();
+      if (!mounted) return;
+      setState(() {
+        _recording = true;
+        _paused = false;
+      });
+      _levelTimer?.cancel();
+      _levelTimer = Timer.periodic(const Duration(milliseconds: 140), (_) async {
+        if (!mounted || !_recording || _paused) return;
+        final lvl = await NotelyMediaRecorderService.instance.pollAudioLevel();
+        if (mounted) {
+          setState(() => _level = lvl);
+        }
+      });
+      _durationTimer?.cancel();
+      _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || !_recording || _paused) return;
+        setState(() => _elapsedSeconds++);
+      });
+    } on MediaCaptureException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.message);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = 'Audio recording failed: $e');
+      }
+    }
+  }
+
+  Future<void> _togglePauseRecording() async {
+    if (!_recording) return;
+    try {
+      if (_paused) {
+        await NotelyMediaRecorderService.instance.resumeAudioRecording();
+        if (mounted) setState(() => _paused = false);
+      } else {
+        await NotelyMediaRecorderService.instance.pauseAudioRecording();
+        if (mounted) {
+          setState(() {
+            _paused = true;
+            _level = 0.0;
+          });
+        }
+      }
+    } on MediaCaptureException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _finishRecording({bool interrupted = false}) async {
+    _levelTimer?.cancel();
+    _durationTimer?.cancel();
+    final savedPath = await NotelyMediaRecorderService.instance
+        .stopAudioRecording(interrupted: interrupted);
+    if (!mounted) return;
+    setState(() {
+      _recording = false;
+      _paused = false;
+      _level = 0.0;
+    });
+    if (savedPath != null && savedPath.isNotEmpty) {
+      final resolvedTitle =
+          _title == 'Audio Clip' ? 'Voice Recording' : _title;
+      await _updateAudio(
+        resolvedTitle,
+        savedPath,
+        partial: interrupted,
+      );
+      await _checkAiAvailability();
+    }
+  }
+
+  Future<void> _stopPlayback() async {
+    _tick?.cancel();
+    await NotelyMediaRecorderService.instance.stopAudioPlayback();
+    if (mounted) {
+      setState(() {
+        _playing = false;
+        _progress = 0.0;
+      });
+    }
+  }
+
+  Future<void> _togglePlayback() async {
     if (_url.startsWith('http')) {
-      afLaunchUrlString(_url);
+      await afLaunchUrlString(_url);
       return;
     }
-    setState(() => _playing = !_playing);
-    _tick?.cancel();
     if (_playing) {
+      await _stopPlayback();
+      return;
+    }
+    try {
+      await NotelyMediaRecorderService.instance.playLocalAudio(_url);
+      if (!mounted) return;
+      setState(() {
+        _playing = true;
+        _error = null;
+      });
+      _tick?.cancel();
       _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
         if (!mounted) return;
         setState(() {
@@ -126,7 +409,41 @@ class _AudioBlockWidgetState extends State<AudioBlockWidget> {
           }
         });
       });
+    } on MediaCaptureException catch (e) {
+      if (mounted) {
+        setState(() {
+          _playing = false;
+          _error = e.message;
+        });
+      }
     }
+  }
+
+  Future<void> _runTranscription() async {
+    if (_url.isEmpty || _url.startsWith('http') || _transcribing) return;
+    setState(() {
+      _transcribing = true;
+      _error = null;
+    });
+    final res =
+        await NotelyMediaRecorderService.instance.transcribeMediaFile(_url);
+    if (!mounted) return;
+    setState(() => _transcribing = false);
+    if (res.ok) {
+      await _updateAudio(
+        _title,
+        _url,
+        transcript: res.text.isEmpty ? '(No speech detected)' : res.text,
+      );
+    } else {
+      setState(() => _error = res.error ?? 'Transcription failed.');
+    }
+  }
+
+  String _formatDuration(int totalSeconds) {
+    final m = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   Future<void> _configureAudio() async {
@@ -194,52 +511,217 @@ class _AudioBlockWidgetState extends State<AudioBlockWidget> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final hasFile = _url.isNotEmpty;
+    final isLocalFile = hasFile && !_url.startsWith('http');
+
     Widget child = Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: theme.cardColor,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: theme.dividerColor),
+        border: Border.all(
+          color: _recording ? theme.colorScheme.primary : theme.dividerColor,
+        ),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            icon: Icon(
-              _playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
-              size: 30,
-              color: theme.colorScheme.primary,
-            ),
-            onPressed: _url.isEmpty ? _configureAudio : _togglePlayback,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+          Row(
+            children: [
+              if (_recording) ...[
+                IconButton(
+                  tooltip: _paused ? 'Resume recording' : 'Pause recording',
+                  icon: Icon(
+                    _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                    size: 22,
+                    color: theme.colorScheme.primary,
+                  ),
+                  onPressed: _togglePauseRecording,
                 ),
-                const SizedBox(height: 4),
-                LinearProgressIndicator(value: _progress),
-                const SizedBox(height: 4),
-                Text(
-                  _url.isEmpty ? 'Click to upload audio or paste URL' : _url,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: theme.hintColor),
+                IconButton(
+                  tooltip: 'Stop & save recording',
+                  icon: Icon(
+                    Icons.stop_circle_rounded,
+                    size: 26,
+                    color: theme.colorScheme.error,
+                  ),
+                  onPressed: _finishRecording,
+                ),
+              ] else ...[
+                IconButton(
+                  tooltip: hasFile
+                      ? (_playing ? 'Stop playback' : 'Play audio')
+                      : 'Choose file or URL',
+                  icon: Icon(
+                    _playing
+                        ? Icons.stop_circle_outlined
+                        : Icons.play_circle_filled,
+                    size: 28,
+                    color: theme.colorScheme.primary,
+                  ),
+                  onPressed: hasFile ? _togglePlayback : _configureAudio,
+                ),
+                IconButton(
+                  tooltip: 'Record audio',
+                  icon: Icon(
+                    Icons.mic_rounded,
+                    size: 20,
+                    color: theme.colorScheme.primary,
+                  ),
+                  onPressed: _startRecording,
                 ),
               ],
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _recording
+                                ? (_paused
+                                    ? 'Recording paused (${_formatDuration(_elapsedSeconds)})'
+                                    : 'Recording ${_formatDuration(_elapsedSeconds)}')
+                                : _title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        if (!_recording && _isPartial)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Text(
+                              'Partial save',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: theme.colorScheme.error,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    LinearProgressIndicator(
+                      value: _recording ? _level : _progress,
+                      minHeight: 4,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _recording
+                          ? (_paused
+                              ? 'Paused — press Resume or Stop to save'
+                              : 'Capturing live microphone input...')
+                          : (hasFile
+                              ? _url
+                              : 'Record with mic, upload audio, or paste URL'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: theme.hintColor),
+                    ),
+                  ],
+                ),
+              ),
+              if (!_recording && isLocalFile && _aiTranscriptionAvailable)
+                TextButton.icon(
+                  onPressed: _transcribing ? null : _runTranscription,
+                  icon: _transcribing
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.subtitles_outlined, size: 16),
+                  label: Text(_transcribing ? 'Transcribing...' : 'Transcribe'),
+                ),
+              if (!_recording)
+                IconButton(
+                  tooltip: 'Choose file / URL',
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  onPressed: _configureAudio,
+                ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.error.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: theme.colorScheme.error.withValues(alpha: 0.4),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.error_outline_rounded,
+                    size: 16,
+                    color: theme.colorScheme.error,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Dismiss',
+                    icon: const Icon(Icons.close, size: 15),
+                    onPressed: () => setState(() => _error = null),
+                  ),
+                ],
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Choose file / URL',
-            icon: const Icon(Icons.edit_outlined, size: 17),
-            onPressed: _configureAudio,
-          ),
+          ],
+          if (_transcript.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: theme.scaffoldBackgroundColor,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: theme.dividerColor),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Transcript',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: theme.hintColor,
+                        ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        tooltip: 'Copy transcript',
+                        icon: const Icon(Icons.copy_outlined, size: 15),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: _transcript));
+                        },
+                      ),
+                    ],
+                  ),
+                  Text(_transcript, style: const TextStyle(fontSize: 12.5)),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

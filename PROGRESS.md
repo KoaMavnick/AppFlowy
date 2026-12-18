@@ -52,7 +52,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 ## H. Media Capture (23-24)
 
-- [ ] **23. In-app Audio recording (`/record audio` + mic button)**: Start/pause/stop, live level meter, save inline audio player block to current page, included in local storage/sync/backups.
+- [x] **23. In-app Audio recording (`/record audio` + mic button)**: (`done` - widget/mock tested; native runtime unverified in CI) Implemented `NotelyMediaRecorderService` (Android `MediaRecorder`/`MediaPlayer` via `io.notely.app/media_capture` with `RECORD_AUDIO` permission, Linux `arecord`/`parecord`/`ffmpeg` + `ffplay`/`paplay`/`aplay`), start/pause/resume/stop + live PCM/amplitude level meter in `AudioBlockWidget`, `/record audio` slash item, `NotelyRecordMicHeaderButton` beside AI button, interruption partial-save manifest (`notely_recordings_manifest_v1` synced via `NotelyCloudExtrasSync`), and optional BYOK `"Transcribe"` (`media_capture_blocks_test.dart` 4/4 pass).
 - [ ] **24. In-app Video recording (`/record video`)**: Webcam/camera capture on Android & Linux with runtime permissions & clear errors, background/interruption partial save safety, and optional `"Transcribe"` button when AI provider is configured.
 
 ## I. Blocks: Counter, Buttons, Cards, Templates (25-28)
