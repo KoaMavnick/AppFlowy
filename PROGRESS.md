@@ -30,7 +30,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 ## D. Mobile Home and Shortcuts (12-16)
 
 - [x] **12. Mobile bottom nav: Notifications -> Settings** (`done`): Replaced 4th bottom navigation tab with Settings (`Icons.settings_outlined` -> `mobileSettingsTabRoute`) and added Notifications & Reminders Inbox entries inside `NotificationsSettingGroup` and `MobileHomePageHeader` (`bottom_nav_settings_test.dart` 2/2 pass).
-- [ ] **13. Mobile Spaces/Home page**: Model on Notion mobile home (Recents card carousel, collapsible Private/Projects dropdown/Favorites sections, Browse templates entry).
+- [x] **13. Mobile Spaces/Home page**: (`done`) Rebuilt mobile Home Spaces with Recents card carousel, collapsible Private/Favorites/Projects dropdown sections, and Browse templates row (`home_space_layout_test.dart` 1/1 pass).
 - [ ] **14. Dedicated mobile To-do view**: All tasks view (today, upcoming, by list), quick add, tap complete, swipe delete + undo, inline edit.
 - [ ] **15. Android pinned home-screen shortcuts**: `"Add to home screen"` rendering page emoji/icon as Android pinned/dynamic launcher shortcuts with deep-link navigation (including cold start and after unlock).
 - [ ] **16. Verify/extend interactive Android home-screen widgets**: Minimal SyncTasks-style to-do & counter home widgets with tap-to-complete/increment.

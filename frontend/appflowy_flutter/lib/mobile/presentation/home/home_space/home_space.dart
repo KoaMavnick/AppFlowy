@@ -1,6 +1,7 @@
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/shared/icon_emoji_picker/notely_view_icon.dart';
+import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/mobile/presentation/home/mobile_folders.dart';
 import 'package:appflowy/plugins/writing/new_writing_project_dialog.dart';
@@ -9,6 +10,7 @@ import 'package:appflowy/plugins/writing/writing_project_store.dart';
 import 'package:appflowy/workspace/application/recent/prelude.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
+import 'package:appflowy/workspace/presentation/templates/template_gallery_dialog.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:flutter/material.dart';
@@ -40,7 +42,6 @@ class _MobileHomeSpaceState extends State<MobileHomeSpace>
     final workspaceId =
         context.read<UserWorkspaceBloc>().state.currentWorkspace?.workspaceId ??
             '';
-    final theme = Theme.of(context);
     return BlocProvider(
       create: (_) => RecentViewsBloc()..add(const RecentViewsEvent.initial()),
       child: RefreshIndicator(
@@ -65,13 +66,17 @@ class _MobileHomeSpaceState extends State<MobileHomeSpace>
               children: [
                 const _NotionJumpBackInStrip(),
                 const SizedBox(height: 10),
-                _NotionWritingProjectsSection(theme: theme),
-                const SizedBox(height: 6),
                 MobileFolders(
                   user: widget.userProfile,
                   workspaceId: workspaceId,
                   showFavorite: false,
                 ),
+                const SizedBox(height: 6),
+                const NotelyMobileFavoritesSection(),
+                const SizedBox(height: 6),
+                const NotelyMobileProjectsDropdown(),
+                const SizedBox(height: 10),
+                const NotelyBrowseTemplatesRow(),
               ],
             ),
           ),
@@ -104,11 +109,10 @@ class _NotionJumpBackInStrip extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
               child: Text(
-                'Jump back in',
+                'Recents',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  letterSpacing: 0.2,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -186,13 +190,118 @@ class _NotionJumpBackInStrip extends StatelessWidget {
   }
 }
 
-class _NotionWritingProjectsSection extends StatelessWidget {
-  const _NotionWritingProjectsSection({required this.theme});
+class NotelyMobileFavoritesSection extends StatefulWidget {
+  const NotelyMobileFavoritesSection({super.key});
 
-  final ThemeData theme;
+  @override
+  State<NotelyMobileFavoritesSection> createState() =>
+      _NotelyMobileFavoritesSectionState();
+}
+
+class _NotelyMobileFavoritesSectionState
+    extends State<NotelyMobileFavoritesSection> {
+  bool _expanded = true;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    FavoriteState? favState;
+    try {
+      favState = context.watch<FavoriteBloc>().state;
+    } catch (_) {
+      favState = null;
+    }
+    final favs = favState?.views ?? const [];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                children: [
+                  const SizedBox(width: 2),
+                  Text(
+                    'Favorites',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    _expanded
+                        ? Icons.keyboard_arrow_down_rounded
+                        : Icons.keyboard_arrow_right_rounded,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_expanded)
+            if (favs.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 6),
+                child: Text(
+                  'Star any page to see it here.',
+                  style: TextStyle(fontSize: 12.5, color: theme.hintColor),
+                ),
+              )
+            else
+              ...favs.map(
+                (sv) {
+                  final v = sv.item;
+                  return ListTile(
+                    dense: true,
+                    minTileHeight: 44,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    leading: NotelyViewIcon.fromView(v, size: 18),
+                    title: Text(
+                      v.nameOrDefault,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14.5),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    onTap: () => context.pushView(v),
+                  );
+                },
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+class NotelyMobileProjectsDropdown extends StatefulWidget {
+  const NotelyMobileProjectsDropdown({super.key});
+
+  @override
+  State<NotelyMobileProjectsDropdown> createState() =>
+      _NotelyMobileProjectsDropdownState();
+}
+
+class _NotelyMobileProjectsDropdownState
+    extends State<NotelyMobileProjectsDropdown> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return ValueListenableBuilder<Map<String, WritingProject>>(
       valueListenable: WritingProjectStore.instance.projectsNotifier,
       builder: (context, projectsMap, _) {
@@ -204,20 +313,52 @@ class _NotionWritingProjectsSection extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const SizedBox(width: 2),
-                  Text(
-                    'Projects',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.2,
-                      color: theme.colorScheme.onSurfaceVariant,
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => setState(() => _expanded = !_expanded),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        child: Row(
+                          children: [
+                            const SizedBox(width: 2),
+                            Text(
+                              'Projects',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              _expanded
+                                  ? Icons.keyboard_arrow_down_rounded
+                                  : Icons.keyboard_arrow_right_rounded,
+                              size: 18,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            if (projects.isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              Text(
+                                '(${projects.length})',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: theme.hintColor,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   IconButton(
                     tooltip: 'New Writing Project',
-                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
+                    ),
                     icon: Icon(
                       Icons.add,
                       size: 18,
@@ -227,94 +368,178 @@ class _NotionWritingProjectsSection extends StatelessWidget {
                   ),
                 ],
               ),
-              if (projects.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => showNewWritingProjectDialog(context),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: theme.dividerColor.withValues(alpha: 0.45),
-                          width: 0.8,
+              if (_expanded) ...[
+                if (projects.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => showNewWritingProjectDialog(context),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
                         ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.auto_stories_outlined,
-                            size: 17,
-                            color: theme.colorScheme.onSurfaceVariant,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: theme.dividerColor.withValues(alpha: 0.45),
+                            width: 0.8,
                           ),
-                          const SizedBox(width: 10),
-                          Text(
-                            'Create a Novel or Screenplay project',
-                            style: TextStyle(
-                              fontSize: 13.5,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.auto_stories_outlined,
+                              size: 17,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Create a Novel or Screenplay project',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                )
-              else
-                ...projects.map((p) {
-                  final icon = p.type == WritingProjectType.screenplay
-                      ? Icons.movie_creation_outlined
-                      : Icons.menu_book_outlined;
-                  return ListTile(
-                    dense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    leading: Icon(
-                      icon,
-                      size: 18,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    title: Text(
-                      p.title,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w500,
+                  )
+                else
+                  ...projects.map((p) {
+                    final icon = p.type == WritingProjectType.screenplay
+                        ? Icons.movie_creation_outlined
+                        : Icons.menu_book_outlined;
+                    return ListTile(
+                      dense: true,
+                      minTileHeight: 44,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                    ),
-                    subtitle: Text(
-                      '${p.type.label} • ${p.activeDocuments.length} docs',
-                      style: TextStyle(
-                        fontSize: 11.5,
+                      leading: Icon(
+                        icon,
+                        size: 18,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
-                    ),
-                    trailing: Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    onTap: () async {
-                      if (p.rootViewId.isEmpty) return;
-                      final view = await ViewBackendService.getView(p.rootViewId)
-                          .then((r) => r.fold((v) => v, (_) => null));
-                      if (view != null && context.mounted) {
-                        await context.pushView(view);
-                      }
-                    },
-                  );
-                }),
+                      title: Text(
+                        NotelyViewIconHelper.sanitizeTitleOnly(
+                          p.title,
+                          fallback: 'Untitled Project',
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${p.type.label} • ${p.activeDocuments.length} docs',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      onTap: () async {
+                        if (p.rootViewId.isEmpty) return;
+                        final view =
+                            await ViewBackendService.getView(p.rootViewId).then(
+                          (r) => r.fold((v) => v, (_) => null),
+                        );
+                        if (view != null && context.mounted) {
+                          await context.pushView(view);
+                        }
+                      },
+                    );
+                  }),
+              ],
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class NotelyBrowseTemplatesRow extends StatelessWidget {
+  const NotelyBrowseTemplatesRow({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => showTemplateGalleryDialog(context),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            color: theme.colorScheme.surfaceContainerHighest
+                .withValues(alpha: 0.35),
+            border: Border.all(
+              color: theme.dividerColor.withValues(alpha: 0.4),
+              width: 0.8,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.dashboard_customize_outlined,
+                size: 20,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Browse templates',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      'Wiki, Finance Tracker, CRM, Writing & custom bundles',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: theme.hintColor),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
