@@ -309,12 +309,16 @@ class _StarterPill extends StatelessWidget {
               fallbackIcon: Icons.description_outlined,
             ),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: theme.textTheme.bodyMedium?.color,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: theme.textTheme.bodyMedium?.color,
+                ),
               ),
             ),
           ],
@@ -850,6 +854,8 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
                           Expanded(
                             child: Text(
                               'Page: ${NotelyViewIconHelper.sanitizeTitleOnly(p.title)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 12.5),
                             ),
                           ),

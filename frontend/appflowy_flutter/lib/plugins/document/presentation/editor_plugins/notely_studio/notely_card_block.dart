@@ -407,42 +407,57 @@ class _NotelyCardBlockWidgetState extends State<NotelyCardBlockWidget> {
                           Row(
                             children: [
                               Expanded(
-                                child: Text(
-                                  resolved.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: theme.colorScheme.onSurface,
+                                child: Tooltip(
+                                  message: resolved.title,
+                                  waitDuration:
+                                      const Duration(milliseconds: 500),
+                                  child: Text(
+                                    resolved.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.colorScheme.onSurface,
+                                    ),
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(5),
-                                  color: resolved.isMissing
-                                      ? theme.colorScheme.error
-                                          .withValues(alpha: 0.12)
-                                      : theme.colorScheme
-                                          .surfaceContainerHighest
-                                          .withValues(alpha: 0.65),
-                                ),
-                                child: Text(
-                                  resolved.isMissing
-                                      ? 'Missing'
-                                      : targetType.badgeLabel,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: resolved.isMissing
-                                        ? theme.colorScheme.error
-                                        : theme.colorScheme.onSurfaceVariant,
+                              Flexible(
+                                flex: 0,
+                                child: ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 110),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(5),
+                                      color: resolved.isMissing
+                                          ? theme.colorScheme.error
+                                              .withValues(alpha: 0.12)
+                                          : theme.colorScheme
+                                              .surfaceContainerHighest
+                                              .withValues(alpha: 0.65),
+                                    ),
+                                    child: Text(
+                                      resolved.isMissing
+                                          ? 'Missing'
+                                          : targetType.badgeLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: resolved.isMissing
+                                            ? theme.colorScheme.error
+                                            : theme
+                                                .colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -464,6 +479,8 @@ class _NotelyCardBlockWidgetState extends State<NotelyCardBlockWidget> {
                             const SizedBox(height: 4),
                             Text(
                               'Target deleted or moved — click to re-link',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
                                 color: theme.colorScheme.error,

@@ -12,7 +12,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 ## A. Bugs and Polish (2-4)
 
-- [ ] **2. Text overflow audit**: Fix clipped/escaping text across titles, buttons, cards, table cells, sidebar items, and dialogs with wrap/ellipsis + tooltips and proper bounds.
+- [x] **2. Text overflow audit** (`done`): Added `Expanded`/`Flexible`, `maxLines`, `TextOverflow.ellipsis`, `isExpanded: true` on dropdowns, and hover tooltips across sidebar sections, cards, action buttons, and template gallery starter pills/preview rows.
 - [ ] **3. De-AI pass**: Simplify buttons, cards, empty states, and dialogs (plain/lightly rounded buttons with consistent radius, no gradients/glows/step-number bubbles like `"1 step"` on `"new wiki doc"`, no non-tag pill chips).
 - [ ] **4. Accent colour settings**: Curated + custom hex accent colour picker in Settings, applied via theme tokens everywhere with WCAG AA contrast checking/warning/adjustment in light & dark themes.
 

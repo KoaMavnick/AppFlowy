@@ -419,62 +419,72 @@ class _ActionButtonBlockWidgetState extends State<ActionButtonBlockWidget>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: _executeSteps,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                    color: accent.withValues(alpha: _hovered ? 0.16 : 0.11),
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.45),
+              Flexible(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _executeSteps,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      color: accent.withValues(alpha: _hovered ? 0.16 : 0.11),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.45),
+                      ),
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_running)
-                        SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: accent,
-                          ),
-                        )
-                      else if (_icon.isNotEmpty)
-                        Text(_icon, style: const TextStyle(fontSize: 14)),
-                      const SizedBox(width: 8),
-                      Text(
-                        _label,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: accent,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(10),
-                          color: accent.withValues(alpha: 0.14),
-                        ),
-                        child: Text(
-                          '$stepsCount step${stepsCount == 1 ? '' : 's'}',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: accent,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_running)
+                          SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: accent,
+                            ),
+                          )
+                        else if (_icon.isNotEmpty)
+                          Text(_icon, style: const TextStyle(fontSize: 14)),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Tooltip(
+                            message: _label,
+                            waitDuration: const Duration(milliseconds: 500),
+                            child: Text(
+                              _label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            color: accent.withValues(alpha: 0.14),
+                          ),
+                          child: Text(
+                            '$stepsCount step${stepsCount == 1 ? '' : 's'}',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

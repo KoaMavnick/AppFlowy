@@ -274,10 +274,18 @@ class _NotelyProjectsSidebarSectionState
           title: const Text('Move Document to Project'),
           content: DropdownButtonFormField<String>(
             value: targetId,
+            isExpanded: true,
             decoration: const InputDecoration(border: OutlineInputBorder()),
             items: [
               for (final p in others)
-                DropdownMenuItem(value: p.id, child: Text(p.title)),
+                DropdownMenuItem(
+                  value: p.id,
+                  child: Text(
+                    p.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
             ],
             onChanged: (v) => setDlg(() => targetId = v ?? others.first.id),
           ),
@@ -325,12 +333,16 @@ class _NotelyProjectsSidebarSectionState
                   color: theme.hintColor,
                 ),
                 const SizedBox(width: 4),
-                Text(
-                  'Projects (${_projects.length})',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: theme.hintColor,
+                Expanded(
+                  child: Text(
+                    'Projects (${_projects.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: theme.hintColor,
+                    ),
                   ),
                 ),
               ],
@@ -441,6 +453,8 @@ class _NotelyProjectsSidebarSectionState
                                     const EdgeInsets.fromLTRB(6, 4, 6, 2),
                                 child: Text(
                                   cat.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w600,
@@ -554,11 +568,15 @@ class _NotelyProjectsSidebarSectionState
                                 color: theme.hintColor,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                'Recycle Bin (${p.recycledDocuments.length})',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: theme.hintColor,
+                              Expanded(
+                                child: Text(
+                                  'Recycle Bin (${p.recycledDocuments.length})',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: theme.hintColor,
+                                  ),
                                 ),
                               ),
                             ],
@@ -619,12 +637,16 @@ class _NotelyProjectsSidebarSectionState
                               color: theme.colorScheme.primary,
                             ),
                             const SizedBox(width: 5),
-                            Text(
-                              'Add document',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: theme.colorScheme.primary,
+                            Expanded(
+                              child: Text(
+                                'Add document',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.colorScheme.primary,
+                                ),
                               ),
                             ),
                           ],
@@ -777,11 +799,15 @@ class _SidebarQuickRow extends StatelessWidget {
               ),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13),
+              child: Tooltip(
+                message: label,
+                waitDuration: const Duration(milliseconds: 500),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13),
+                ),
               ),
             ),
           ],
