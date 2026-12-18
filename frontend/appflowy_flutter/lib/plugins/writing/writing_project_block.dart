@@ -156,12 +156,12 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
         ('overview', 'Overview', Icons.dashboard_outlined),
         ('script', 'Script', Icons.movie_creation_outlined),
         ('doc_studio', 'Documents', Icons.folder_copy_outlined),
-        ('outline', 'Beat Board', Icons.view_kanban_outlined),
+        ('outline', 'Outline & Beats', Icons.view_kanban_outlined),
         ('characters', 'Characters', Icons.people_outline),
         ('locations', 'Locations', Icons.place_outlined),
-        ('goals', 'Goals & Streaks', Icons.flag_outlined),
+        ('goals', 'Goals & Stats', Icons.flag_outlined),
         ('notes', 'Notes', Icons.notes_outlined),
-        ('revisions', 'Snapshots & Revisions', Icons.history_edu_outlined),
+        ('revisions', 'Snapshots & Export', Icons.history_edu_outlined),
       ];
     }
     return const [
@@ -174,10 +174,44 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
       ('worldbuilding', 'Worldbuilding', Icons.public_outlined),
       ('research', 'Research', Icons.science_outlined),
       ('timeline', 'Timeline', Icons.timeline_outlined),
-      ('goals', 'Goals & Streaks', Icons.flag_outlined),
+      ('goals', 'Goals & Stats', Icons.flag_outlined),
       ('notes', 'Notes', Icons.notes_outlined),
-      ('revisions', 'Snapshots & Revisions', Icons.history_edu_outlined),
+      ('revisions', 'Snapshots & Export', Icons.history_edu_outlined),
     ];
+  }
+
+  Future<void> _showMobileSectionSheet(
+    BuildContext context,
+    List<(String, String, IconData)> sections,
+    String activeTab,
+  ) async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final (key, label, icon) in sections)
+              ListTile(
+                leading: Icon(icon, size: 19),
+                title: Text(label),
+                trailing: key == activeTab
+                    ? Icon(
+                        Icons.check,
+                        size: 18,
+                        color: Theme.of(ctx).colorScheme.primary,
+                      )
+                    : null,
+                onTap: () => Navigator.of(ctx).pop(key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen != null && mounted) {
+      setState(() => _activeTab = chosen);
+    }
   }
 
   @override
@@ -192,170 +226,244 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
 
     final p = _project;
     if (p == null) {
-      return Container(
-        margin: const EdgeInsets.symmetric(vertical: 12),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: theme.dividerColor),
-        ),
-        child: const Text(
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text(
           'Writing project data not found locally. Create or import a project from the New menu.',
+          style: TextStyle(fontSize: 13.5, color: theme.hintColor),
         ),
       );
     }
 
-    final tabs = _tabsFor(p);
-    final activeTab =
-        tabs.any((t) => t.$1 == _activeTab) ? _activeTab : tabs.first.$1;
+    final sections = _tabsFor(p);
+    final activeSection =
+        sections.any((t) => t.$1 == _activeTab) ? _activeTab : sections.first.$1;
 
     return Container(
       height: 760,
       margin: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         color: theme.scaffoldBackgroundColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.dividerColor),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.45)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildHeader(context, p),
-          Container(
-            color: theme.cardColor,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final (key, label, icon) in tabs)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        avatar: Icon(icon, size: 15),
-                        label: Text(label, style: const TextStyle(fontSize: 12)),
-                        selected: activeTab == key,
-                        onSelected: (_) => setState(() => _activeTab = key),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const Divider(height: 1),
-          Expanded(child: _buildBody(context, p, activeTab)),
+          _buildCompactNotionHeader(context, p, sections, activeSection),
+          Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.45)),
+          Expanded(child: _buildBody(context, p, activeSection)),
         ],
       ),
     );
   }
 
-  Widget _buildHeader(BuildContext context, WritingProject p) {
+  Widget _buildCompactNotionHeader(
+    BuildContext context,
+    WritingProject p,
+    List<(String, String, IconData)> sections,
+    String activeKey,
+  ) {
     final theme = Theme.of(context);
+    final current = sections.firstWhere(
+      (s) => s.$1 == activeKey,
+      orElse: () => sections.first,
+    );
     final progress = p.wordGoal > 0
         ? (p.totalWords / p.wordGoal).clamp(0.0, 1.0)
         : 0.0;
 
-    return Container(
-      color: theme.cardColor,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text(p.type.emoji, style: const TextStyle(fontSize: 20)),
-          Text(
-            p.title,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: theme.dividerColor),
-            ),
-            child: Text(
-              p.type.label,
-              style: TextStyle(
-                fontSize: 11,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          Text(
-            '${p.totalWords} / ${p.wordGoal} words · ~${p.estimatedPages} pp (${(progress * 100).round()}%)',
-            style: TextStyle(
-              fontSize: 12,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          Text(
-            'Streak: ${p.currentStreak}d (${p.wordsWrittenToday}/${p.dailyGoal} today)',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.primary,
-            ),
-          ),
-          OutlinedButton.icon(
-            onPressed: () => _addDocumentViaPicker(context, p),
-            icon: const Icon(Icons.add, size: 16),
-            label: const Text('Add document'),
-          ),
-          OutlinedButton.icon(
-            onPressed: () => _openFocusMode(context, p),
-            icon: const Icon(Icons.fullscreen_rounded, size: 16),
-            label: const Text('Focus Mode'),
-          ),
-          PopupMenuButton<String>(
-            onSelected: (v) => _handleExport(context, p, v),
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: 'pdf',
-                child: Text('Compile to PDF (.pdf)'),
-              ),
-              const PopupMenuItem(
-                value: 'docx',
-                child: Text('Compile to Word (.docx)'),
-              ),
-              const PopupMenuItem(
-                value: 'md',
-                child: Text('Compile to Markdown (.md)'),
-              ),
-              if (p.type == WritingProjectType.screenplay)
-                const PopupMenuItem(
-                  value: 'fountain',
-                  child: Text('Export Fountain (.fountain)'),
+    return LayoutBuilder(
+      builder: (ctx, constraints) {
+        final isNarrow = constraints.maxWidth < 600;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Text(p.type.emoji, style: const TextStyle(fontSize: 20)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      p.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${p.totalWords} / ${p.wordGoal} words · ~${p.estimatedPages} pp (${(progress * 100).round()}%) · ${p.currentStreak}d streak',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: theme.hintColor),
+                    ),
+                  ],
                 ),
-              const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: 'zip',
-                child: Text('Export Zip Bundle (.notelyproj.zip)'),
               ),
-              const PopupMenuItem(
-                value: 'bundle',
-                child: Text('Export JSON Bundle (.notelyproj.json)'),
-              ),
-            ],
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: theme.dividerColor),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.ios_share_rounded, size: 15),
-                  SizedBox(width: 6),
-                  Text('Compile / Export', style: TextStyle(fontSize: 12.5)),
+              const SizedBox(width: 8),
+              if (isNarrow)
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () =>
+                      _showMobileSectionSheet(ctx, sections, activeKey),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      color: theme.colorScheme.surfaceContainerHighest
+                          .withValues(alpha: 0.45),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(current.$3, size: 15),
+                        const SizedBox(width: 6),
+                        Text(
+                          current.$2,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.keyboard_arrow_down, size: 16),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                PopupMenuButton<String>(
+                  tooltip: 'Switch project section',
+                  onSelected: (key) => setState(() => _activeTab = key),
+                  itemBuilder: (_) => [
+                    for (final (key, label, icon) in sections)
+                      PopupMenuItem(
+                        value: key,
+                        child: Row(
+                          children: [
+                            Icon(icon, size: 16),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text(label)),
+                            if (key == activeKey)
+                              Icon(
+                                Icons.check,
+                                size: 15,
+                                color: theme.colorScheme.primary,
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 34),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      color: theme.colorScheme.surfaceContainerHighest
+                          .withValues(alpha: 0.45),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(current.$3, size: 15),
+                        const SizedBox(width: 6),
+                        Text(
+                          current.$2,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.keyboard_arrow_down, size: 16),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 4),
+              PopupMenuButton<String>(
+                tooltip: 'Project actions',
+                icon: const Icon(Icons.more_horiz, size: 20),
+                onSelected: (action) {
+                  if (action == 'add_doc') {
+                    _addDocumentViaPicker(context, p);
+                  } else if (action == 'focus') {
+                    _openFocusMode(context, p);
+                  } else if (action.startsWith('export:')) {
+                    _handleExport(
+                      context,
+                      p,
+                      action.substring('export:'.length),
+                    );
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'add_doc',
+                    child: Row(
+                      children: [
+                        Icon(Icons.add, size: 16),
+                        SizedBox(width: 10),
+                        Text('Add document...'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'focus',
+                    child: Row(
+                      children: [
+                        Icon(Icons.fullscreen_rounded, size: 16),
+                        SizedBox(width: 10),
+                        Text('Focus Mode'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem(
+                    value: 'export:pdf',
+                    child: Text('Compile to PDF (.pdf)'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'export:docx',
+                    child: Text('Compile to Word (.docx)'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'export:md',
+                    child: Text('Compile to Markdown (.md)'),
+                  ),
+                  if (p.type == WritingProjectType.screenplay)
+                    const PopupMenuItem(
+                      value: 'export:fountain',
+                      child: Text('Export Fountain (.fountain)'),
+                    ),
+                  const PopupMenuItem(
+                    value: 'export:zip',
+                    child: Text('Export Zip Bundle (.notelyproj.zip)'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'export:bundle',
+                    child: Text('Export JSON Bundle (.notelyproj.json)'),
+                  ),
                 ],
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -477,164 +585,206 @@ class _WritingProjectBlockWidgetState extends State<WritingProjectBlockWidget> {
   Widget _buildOverview(BuildContext context, WritingProject p) {
     final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       children: [
-        Row(
-          children: [
-            Expanded(
-              flex: 2,
-              child: TextFormField(
-                key: ValueKey('${p.id}_title'),
-                initialValue: p.title,
-                decoration: const InputDecoration(
-                  labelText: 'Project Title',
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (v) => _saveProject(p.copyWith(title: v)),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextFormField(
-                key: ValueKey('${p.id}_author'),
-                initialValue: p.author,
-                decoration: const InputDecoration(
-                  labelText: 'Author',
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (v) => _saveProject(p.copyWith(author: v)),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextFormField(
-                key: ValueKey('${p.id}_genre'),
-                initialValue: p.genre,
-                decoration: const InputDecoration(
-                  labelText: 'Genre',
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (v) => _saveProject(p.copyWith(genre: v)),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextFormField(
-                key: ValueKey('${p.id}_status'),
-                initialValue: p.status,
-                decoration: const InputDecoration(
-                  labelText: 'Draft Status',
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (v) => _saveProject(p.copyWith(status: v)),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextFormField(
-                key: ValueKey('${p.id}_wgoal'),
-                initialValue: '${p.wordGoal}',
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Word Count Goal',
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (v) {
-                  final val = int.tryParse(v);
-                  if (val != null && val > 0) {
-                    _saveProject(p.copyWith(wordGoal: val));
-                  }
-                },
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextFormField(
-                key: ValueKey('${p.id}_dgoal'),
-                initialValue: '${p.dailyGoal}',
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Daily Word Goal',
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (v) {
-                  final val = int.tryParse(v);
-                  if (val != null && val > 0) {
-                    _saveProject(p.copyWith(dailyGoal: val));
-                  }
-                },
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          key: ValueKey('${p.id}_logline'),
-          initialValue: p.logline,
-          maxLines: 2,
-          decoration: const InputDecoration(
-            labelText: 'Logline (1-sentence pitch)',
-            border: OutlineInputBorder(),
+        Text(
+          p.type.label,
+          style: TextStyle(
+            fontSize: 12,
+            color: theme.hintColor,
+            fontWeight: FontWeight.w500,
           ),
-          onChanged: (v) => _saveProject(p.copyWith(logline: v)),
         ),
-        const SizedBox(height: 12),
-        TextFormField(
-          key: ValueKey('${p.id}_synopsis'),
-          initialValue: p.synopsis,
-          minLines: 4,
-          maxLines: 8,
-          decoration: const InputDecoration(
-            labelText: 'Full Synopsis / Treatment',
-            border: OutlineInputBorder(),
+        const SizedBox(height: 6),
+        Text(
+          '${p.activeDocuments.length} docs · ${p.totalWords} words · ~${p.estimatedPages} pages · ${p.characters.length} characters · ${p.beats.length} beats · ${p.bestStreak}d best streak',
+          style: TextStyle(fontSize: 12.5, color: theme.hintColor),
+        ),
+        const SizedBox(height: 14),
+        Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.35)),
+        _notionPropertyRow(
+          theme,
+          icon: Icons.title,
+          label: 'Title',
+          child: TextFormField(
+            key: ValueKey('${p.id}_title'),
+            initialValue: p.title,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 6),
+            ),
+            onChanged: (v) => _saveProject(p.copyWith(title: v)),
           ),
-          onChanged: (v) => _saveProject(p.copyWith(synopsis: v)),
         ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            _statBox(theme, 'Scenes / Chapters', '${p.scenes.length}'),
-            _statBox(theme, 'Total Words', '${p.totalWords}'),
-            _statBox(theme, 'Est. Pages', '~${p.estimatedPages}'),
-            _statBox(theme, 'Beats', '${p.beats.length}'),
-            _statBox(theme, 'Characters', '${p.characters.length}'),
-            _statBox(theme, 'Best Streak', '${p.bestStreak} days'),
-          ],
+        _notionPropertyRow(
+          theme,
+          icon: Icons.person_outline,
+          label: 'Author',
+          child: TextFormField(
+            key: ValueKey('${p.id}_author'),
+            initialValue: p.author,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 6),
+            ),
+            onChanged: (v) => _saveProject(p.copyWith(author: v)),
+          ),
+        ),
+        _notionPropertyRow(
+          theme,
+          icon: Icons.category_outlined,
+          label: 'Genre',
+          child: TextFormField(
+            key: ValueKey('${p.id}_genre'),
+            initialValue: p.genre,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 6),
+            ),
+            onChanged: (v) => _saveProject(p.copyWith(genre: v)),
+          ),
+        ),
+        _notionPropertyRow(
+          theme,
+          icon: Icons.flag_outlined,
+          label: 'Status',
+          child: TextFormField(
+            key: ValueKey('${p.id}_status'),
+            initialValue: p.status,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 6),
+            ),
+            onChanged: (v) => _saveProject(p.copyWith(status: v)),
+          ),
+        ),
+        _notionPropertyRow(
+          theme,
+          icon: Icons.track_changes_outlined,
+          label: 'Project Goal',
+          child: TextFormField(
+            key: ValueKey('${p.id}_wgoal'),
+            initialValue: '${p.wordGoal}',
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              suffixText: 'words',
+              contentPadding: EdgeInsets.symmetric(vertical: 6),
+            ),
+            onChanged: (v) {
+              final val = int.tryParse(v);
+              if (val != null && val > 0) {
+                _saveProject(p.copyWith(wordGoal: val));
+              }
+            },
+          ),
+        ),
+        _notionPropertyRow(
+          theme,
+          icon: Icons.today_outlined,
+          label: 'Daily Goal',
+          child: TextFormField(
+            key: ValueKey('${p.id}_dgoal'),
+            initialValue: '${p.dailyGoal}',
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              suffixText: 'words/day',
+              contentPadding: EdgeInsets.symmetric(vertical: 6),
+            ),
+            onChanged: (v) {
+              final val = int.tryParse(v);
+              if (val != null && val > 0) {
+                _saveProject(p.copyWith(dailyGoal: val));
+              }
+            },
+          ),
+        ),
+        _notionPropertyRow(
+          theme,
+          icon: Icons.short_text_rounded,
+          label: 'Logline',
+          child: TextFormField(
+            key: ValueKey('${p.id}_logline'),
+            initialValue: p.logline,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              hintText: 'One-sentence premise...',
+              contentPadding: EdgeInsets.symmetric(vertical: 6),
+            ),
+            onChanged: (v) => _saveProject(p.copyWith(logline: v)),
+          ),
+        ),
+        _notionPropertyRow(
+          theme,
+          icon: Icons.subject_rounded,
+          label: 'Synopsis',
+          alignTop: true,
+          child: TextFormField(
+            key: ValueKey('${p.id}_synopsis'),
+            initialValue: p.synopsis,
+            minLines: 4,
+            maxLines: 10,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              hintText: 'Write full synopsis or treatment...',
+              contentPadding: EdgeInsets.symmetric(vertical: 6),
+            ),
+            onChanged: (v) => _saveProject(p.copyWith(synopsis: v)),
+          ),
         ),
       ],
     );
   }
 
-  Widget _statBox(ThemeData theme, String label, String value) {
+  Widget _notionPropertyRow(
+    ThemeData theme, {
+    required IconData icon,
+    required String label,
+    required Widget child,
+    bool alignTop = false,
+  }) {
     return Container(
-      width: 150,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: theme.dividerColor),
+        border: Border(
+          bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.2)),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment:
+            alignTop ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              color: theme.colorScheme.onSurfaceVariant,
+          SizedBox(
+            width: 132,
+            child: Padding(
+              padding: EdgeInsets.only(top: alignTop ? 8 : 0),
+              child: Row(
+                children: [
+                  Icon(icon, size: 15, color: theme.hintColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: theme.hintColor),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
+          Expanded(child: child),
         ],
       ),
     );

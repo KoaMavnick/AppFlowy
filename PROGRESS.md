@@ -45,7 +45,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 ## G. Writing Projects Rework (19-22)
 
-- [ ] **19. Writing Project UI restructure**: Replace pill-tab strip and heavy bordered boxes with Notion-style compact header and clean menu (`Overview`, `Manuscript`, `Documents`, `Outline`, `Timeline`, `Goals & stats`, `Export`) + single `...` menu (mobile dropdown/bottom sheet).
+- [x] **19. Writing Project UI restructure**: (`done`) Replaced horizontal `ChoiceChip` pill strip & heavy boxed stats/inputs with Notion-style compact header, dropdown/mobile-sheet section menu, borderless property-row Overview, and single `...` menu (`writing_project_notion_ui_test.dart` 1/1 pass).
 - [ ] **20. Single continuous Manuscript document**: Keep all chapters/scenes in ONE continuous document with heading-derived outline navigation (and optional heading-section reorder); preserve existing split projects untouched with optional reversible `"Merge into one document"` + backup.
 - [ ] **21. Writing progress, goals, streaks & continuous Script**: Keep net-new word/page goals, daily streak, writing history over single manuscript & screenplay docs; adjust Timeline view against `/reference` target (`timeline-notion.png`) and WriterDuet reference.
 - [ ] **22. Unified Notion-like dialog & project styling**: Restyle document-type picker and project screens consistently with Notely theme tokens.
