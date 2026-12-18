@@ -37,7 +37,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 ## E. Whiteboard (17)
 
-- [ ] **17. Slash commands inside Whiteboard shapes & cards**: Enable full main-editor `/` command menu and in-place block editing inside whiteboard shapes and cards without popups.
+- [x] **17. Slash commands inside Whiteboard shapes & cards**: (`done`) Added overlay-anchored searchable `kWhiteboardSlashCommands` (mirroring all main editor block types with keyboard navigation & no popups) inside both `CanvasCardKind.shape` in-place text fields and `CanvasNodeCard` note/sticky bodies (`whiteboard_slash_commands_test.dart` 2/2 pass).
 
 ## F. Locking and Sync (18)
 

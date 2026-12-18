@@ -65,15 +65,203 @@ class CanvasNodeCard extends StatefulWidget {
   State<CanvasNodeCard> createState() => _CanvasNodeCardState();
 }
 
+class WhiteboardSlashCommand {
+  const WhiteboardSlashCommand({
+    required this.cmd,
+    required this.label,
+    required this.keywords,
+    required this.snippet,
+    required this.icon,
+    this.targetKind,
+  });
+
+  final String cmd;
+  final String label;
+  final List<String> keywords;
+  final String snippet;
+  final IconData icon;
+  final CanvasCardKind? targetKind;
+}
+
+/// Unified whiteboard slash-command catalog mirroring the main editor's
+/// `/` block types for in-place use inside both shapes and cards.
+const List<WhiteboardSlashCommand> kWhiteboardSlashCommands = [
+  WhiteboardSlashCommand(
+    cmd: 'h1',
+    label: 'Heading 1',
+    keywords: ['heading', 'h1', 'title'],
+    snippet: '# ',
+    icon: Icons.title,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'h2',
+    label: 'Heading 2',
+    keywords: ['heading', 'h2', 'subtitle'],
+    snippet: '## ',
+    icon: Icons.text_fields,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'h3',
+    label: 'Heading 3',
+    keywords: ['heading', 'h3'],
+    snippet: '### ',
+    icon: Icons.format_size,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'bullet',
+    label: 'Bulleted List',
+    keywords: ['list', 'bullet', 'ul'],
+    snippet: '• ',
+    icon: Icons.format_list_bulleted,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'numbered',
+    label: 'Numbered List',
+    keywords: ['list', 'numbered', 'ol'],
+    snippet: '1. ',
+    icon: Icons.format_list_numbered,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'todo',
+    label: 'To-Do Checkbox',
+    keywords: ['todo', 'task', 'checkbox', 'check'],
+    snippet: '[ ] ',
+    icon: Icons.check_box_outlined,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'toggle',
+    label: 'Toggle List',
+    keywords: ['toggle', 'collapse', 'accordion'],
+    snippet: '▸ ',
+    icon: Icons.arrow_right_rounded,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'callout',
+    label: 'Callout',
+    keywords: ['callout', 'note', 'info', 'banner'],
+    snippet: '💡 Callout: ',
+    icon: Icons.lightbulb_outline,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'quote',
+    label: 'Quote',
+    keywords: ['quote', 'blockquote'],
+    snippet: '> ',
+    icon: Icons.format_quote,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'divider',
+    label: 'Divider',
+    keywords: ['divider', 'hr', 'line'],
+    snippet: '\n---\n',
+    icon: Icons.horizontal_rule,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'table',
+    label: 'Simple Table',
+    keywords: ['table', 'grid', 'rows'],
+    snippet: '| Col 1 | Col 2 |\n| --- | --- |\n|  |  |',
+    icon: Icons.table_chart_outlined,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'columns',
+    label: 'Columns',
+    keywords: ['columns', 'layout', 'split'],
+    snippet: '[Left column] | [Right column]',
+    icon: Icons.view_column_outlined,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'code',
+    label: 'Code Block',
+    keywords: ['code', 'snippet', 'programming'],
+    snippet: '```\ncode\n```',
+    icon: Icons.code,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'mermaid',
+    label: 'Mermaid Diagram',
+    keywords: ['mermaid', 'diagram', 'flowchart'],
+    snippet: '```mermaid\ngraph TD\n  A-->B\n```',
+    icon: Icons.account_tree_outlined,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'math',
+    label: 'Equation (LaTeX)',
+    keywords: ['math', 'equation', 'latex', 'katex', 'formula'],
+    snippet: r'$$E = mc^2$$',
+    icon: Icons.functions,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'date',
+    label: 'Today Date',
+    keywords: ['date', 'today', 'reminder', 'calendar'],
+    snippet: '@today ',
+    icon: Icons.calendar_today_outlined,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'link',
+    label: 'Page Link / Mention',
+    keywords: ['page', 'link', 'mention', 'subpage'],
+    snippet: '[[Page]] ',
+    icon: Icons.link_outlined,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'counter',
+    label: 'Counter Widget',
+    keywords: ['counter', 'tally', 'habit', 'count'],
+    snippet: '[Counter: 0]',
+    icon: Icons.exposure_plus_1_outlined,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'button',
+    label: 'Action Button',
+    keywords: ['button', 'action', 'workflow'],
+    snippet: '[Button: Run action]',
+    icon: Icons.smart_button_outlined,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'image',
+    label: 'Image Embed',
+    keywords: ['image', 'photo', 'picture', 'media'],
+    snippet: '[image: url]',
+    icon: Icons.image_outlined,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'audio',
+    label: 'Audio Embed',
+    keywords: ['audio', 'voice', 'recording', 'sound'],
+    snippet: '[audio: url]',
+    icon: Icons.audiotrack_outlined,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'video',
+    label: 'Video Embed',
+    keywords: ['video', 'clip', 'movie'],
+    snippet: '[video: url]',
+    icon: Icons.videocam_outlined,
+  ),
+  WhiteboardSlashCommand(
+    cmd: 'bookmark',
+    label: 'Web Bookmark',
+    keywords: ['bookmark', 'web', 'url'],
+    snippet: '[bookmark: https://]',
+    icon: Icons.bookmark_outline,
+  ),
+];
+
 class _CanvasNodeCardState extends State<CanvasNodeCard> {
   late final TextEditingController _titleCtrl =
       TextEditingController(text: widget.node.title);
   late final TextEditingController _bodyCtrl =
       TextEditingController(text: widget.node.body);
 
+  final LayerLink _slashLayerLink = LayerLink();
+  OverlayEntry? _slashOverlay;
+  TextEditingController? _activeSlashCtrl;
   bool _slashMenuOpen = false;
   String _slashQuery = '';
   int _slashStartOffset = -1;
+  int _highlightedSlashIdx = 0;
 
   @override
   void didUpdateWidget(covariant CanvasNodeCard oldWidget) {
@@ -85,39 +273,143 @@ class _CanvasNodeCardState extends State<CanvasNodeCard> {
       _bodyCtrl.text = widget.node.body;
     }
     if (!widget.selected && _slashMenuOpen) {
-      _slashMenuOpen = false;
+      _closeSlashMenu();
     }
   }
 
   @override
   void dispose() {
+    _removeSlashOverlay();
     _titleCtrl.dispose();
     _bodyCtrl.dispose();
     super.dispose();
   }
 
-  static const List<({String cmd, String label, String snippet, IconData icon})>
-      _cardSlashCommands = [
-    (cmd: 'h1', label: 'Heading 1', snippet: '# ', icon: Icons.title),
-    (cmd: 'h2', label: 'Heading 2', snippet: '## ', icon: Icons.text_fields),
-    (
-      cmd: 'bullet',
-      label: 'Bulleted List',
-      snippet: '• ',
-      icon: Icons.format_list_bulleted,
-    ),
-    (cmd: 'todo', label: 'To-Do Checkbox', snippet: '[ ] ', icon: Icons.check_box_outlined),
-    (cmd: 'quote', label: 'Quote', snippet: '> ', icon: Icons.format_quote),
-    (cmd: 'divider', label: 'Divider', snippet: '\n---\n', icon: Icons.horizontal_rule),
-    (cmd: 'code', label: 'Code Snippet', snippet: '```\ncode\n```', icon: Icons.code),
-    (cmd: 'math', label: 'Inline Equation', snippet: r'$E = mc^2$', icon: Icons.functions),
-  ];
+  List<WhiteboardSlashCommand> get _filteredSlashCommands {
+    final q = _slashQuery.trim().toLowerCase();
+    return kWhiteboardSlashCommands
+        .where(
+          (c) =>
+              q.isEmpty ||
+              c.cmd.contains(q) ||
+              c.label.toLowerCase().contains(q) ||
+              c.keywords.any((k) => k.contains(q)),
+        )
+        .toList();
+  }
 
-  void _onBodyChanged(String value) {
-    widget.node.body = value;
+  void _removeSlashOverlay() {
+    _slashOverlay?.remove();
+    _slashOverlay = null;
+  }
+
+  void _closeSlashMenu() {
+    _removeSlashOverlay();
+    if (mounted) {
+      setState(() {
+        _slashMenuOpen = false;
+        _activeSlashCtrl = null;
+        _highlightedSlashIdx = 0;
+      });
+    } else {
+      _slashMenuOpen = false;
+      _activeSlashCtrl = null;
+    }
+  }
+
+  void _showOrRefreshSlashOverlay() {
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+    _removeSlashOverlay();
+    final filtered = _filteredSlashCommands;
+    if (filtered.isEmpty) return;
+
+    final theme = Theme.of(context);
+    final accent = parseCanvasHexColor(
+      widget.node.colorHex,
+      theme.colorScheme.primary,
+    );
+
+    _slashOverlay = OverlayEntry(
+      builder: (_) => Positioned(
+        width: 240,
+        child: CompositedTransformFollower(
+          link: _slashLayerLink,
+          showWhenUnlinked: false,
+          offset: Offset(0, widget.node.height + 6),
+          child: Material(
+            elevation: 8,
+            borderRadius: BorderRadius.circular(10),
+            color: theme.cardColor,
+            child: Container(
+              constraints: const BoxConstraints(maxHeight: 240),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: theme.dividerColor),
+              ),
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                itemCount: filtered.length,
+                itemBuilder: (ctx, i) {
+                  final item = filtered[i];
+                  final isHighlighted = i == _highlightedSlashIdx;
+                  return InkWell(
+                    onTap: () => _applySlashCommand(item),
+                    child: Container(
+                      color: isHighlighted
+                          ? accent.withValues(alpha: 0.1)
+                          : Colors.transparent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(item.icon, size: 15, color: accent),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              item.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          Text(
+                            '/${item.cmd}',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: theme.hintColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(_slashOverlay!);
+  }
+
+  void _handleTextFieldChanged({
+    required TextEditingController ctrl,
+    required String value,
+    required bool isShapeTitle,
+  }) {
+    if (isShapeTitle) {
+      widget.node.title = value;
+    } else {
+      widget.node.body = value;
+    }
     widget.onNodeChanged();
 
-    final sel = _bodyCtrl.selection;
+    final sel = ctrl.selection;
     final cursor = sel.isValid ? sel.baseOffset : value.length;
     if (cursor > 0 && cursor <= value.length) {
       final before = value.substring(0, cursor);
@@ -131,32 +423,97 @@ class _CanvasNodeCardState extends State<CanvasNodeCard> {
       if (validTrigger) {
         setState(() {
           _slashMenuOpen = true;
+          _activeSlashCtrl = ctrl;
           _slashStartOffset = slashIdx;
           _slashQuery = before.substring(slashIdx + 1).toLowerCase();
+          _highlightedSlashIdx = 0;
         });
+        _showOrRefreshSlashOverlay();
         return;
       }
     }
     if (_slashMenuOpen) {
-      setState(() => _slashMenuOpen = false);
+      _closeSlashMenu();
     }
   }
 
-  void _applySlashSnippet(String snippet) {
-    final text = _bodyCtrl.text;
-    final sel = _bodyCtrl.selection;
+  void _onBodyChanged(String value) => _handleTextFieldChanged(
+        ctrl: _bodyCtrl,
+        value: value,
+        isShapeTitle: false,
+      );
+
+  void _onShapeTextChanged(String value) => _handleTextFieldChanged(
+        ctrl: _titleCtrl,
+        value: value,
+        isShapeTitle: true,
+      );
+
+  String _resolvedSnippet(WhiteboardSlashCommand item) {
+    if (item.cmd == 'date') {
+      final now = DateTime.now();
+      final d =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      return '@$d ';
+    }
+    return item.snippet;
+  }
+
+  void _applySlashCommand(WhiteboardSlashCommand item) {
+    final ctrl = _activeSlashCtrl ??
+        (widget.node.kind == CanvasCardKind.shape ? _titleCtrl : _bodyCtrl);
+    final snippet = _resolvedSnippet(item);
+    final text = ctrl.text;
+    final sel = ctrl.selection;
     final cursor = sel.isValid ? sel.baseOffset : text.length;
-    final start =
-        (_slashStartOffset >= 0 && _slashStartOffset <= cursor) ? _slashStartOffset : cursor;
+    final start = (_slashStartOffset >= 0 && _slashStartOffset <= cursor)
+        ? _slashStartOffset
+        : cursor;
     final nextText = text.replaceRange(start, cursor, snippet);
     final nextCursor = start + snippet.length;
-    _bodyCtrl.value = TextEditingValue(
+    ctrl.value = TextEditingValue(
       text: nextText,
       selection: TextSelection.collapsed(offset: nextCursor),
     );
-    widget.node.body = nextText;
+    if (identical(ctrl, _titleCtrl)) {
+      widget.node.title = nextText;
+    } else {
+      widget.node.body = nextText;
+    }
     widget.onNodeChanged();
-    setState(() => _slashMenuOpen = false);
+    _closeSlashMenu();
+  }
+
+  KeyEventResult _handleSlashKeyEvent(FocusNode _, KeyEvent event) {
+    if (!_slashMenuOpen || event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    final filtered = _filteredSlashCommands;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _closeSlashMenu();
+      return KeyEventResult.handled;
+    }
+    if (filtered.isEmpty) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      setState(() {
+        _highlightedSlashIdx = (_highlightedSlashIdx + 1) % filtered.length;
+      });
+      _showOrRefreshSlashOverlay();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      setState(() {
+        _highlightedSlashIdx =
+            (_highlightedSlashIdx - 1 + filtered.length) % filtered.length;
+      });
+      _showOrRefreshSlashOverlay();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.enter) {
+      _applySlashCommand(filtered[_highlightedSlashIdx.clamp(0, filtered.length - 1)]);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
@@ -182,14 +539,7 @@ class _CanvasNodeCardState extends State<CanvasNodeCard> {
                 : const Color(0xFFFEF9E7))
             : theme.cardColor;
 
-    final filteredSlash = _cardSlashCommands
-        .where(
-          (c) =>
-              _slashQuery.isEmpty ||
-              c.cmd.contains(_slashQuery) ||
-              c.label.toLowerCase().contains(_slashQuery),
-        )
-        .toList();
+    final filteredSlash = _filteredSlashCommands;
 
     Widget cardSurface;
     if (isShape) {
@@ -214,26 +564,26 @@ class _CanvasNodeCardState extends State<CanvasNodeCard> {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Center(
-                child: TextField(
-                  controller: _titleCtrl,
-                  textAlign: TextAlign.center,
-                  maxLines: null,
-                  readOnly: node.locked,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
+                child: Focus(
+                  onKeyEvent: _handleSlashKeyEvent,
+                  child: TextField(
+                    controller: _titleCtrl,
+                    textAlign: TextAlign.center,
+                    maxLines: null,
+                    readOnly: node.locked,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: 'Type or / for commands...',
+                    ),
+                    onTap: widget.onTap,
+                    onChanged: _onShapeTextChanged,
                   ),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    hintText: 'Shape text...',
-                  ),
-                  onTap: widget.onTap,
-                  onChanged: (v) {
-                    node.title = v;
-                    widget.onNodeChanged();
-                  },
                 ),
               ),
             ),
@@ -288,16 +638,18 @@ class _CanvasNodeCardState extends State<CanvasNodeCard> {
 
     return Transform.rotate(
       angle: node.rotationRad,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        onPanUpdate:
-            node.locked ? null : (details) => widget.onDragDelta(details.delta),
-        onPanEnd: node.locked ? null : (_) => widget.onDragEnd(),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            cardSurface,
+      child: CompositedTransformTarget(
+        link: _slashLayerLink,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onPanUpdate:
+              node.locked ? null : (details) => widget.onDragDelta(details.delta),
+          onPanEnd: node.locked ? null : (_) => widget.onDragEnd(),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              cardSurface,
             if (widget.selected) ...[
               Positioned(
                 top: -36,
@@ -373,11 +725,13 @@ class _CanvasNodeCardState extends State<CanvasNodeCard> {
                 ),
               ),
             ],
-            if (_slashMenuOpen && filteredSlash.isNotEmpty)
+            if (_slashMenuOpen &&
+                filteredSlash.isNotEmpty &&
+                _slashOverlay == null)
               Positioned(
                 left: 0,
                 top: node.height + 6,
-                width: 215,
+                width: 225,
                 child: Material(
                   elevation: 8,
                   borderRadius: BorderRadius.circular(10),
@@ -394,7 +748,7 @@ class _CanvasNodeCardState extends State<CanvasNodeCard> {
                       children: [
                         for (final item in filteredSlash)
                           InkWell(
-                            onTap: () => _applySlashSnippet(item.snippet),
+                            onTap: () => _applySlashCommand(item),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
@@ -422,6 +776,7 @@ class _CanvasNodeCardState extends State<CanvasNodeCard> {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -556,26 +911,29 @@ class _CanvasNodeCardState extends State<CanvasNodeCard> {
         ),
         const SizedBox(height: 4),
         Expanded(
-          child: TextField(
-            controller: _bodyCtrl,
-            readOnly: node.locked,
-            maxLines: null,
-            expands: true,
-            textAlignVertical: TextAlignVertical.top,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.4,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.88),
+          child: Focus(
+            onKeyEvent: _handleSlashKeyEvent,
+            child: TextField(
+              controller: _bodyCtrl,
+              readOnly: node.locked,
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.4,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.88),
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
+                border: InputBorder.none,
+                hintText: 'Write here... type / for commands',
+                hintStyle: TextStyle(fontSize: 11.5, color: theme.hintColor),
+              ),
+              onTap: widget.onTap,
+              onChanged: _onBodyChanged,
             ),
-            decoration: InputDecoration(
-              isDense: true,
-              contentPadding: EdgeInsets.zero,
-              border: InputBorder.none,
-              hintText: 'Write here... type / for commands',
-              hintStyle: TextStyle(fontSize: 11.5, color: theme.hintColor),
-            ),
-            onTap: widget.onTap,
-            onChanged: _onBodyChanged,
           ),
         ),
       ],
