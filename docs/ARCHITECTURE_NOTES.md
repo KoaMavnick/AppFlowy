@@ -24,7 +24,11 @@ Audit date: 2026-12-18 (branch `feat/notely-polish-sync-writer-sheets`)
 - **Why encrypted pages currently don't sync end-to-end (`SecurityVaultService`):**
   - Currently `SecurityVaultService.encryptViewDocument` writes `<appSupportDir>/notely_vault/<viewId>.enc` locally ONLY, stores locked IDs in `SharedPreferences` (`notely_encrypted_view_ids_v1`), and overwrites the live CRDT document with a plaintext stub paragraph (`"🔒 Encrypted page..."`).
   - Consequently, syncing propagates the stub paragraph across devices while `.enc` ciphertext remains trapped on the originating device's disk!
-- **Fix path (Item 18):** Persist the sealed AES-256-GCM envelope inside the synced document payload / Firestore encrypted-vault map (`NotelyCloudExtrasSync` + document node/metadata payload) with on-device PBKDF2/Argon2-compatible key derivation and optional hint, while keeping `ViewPB.name`, icon, and sidebar tree untouched.
+- **Solution implemented (Item 18):**
+  - Keep true client-side **AES-256-GCM** encryption (`NotelyCrypto`, PBKDF2-SHA256 on-device key derivation). Passwords and derived keys NEVER leave the device.
+  - `SecurityVaultService.exportSyncedVaultState()` packages sealed `.enc` ciphertext envelopes + non-secret metadata (`hideTitle`, optional `passwordHint`, `updatedAtMs`) into `NotelyCloudExtrasSync` (`notely_workspace_extras_v1`).
+  - `SecurityVaultService.importSyncedVaultState()` restores ciphertext envelopes to `<vault>/<viewId>.enc` on receiving devices (with timestamped `.enc.bak` backup before overwriting older versions). `ViewPB.name`, icon, and sidebar tree stay unchanged across devices unless `hideTitle` is explicitly toggled ON.
+  - **Honest architectural trade-off:** Because content is synced strictly as AES-256-GCM ciphertext, **server-side CRDT conflict merging** and **full-text search of locked page bodies** are intentionally sacrificed (last-writer-wins timestamp resolves envelope updates per view; locked bodies remain redacted from search/AI/exports until unlocked with the password on-device).
 
 ## 4. Writing Projects (`lib/plugins/writing/`)
 - `WritingProjectBlockWidget`, `NovelStudioEditor`, and `ScreenplayStudioEditor` store data via `WritingProjectStore` (JSON in `SharedPreferences` + Firestore sync via `NotelyCloudExtrasSync`).

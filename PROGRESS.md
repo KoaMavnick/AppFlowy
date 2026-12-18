@@ -41,7 +41,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 ## F. Locking and Sync (18)
 
-- [ ] **18. Cross-device synced page protection**: Make encrypted `.enc` blobs/metadata sync via encrypted CRDT/Firestore envelope (or document honest fallback), derive keys on-device with optional hint, keep title/icon/sidebar position intact, exclude locked pages from search/AI/exports, test lock->sync->unlock.
+- [x] **18. Cross-device synced page protection**: (`done`) Kept true client-side AES-256-GCM encryption (`NotelyCrypto`), synced `.enc` ciphertext envelopes + optional unencrypted hint/timestamps via `NotelyCloudExtrasSync` (`exportSyncedVaultState` / `importSyncedVaultState` with timestamped `.enc.bak` backups), preserved title/icon/sidebar position, documented trade-offs in `docs/ARCHITECTURE_NOTES.md`, and added lock -> sync -> unlock test (`vault_cross_device_sync_test.dart` 1/1 pass).
 
 ## G. Writing Projects Rework (19-22)
 

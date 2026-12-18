@@ -8,6 +8,7 @@ import 'package:appflowy/plugins/document/application/document_data_pb_extension
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/document/application/editor_transaction_adapter.dart';
 import 'package:appflowy/plugins/security/notely_crypto.dart';
+import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -62,6 +63,7 @@ class SecurityVaultService {
   static const String _appLockVerifierSecretKey = 'notely_app_lock_verifier';
   static const String _encryptedViewsKey = 'notely_encrypted_view_ids_v1';
   static const String _hiddenTitleViewsKey = 'notely_hidden_title_view_ids_v1';
+  static const String _vaultSyncMetaKey = 'notely_vault_sync_meta_v1';
   static const String _lockMetaKey = '__notely_lock_meta';
 
   final ValueNotifier<bool> appLockedNotifier = ValueNotifier(false);
@@ -73,12 +75,30 @@ class SecurityVaultService {
       ValueNotifier(const {});
   final ValueNotifier<Set<String>> legacyRenameNeededNotifier =
       ValueNotifier(const {});
+  final ValueNotifier<Map<String, String>> hintsNotifier =
+      ValueNotifier(const {});
 
   final Set<String> _unlockedInSession = {};
+  final Map<String, int> _viewUpdatedAtMs = {};
   Timer? _inactivityTimer;
   DateTime _lastActivity = DateTime.now();
   AppLockConfig _config = const AppLockConfig();
   bool _initialized = false;
+
+  @visibleForTesting
+  void resetForTest() {
+    _inactivityTimer?.cancel();
+    _inactivityTimer = null;
+    _unlockedInSession.clear();
+    _viewUpdatedAtMs.clear();
+    encryptedViewsNotifier.value = const {};
+    unlockedInSessionNotifier.value = const {};
+    hiddenTitleViewsNotifier.value = const {};
+    legacyRenameNeededNotifier.value = const {};
+    hintsNotifier.value = const {};
+    appLockedNotifier.value = false;
+    _initialized = false;
+  }
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -100,6 +120,23 @@ class SecurityVaultService {
     final rawHidden = prefs.getStringList(_hiddenTitleViewsKey) ?? const [];
     hiddenTitleViewsNotifier.value = rawHidden.toSet();
 
+    final rawMeta = prefs.getString(_vaultSyncMetaKey);
+    if (rawMeta != null && rawMeta.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawMeta) as Map<String, dynamic>;
+        final loadedHints = <String, String>{};
+        decoded.forEach((vid, v) {
+          if (v is Map<String, dynamic>) {
+            final h = (v['hint'] ?? '').toString().trim();
+            if (h.isNotEmpty) loadedHints[vid] = h;
+            final ts = (v['updatedAtMs'] as num?)?.toInt();
+            if (ts != null) _viewUpdatedAtMs[vid] = ts;
+          }
+        });
+        hintsNotifier.value = loadedHints;
+      } catch (_) {}
+    }
+
     if (_config.enabled) {
       appLockedNotifier.value = true;
     }
@@ -113,6 +150,8 @@ class SecurityVaultService {
 
   bool isViewLocked(String viewId) =>
       isViewEncrypted(viewId) && !_unlockedInSession.contains(viewId);
+
+  String getHint(String viewId) => hintsNotifier.value[viewId] ?? '';
 
   bool isTitleHiddenSetting(String viewId) =>
       hiddenTitleViewsNotifier.value.contains(viewId);
@@ -244,13 +283,15 @@ class SecurityVaultService {
 
   /// Encrypts [documentJson] using AES-256-GCM at rest in `<vault>/<viewId>.enc`
   /// and optionally replaces the live document node tree with a redacted stub
-  /// so search indexes never index cleartext.
+  /// so search indexes never index cleartext. Ciphertext envelopes sync via
+  /// [NotelyCloudExtrasSync] while passwords and keys stay local.
   Future<void> encryptViewDocument({
     required String viewId,
     required String password,
     required Map<String, dynamic> documentJson,
     bool replaceLiveDocWithStub = true,
     bool hideTitle = false,
+    String? passwordHint,
     String? originalTitle,
     ViewPB? view,
     Directory? dirOverride,
@@ -287,12 +328,23 @@ class SecurityVaultService {
     }
     hiddenTitleViewsNotifier.value = nextHidden;
 
+    final nextHints = Map<String, String>.from(hintsNotifier.value);
+    final cleanHint = passwordHint?.trim() ?? '';
+    if (cleanHint.isNotEmpty) {
+      nextHints[viewId] = cleanHint;
+    } else {
+      nextHints.remove(viewId);
+    }
+    hintsNotifier.value = nextHints;
+    _viewUpdatedAtMs[viewId] = DateTime.now().millisecondsSinceEpoch;
+
     final nextSet = {...encryptedViewsNotifier.value, viewId};
     encryptedViewsNotifier.value = nextSet;
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(_encryptedViewsKey, nextSet.toList());
     await prefs.setStringList(_hiddenTitleViewsKey, nextHidden.toList());
+    await _persistSyncMeta(prefs);
 
     if (replaceLiveDocWithStub) {
       final stub = Document.blank()
@@ -313,6 +365,116 @@ class SecurityVaultService {
         );
       }
     }
+
+    NotelyCloudExtrasSync.instance.notifyLocalChange();
+  }
+
+  Future<void> _persistSyncMeta(SharedPreferences prefs) async {
+    final map = <String, dynamic>{};
+    for (final vid in encryptedViewsNotifier.value) {
+      map[vid] = {
+        'hideTitle': isTitleHiddenSetting(vid),
+        if ((hintsNotifier.value[vid] ?? '').isNotEmpty)
+          'hint': hintsNotifier.value[vid],
+        'updatedAtMs':
+            _viewUpdatedAtMs[vid] ?? DateTime.now().millisecondsSinceEpoch,
+      };
+    }
+    await prefs.setString(_vaultSyncMetaKey, jsonEncode(map));
+  }
+
+  /// Exports sealed `.enc` ciphertext envelopes + non-secret lock metadata
+  /// (`hideTitle`, optional hint, timestamp) so protected pages sync across
+  /// devices without ever exposing passwords or plaintext content.
+  Future<Map<String, dynamic>> exportSyncedVaultState({
+    Directory? dirOverride,
+  }) async {
+    final dir = await _vaultDir(dirOverride);
+    final viewsMap = <String, dynamic>{};
+    for (final vid in encryptedViewsNotifier.value) {
+      final encFile = File('${dir.path}/$vid.enc');
+      if (!await encFile.exists()) continue;
+      final envelope = await encFile.readAsString();
+      final ts = _viewUpdatedAtMs[vid] ??
+          (await encFile.lastModified()).millisecondsSinceEpoch;
+      viewsMap[vid] = {
+        'envelope': envelope,
+        'hideTitle': isTitleHiddenSetting(vid),
+        if ((hintsNotifier.value[vid] ?? '').isNotEmpty)
+          'hint': hintsNotifier.value[vid],
+        'updatedAtMs': ts,
+        'locked': true,
+      };
+    }
+    return {'views': viewsMap};
+  }
+
+  /// Merges synced ciphertext vault envelopes from another device idempotently,
+  /// backing up any superseded local `.enc` envelope before overwriting.
+  Future<bool> importSyncedVaultState(
+    Map<String, dynamic> remoteVault, {
+    Directory? dirOverride,
+  }) async {
+    final rawViews = remoteVault['views'];
+    if (rawViews is! Map<String, dynamic> || rawViews.isEmpty) return false;
+
+    final dir = await _vaultDir(dirOverride);
+    final prefs = await SharedPreferences.getInstance();
+    var changed = false;
+
+    final nextEncrypted = Set<String>.from(encryptedViewsNotifier.value);
+    final nextHidden = Set<String>.from(hiddenTitleViewsNotifier.value);
+    final nextHints = Map<String, String>.from(hintsNotifier.value);
+
+    for (final entry in rawViews.entries) {
+      final vid = entry.key;
+      final data = entry.value;
+      if (vid.isEmpty || data is! Map<String, dynamic>) continue;
+      final envelope = (data['envelope'] ?? '').toString();
+      if (envelope.isEmpty) continue;
+      final remoteTs = (data['updatedAtMs'] as num?)?.toInt() ?? 0;
+      final localTs = _viewUpdatedAtMs[vid] ?? 0;
+      final localFile = File('${dir.path}/$vid.enc');
+      final hasLocal = await localFile.exists();
+
+      if (hasLocal && remoteTs <= localTs) continue;
+
+      if (hasLocal) {
+        final backupDir = Directory('${dir.path}/backups');
+        if (!await backupDir.exists()) {
+          await backupDir.create(recursive: true);
+        }
+        final bakName =
+            '${vid}_${DateTime.now().millisecondsSinceEpoch}.enc.bak';
+        await localFile.copy('${backupDir.path}/$bakName');
+      }
+
+      await localFile.writeAsString(envelope, flush: true);
+      nextEncrypted.add(vid);
+      _viewUpdatedAtMs[vid] =
+          remoteTs > 0 ? remoteTs : DateTime.now().millisecondsSinceEpoch;
+
+      if (data['hideTitle'] == true) {
+        nextHidden.add(vid);
+      } else {
+        nextHidden.remove(vid);
+      }
+      final hint = (data['hint'] ?? '').toString().trim();
+      if (hint.isNotEmpty) {
+        nextHints[vid] = hint;
+      }
+      changed = true;
+    }
+
+    if (changed) {
+      encryptedViewsNotifier.value = nextEncrypted;
+      hiddenTitleViewsNotifier.value = nextHidden;
+      hintsNotifier.value = nextHints;
+      await prefs.setStringList(_encryptedViewsKey, nextEncrypted.toList());
+      await prefs.setStringList(_hiddenTitleViewsKey, nextHidden.toList());
+      await _persistSyncMeta(prefs);
+    }
+    return changed;
   }
 
   /// Decrypts `<vault>/<viewId>.enc` using [password], marks [viewId] unlocked

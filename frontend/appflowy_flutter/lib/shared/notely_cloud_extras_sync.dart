@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:appflowy/plugins/security/security_vault_service.dart';
 import 'package:appflowy/plugins/writing/writing_project_models.dart';
 import 'package:appflowy/plugins/writing/writing_project_store.dart';
 import 'package:appflowy/startup/startup.dart';
@@ -195,16 +196,30 @@ class NotelyCloudExtrasSync {
 
   Future<String> _buildLocalPayloadJson() async {
     final prefs = await SharedPreferences.getInstance();
+    Map<String, dynamic> vaultPayload = const {};
+    try {
+      vaultPayload =
+          await SecurityVaultService.instance.exportSyncedVaultState();
+    } catch (_) {}
     return jsonEncode({
       'projects': prefs.getString(_projectsKey) ?? '[]',
       'habits': prefs.getString(_habitsKey) ?? '[]',
       'tasks': prefs.getString(_tasksKey) ?? '[]',
+      if ((vaultPayload['views'] as Map?)?.isNotEmpty == true)
+        'vault': vaultPayload,
     });
   }
 
   Future<void> _mergeRemotePayload(Map<String, dynamic> payload) async {
     final prefs = await SharedPreferences.getInstance();
     var projectsChanged = false;
+
+    final remoteVault = payload['vault'];
+    if (remoteVault is Map<String, dynamic>) {
+      try {
+        await SecurityVaultService.instance.importSyncedVaultState(remoteVault);
+      } catch (_) {}
+    }
 
     final remoteProjectsRaw = (payload['projects'] ?? '').toString();
     if (remoteProjectsRaw.isNotEmpty) {

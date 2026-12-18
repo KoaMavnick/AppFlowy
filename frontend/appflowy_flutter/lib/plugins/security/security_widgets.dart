@@ -332,6 +332,10 @@ Future<void> showPageEncryptionDialog(
   if (!context.mounted) return;
   final isLocked = SecurityVaultService.instance.isViewLocked(view.id);
   final pwCtrl = TextEditingController();
+  final hintCtrl = TextEditingController(
+    text: SecurityVaultService.instance.getHint(view.id),
+  );
+  final existingHint = SecurityVaultService.instance.getHint(view.id);
   bool hideTitle = SecurityVaultService.instance.isTitleHiddenSetting(view.id);
   String? errorMsg;
 
@@ -368,8 +372,19 @@ Future<void> showPageEncryptionDialog(
                     ),
                   ),
                   child: const Text(
-                    'WARNING: If you forget this password, this encrypted page CANNOT be recovered. Notely has no password reset or backdoor. Locked pages are excluded from search content previews, AI context, and exports.',
+                    'WARNING: If you forget this password, this encrypted page CANNOT be recovered. Encrypted ciphertext syncs across your signed-in devices, and the key is derived locally on each device. Locked pages are excluded from search content previews, AI context, and exports.',
                     style: TextStyle(fontSize: 12),
+                  ),
+                ),
+              if (isLocked && existingHint.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    'Password hint: $existingHint',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(ctx).hintColor,
+                    ),
                   ),
                 ),
               TextField(
@@ -384,6 +399,16 @@ Future<void> showPageEncryptionDialog(
                 ),
               ),
               if (!isLocked) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: hintCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Password Hint (optional)',
+                    hintText: 'Stored unencrypted for recovery reminders',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -443,6 +468,7 @@ Future<void> showPageEncryptionDialog(
                     password: pw,
                     documentJson: docJson!,
                     hideTitle: hideTitle,
+                    passwordHint: hintCtrl.text,
                     view: view,
                   );
                 }
@@ -464,6 +490,7 @@ Future<void> showPageEncryptionDialog(
     ),
   );
   pwCtrl.dispose();
+  hintCtrl.dispose();
 }
 
 /// Prompts the user to manually rename a page whose title was replaced by
