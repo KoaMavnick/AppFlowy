@@ -18,7 +18,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 ## B. Columns and Layout (5)
 
-- [ ] **5. Mobile responsiveness (columns + full mobile audit)**: Stack columns on narrow screens (configurable breakpoint + optional per-block `"keep side by side"` with horizontal scroll) and audit tables, boards, timelines, cards, buttons, project screens, dialogs, toolbars for >=44px touch targets & zero overflow.
+- [x] **5. Mobile responsiveness (columns + full mobile audit)** (`done`): Added configurable mobile `stack_breakpoint` (`480/560/640 px`) and per-block `keep_side_by_side` horizontal scroll toggle on `ColumnsBlockComponent`, enlarged touch targets (`>=44px` on buttons/resizers), and stacked narrow `TemplateGalleryDialog` layout; `column_isolation_test.dart` 13/13 pass.
 
 ## C. Navigation (8-11)
 

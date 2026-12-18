@@ -4,6 +4,7 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/si
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:universal_platform/universal_platform.dart';
 
 /// Bottom-edge height resize handle for [SimpleColumnBlockComponent].
 ///
@@ -77,7 +78,7 @@ class _SimpleColumnBlockHeightResizerState
                 (!hovering && !widget.showChrome && !_isDragging);
             final active = hovering || _isDragging;
             return SizedBox(
-              height: 12,
+              height: UniversalPlatform.isMobile ? 22 : 14,
               child: Center(
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 120),

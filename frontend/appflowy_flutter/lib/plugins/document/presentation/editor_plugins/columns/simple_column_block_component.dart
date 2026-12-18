@@ -379,6 +379,13 @@ class _ColumnOptionsButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final heightSpec = resolveColumnHeightSpec(columnNode.attributes);
+    final parentAttrs = columnNode.parent?.attributes ?? const {};
+    final keepSideBySide =
+        parentAttrs[SimpleColumnsBlockKeys.keepSideBySide] == true;
+    final stackBreakpoint =
+        (parentAttrs[SimpleColumnsBlockKeys.stackBreakpoint] as num?)
+                ?.toDouble() ??
+            kDefaultColumnStackBreakpoint;
     final preset = columnNode.attributes[SimpleColumnBlockKeys.maxHeightPreset]
             ?.toString() ??
         (heightSpec.isFixed ? 'custom' : 'none');
@@ -411,6 +418,35 @@ class _ColumnOptionsButton extends StatelessWidget {
               break;
             case 'h_custom':
               await _promptCustomHeight(context, customPx);
+              break;
+            case 'toggle_mobile_side_by_side':
+              final parent = columnNode.parent;
+              if (parent != null) {
+                final txn = editorState.transaction
+                  ..updateNode(parent, {
+                    ...parent.attributes,
+                    SimpleColumnsBlockKeys.keepSideBySide: !keepSideBySide,
+                  });
+                await editorState.apply(txn);
+              }
+              break;
+            case 'bp_480':
+            case 'bp_560':
+            case 'bp_640':
+              final parent = columnNode.parent;
+              if (parent != null) {
+                final nextBp = switch (action) {
+                  'bp_480' => 480.0,
+                  'bp_640' => 640.0,
+                  _ => 560.0,
+                };
+                final txn = editorState.transaction
+                  ..updateNode(parent, {
+                    ...parent.attributes,
+                    SimpleColumnsBlockKeys.stackBreakpoint: nextBp,
+                  });
+                await editorState.apply(txn);
+              }
               break;
             case 'reset_widths':
               await resetColumnsToEqualWidth(editorState, columnNode.parent);
@@ -460,6 +496,35 @@ class _ColumnOptionsButton extends StatelessWidget {
                   ? 'Custom (${customPx.round()} px)...'
                   : 'Custom px...',
             ),
+          ),
+          const PopupMenuDivider(),
+          CheckedPopupMenuItem<String>(
+            value: 'toggle_mobile_side_by_side',
+            checked: keepSideBySide,
+            child: const Text('Keep side-by-side on mobile'),
+          ),
+          const PopupMenuItem<String>(
+            enabled: false,
+            height: 24,
+            child: Text(
+              'MOBILE STACK BREAKPOINT',
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+            ),
+          ),
+          CheckedPopupMenuItem<String>(
+            value: 'bp_480',
+            checked: stackBreakpoint == 480.0,
+            child: const Text('480 px (Phone)'),
+          ),
+          CheckedPopupMenuItem<String>(
+            value: 'bp_560',
+            checked: stackBreakpoint == 560.0,
+            child: const Text('560 px (Default)'),
+          ),
+          CheckedPopupMenuItem<String>(
+            value: 'bp_640',
+            checked: stackBreakpoint == 640.0,
+            child: const Text('640 px (Tablet)'),
           ),
           const PopupMenuDivider(),
           const PopupMenuItem<String>(

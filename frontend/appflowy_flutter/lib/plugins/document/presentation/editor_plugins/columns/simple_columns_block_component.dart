@@ -139,7 +139,16 @@ class SimpleColumnsBlockKeys {
   const SimpleColumnsBlockKeys._();
 
   static const String type = 'simple_columns';
+
+  /// Optional per-columns-block toggle to keep columns side-by-side (with
+  /// horizontal scroll) below [stackBreakpoint] instead of stacking vertically.
+  static const String keepSideBySide = 'keep_side_by_side';
+
+  /// Responsive stacking breakpoint in logical pixels (defaults to `560.0`).
+  static const String stackBreakpoint = 'stack_breakpoint';
 }
+
+const double kDefaultColumnStackBreakpoint = 560.0;
 
 class SimpleColumnsBlockComponentBuilder extends BlockComponentBuilder {
   SimpleColumnsBlockComponentBuilder({super.configuration});
@@ -232,15 +241,49 @@ class ColumnsBlockComponentState extends State<ColumnsBlockComponent>
     final showChrome =
         _isHovered || (UniversalPlatform.isMobile && _hasFocusInside);
 
-    Widget child = Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: _buildChildren(showChrome),
-    );
+    final keepSideBySide =
+        node.attributes[SimpleColumnsBlockKeys.keepSideBySide] == true;
+    final stackBreakpoint =
+        (node.attributes[SimpleColumnsBlockKeys.stackBreakpoint] as num?)
+                ?.toDouble() ??
+            kDefaultColumnStackBreakpoint;
 
-    child = Align(
-      alignment: Alignment.topLeft,
-      child: child,
+    Widget child = LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final isNarrow = maxW < stackBreakpoint;
+
+        if (isNarrow && !keepSideBySide && node.children.length > 1) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _buildStackedChildren(),
+          );
+        }
+
+        final row = Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: _buildChildren(showChrome),
+        );
+
+        if (isNarrow && keepSideBySide && node.children.length > 1) {
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: max(maxW, node.children.length * 220.0),
+              child: row,
+            ),
+          );
+        }
+
+        return Align(
+          alignment: Alignment.topLeft,
+          child: row,
+        );
+      },
     );
 
     child = Padding(
@@ -305,6 +348,34 @@ class ColumnsBlockComponentState extends State<ColumnsBlockComponent>
                             ),
                           ),
                         IconButton(
+                          tooltip: keepSideBySide
+                              ? 'Stack columns on mobile (currently side-by-side)'
+                              : 'Keep side-by-side on mobile',
+                          constraints: const BoxConstraints(
+                            minWidth: 24,
+                            minHeight: 24,
+                          ),
+                          padding: EdgeInsets.zero,
+                          iconSize: 13,
+                          icon: Icon(
+                            keepSideBySide
+                                ? Icons.view_week_rounded
+                                : Icons.view_agenda_outlined,
+                            color: keepSideBySide
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.onSurfaceVariant,
+                          ),
+                          onPressed: () {
+                            final txn = editorState.transaction
+                              ..updateNode(node, {
+                                ...node.attributes,
+                                SimpleColumnsBlockKeys.keepSideBySide:
+                                    !keepSideBySide,
+                              });
+                            editorState.apply(txn);
+                          },
+                        ),
+                        IconButton(
                           tooltip: 'Reset column widths to equal',
                           constraints: const BoxConstraints(
                             minWidth: 24,
@@ -348,6 +419,18 @@ class ColumnsBlockComponentState extends State<ColumnsBlockComponent>
       onNotification: (v) => updateHeightValueNotifier(v),
       child: SizeChangedLayoutNotifier(child: child),
     );
+  }
+
+  List<Widget> _buildStackedChildren() {
+    final stacked = <Widget>[];
+    for (var i = 0; i < node.children.length; i++) {
+      final childNode = node.children[i];
+      stacked.add(editorState.renderer.build(context, childNode));
+      if (i != node.children.length - 1) {
+        stacked.add(const SizedBox(height: 10));
+      }
+    }
+    return stacked;
   }
 
   List<Widget> _buildChildren(bool showChrome) {
@@ -410,9 +493,12 @@ class ColumnsBlockComponentState extends State<ColumnsBlockComponent>
   bool updateHeightValueNotifier(SizeChangedLayoutNotification notification) {
     if (!mounted) return true;
     final height = _renderBox?.size.height;
-    if (heightValueNotifier.value == height) return true;
+    final prev = heightValueNotifier.value;
+    if (height == null || (prev != null && (prev - height).abs() < 0.5)) {
+      return true;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      heightValueNotifier.value = height;
+      if (mounted) heightValueNotifier.value = height;
     });
     return true;
   }

@@ -428,9 +428,12 @@ class _ActionButtonBlockWidgetState extends State<ActionButtonBlockWidget>
                     borderRadius: BorderRadius.circular(6),
                     onTap: _executeSteps,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(
+                      constraints: BoxConstraints(
+                        minHeight: UniversalPlatform.isMobile ? 44 : 0,
+                      ),
+                      padding: EdgeInsets.symmetric(
                         horizontal: 12,
-                        vertical: 7,
+                        vertical: UniversalPlatform.isMobile ? 10 : 7,
                       ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(6),

@@ -452,4 +452,64 @@ void main() {
       },
     );
   });
+
+  group('Item 5 - Responsive Column Stacking & Side-by-Side Toggle', () {
+    testWidgets(
+      'stacks columns vertically on narrow screens unless keep_side_by_side is enabled',
+      (tester) async {
+        final col0 = simpleColumnNode(
+          ratio: 0.5,
+          children: [paragraphNode(text: 'Col A')],
+        );
+        final col1 = simpleColumnNode(
+          ratio: 0.5,
+          children: [paragraphNode(text: 'Col B')],
+        );
+        final cols = simpleColumnsNode(children: [col0, col1]);
+        final doc = Document.blank()..insert([0], [cols]);
+        final state = EditorState(document: doc);
+        final builders = {
+          ...standardBlockComponentBuilderMap,
+          SimpleColumnsBlockKeys.type: SimpleColumnsBlockComponentBuilder(),
+          SimpleColumnBlockKeys.type: SimpleColumnBlockComponentBuilder(),
+        };
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 380,
+                child: AppFlowyEditor(
+                  editorState: state,
+                  shrinkWrap: true,
+                  blockComponentBuilders: builders,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final colWidgets = find.byType(SimpleColumnBlockComponent);
+        expect(colWidgets, findsNWidgets(2));
+        final top0 = tester.getTopLeft(colWidgets.at(0));
+        final top1 = tester.getTopLeft(colWidgets.at(1));
+        expect(top1.dy, greaterThan(top0.dy));
+
+        // Now enable keep_side_by_side on the parent columns node
+        final txn = state.transaction
+          ..updateNode(state.document.nodeAtPath([0])!, {
+            SimpleColumnsBlockKeys.keepSideBySide: true,
+          });
+        await state.apply(txn);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        final colWidgetsSide = find.byType(SimpleColumnBlockComponent);
+        final side0 = tester.getTopLeft(colWidgetsSide.at(0));
+        final side1 = tester.getTopLeft(colWidgetsSide.at(1));
+        expect(side1.dx, greaterThan(side0.dx));
+      },
+    );
+  });
 }

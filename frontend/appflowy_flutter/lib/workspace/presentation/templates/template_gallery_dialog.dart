@@ -699,96 +699,118 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
             const Divider(height: 1),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 240,
-                    child: TextField(
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search_rounded, size: 18),
-                        hintText: 'Search templates...',
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                      ),
-                      onChanged: (v) => setState(() => _search = v),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 600;
+                  final searchBox = TextField(
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search_rounded, size: 18),
+                      hintText: 'Search templates...',
+                      isDense: true,
+                      border: OutlineInputBorder(),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final cat in categories)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                label: Text(cat),
-                                selected: _categoryFilter == cat,
-                                onSelected: (_) =>
-                                    setState(() => _categoryFilter = cat),
-                              ),
+                    onChanged: (v) => setState(() => _search = v),
+                  );
+                  final chipsRow = SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final cat in categories)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(cat),
+                              selected: _categoryFilter == cat,
+                              onSelected: (_) =>
+                                  setState(() => _categoryFilter = cat),
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
-                  ),
-                ],
+                  );
+                  if (compact) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        searchBox,
+                        const SizedBox(height: 8),
+                        chipsRow,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      SizedBox(width: 240, child: searchBox),
+                      const SizedBox(width: 12),
+                      Expanded(child: chipsRow),
+                    ],
+                  );
+                },
               ),
             ),
             const Divider(height: 1),
             Expanded(
               child: _loading
                   ? const Center(child: CircularProgressIndicator.adaptive())
-                  : Row(
-                      children: [
-                        Expanded(
-                          flex: 5,
-                          child: Builder(
-                            builder: (context) {
-                              final userTemplates =
-                                  visible.where((t) => !t.isBuiltIn).toList();
-                              final builtInTemplates =
-                                  visible.where((t) => t.isBuiltIn).toList();
-                              if (visible.isEmpty) {
-                                return const Center(
-                                  child: Text('No matching templates'),
-                                );
-                              }
-                              return ListView(
-                                padding: const EdgeInsets.all(12),
-                                children: [
-                                  if (userTemplates.isNotEmpty) ...[
-                                    _buildSectionHeader(
-                                      'My Templates',
-                                      userTemplates.length,
-                                      theme,
-                                    ),
-                                    for (final t in userTemplates)
-                                      _buildTemplateListItem(t, theme),
-                                  ],
-                                  if (builtInTemplates.isNotEmpty) ...[
-                                    _buildSectionHeader(
-                                      'Built-in Templates',
-                                      builtInTemplates.length,
-                                      theme,
-                                    ),
-                                    for (final t in builtInTemplates)
-                                      _buildTemplateListItem(t, theme),
-                                  ],
-                                ],
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final stacked = constraints.maxWidth < 680;
+                        final listPane = Builder(
+                          builder: (context) {
+                            final userTemplates =
+                                visible.where((t) => !t.isBuiltIn).toList();
+                            final builtInTemplates =
+                                visible.where((t) => t.isBuiltIn).toList();
+                            if (visible.isEmpty) {
+                              return const Center(
+                                child: Text('No matching templates'),
                               );
-                            },
-                          ),
-                        ),
-                        const VerticalDivider(width: 1),
-                        Expanded(
-                          flex: 4,
-                          child: _selected == null
-                              ? const Center(child: Text('Select a template'))
-                              : _buildPreviewPane(_selected!, theme),
-                        ),
-                      ],
+                            }
+                            return ListView(
+                              padding: const EdgeInsets.all(12),
+                              children: [
+                                if (userTemplates.isNotEmpty) ...[
+                                  _buildSectionHeader(
+                                    'My Templates',
+                                    userTemplates.length,
+                                    theme,
+                                  ),
+                                  for (final t in userTemplates)
+                                    _buildTemplateListItem(t, theme),
+                                ],
+                                if (builtInTemplates.isNotEmpty) ...[
+                                  _buildSectionHeader(
+                                    'Built-in Templates',
+                                    builtInTemplates.length,
+                                    theme,
+                                  ),
+                                  for (final t in builtInTemplates)
+                                    _buildTemplateListItem(t, theme),
+                                ],
+                              ],
+                            );
+                          },
+                        );
+                        final previewPane = _selected == null
+                            ? const Center(child: Text('Select a template'))
+                            : _buildPreviewPane(_selected!, theme);
+                        if (stacked) {
+                          return Column(
+                            children: [
+                              Expanded(flex: 5, child: listPane),
+                              const Divider(height: 1),
+                              Expanded(flex: 4, child: previewPane),
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(flex: 5, child: listPane),
+                            const VerticalDivider(width: 1),
+                            Expanded(flex: 4, child: previewPane),
+                          ],
+                        );
+                      },
                     ),
             ),
           ],
