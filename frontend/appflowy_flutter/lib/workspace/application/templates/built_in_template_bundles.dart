@@ -1,5 +1,6 @@
 import 'package:appflowy/plugins/database/application/row/row_template_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
+import 'package:appflowy/plugins/spreadsheet/spreadsheet_model.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
 import 'package:appflowy/workspace/application/templates/workspace_template_bundle.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -15,6 +16,7 @@ class BuiltInTemplateBundles {
         personalDashboard,
         projectTracker,
         financeTracker,
+        financeSpreadsheet,
         crm,
         habitTracker,
         writingHub,
@@ -1569,6 +1571,127 @@ class BuiltInTemplateBundles {
               },
             ),
           ],
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // (e2) Finance Sheet & Bound Charts (Spreadsheet + Live shadcn Charts)
+  // ---------------------------------------------------------------------------
+  static TemplateBundle get financeSpreadsheet {
+    final sheetDoc = NotelySheetDocument(
+      id: '@ref:fin_sheet_main',
+      title: 'Monthly Budget Ledger',
+      activeTabId: 'budget_tab',
+      tabs: const [
+        NotelySheetTab(
+          id: 'budget_tab',
+          name: 'Budget',
+          rowCount: 16,
+          colCount: 6,
+          frozenRows: 1,
+          cells: {
+            '0,0': NotelySheetCell(raw: 'Category'),
+            '0,1': NotelySheetCell(raw: 'Budget'),
+            '0,2': NotelySheetCell(raw: 'Actual'),
+            '0,3': NotelySheetCell(raw: 'Remaining'),
+            '1,0': NotelySheetCell(raw: 'Housing'),
+            '1,1': NotelySheetCell(raw: '1500', format: SheetCellFormat.currency),
+            '1,2': NotelySheetCell(raw: '1450', format: SheetCellFormat.currency),
+            '1,3': NotelySheetCell(raw: '=B2-C2', format: SheetCellFormat.currency),
+            '2,0': NotelySheetCell(raw: 'Groceries'),
+            '2,1': NotelySheetCell(raw: '550', format: SheetCellFormat.currency),
+            '2,2': NotelySheetCell(raw: '480', format: SheetCellFormat.currency),
+            '2,3': NotelySheetCell(raw: '=B3-C3', format: SheetCellFormat.currency),
+            '3,0': NotelySheetCell(raw: 'Utilities'),
+            '3,1': NotelySheetCell(raw: '240', format: SheetCellFormat.currency),
+            '3,2': NotelySheetCell(raw: '215', format: SheetCellFormat.currency),
+            '3,3': NotelySheetCell(raw: '=B4-C4', format: SheetCellFormat.currency),
+            '4,0': NotelySheetCell(raw: 'Savings'),
+            '4,1': NotelySheetCell(raw: '600', format: SheetCellFormat.currency),
+            '4,2': NotelySheetCell(raw: '650', format: SheetCellFormat.currency),
+            '4,3': NotelySheetCell(raw: '=B5-C5', format: SheetCellFormat.currency),
+            '5,0': NotelySheetCell(raw: 'Total'),
+            '5,1': NotelySheetCell(
+              raw: '=SUM(B2:B5)',
+              format: SheetCellFormat.currency,
+            ),
+            '5,2': NotelySheetCell(
+              raw: '=SUM(C2:C5)',
+              format: SheetCellFormat.currency,
+            ),
+            '5,3': NotelySheetCell(
+              raw: '=SUM(D2:D5)',
+              format: SheetCellFormat.currency,
+            ),
+          },
+        ),
+      ],
+    );
+
+    final homeNodes = [
+      breadcrumbsBlockNode().toJson(),
+      calloutNode(
+        emoji: EmojiIconData.emoji('📊'),
+        delta: Delta()
+          ..insert(
+            'Monthly Budget Spreadsheet & Live Charts — Edit any cell below and both charts recalculate live.',
+          ),
+      ).toJson(),
+      simpleColumnsNode(
+        children: [
+          simpleColumnNode(
+            ratio: 0.55,
+            children: [
+              chartEmbedBlockNode(
+                config: const ChartWidgetConfig(
+                  id: 'fin_sheet_bar',
+                  title: 'Budget vs Actual',
+                  dataSource: ChartDataSource.sheet,
+                  sheetId: '@ref:fin_sheet_main',
+                  sheetRange: 'Budget!A1:C5',
+                ),
+              ),
+            ],
+          ),
+          simpleColumnNode(
+            ratio: 0.45,
+            children: [
+              chartEmbedBlockNode(
+                config: const ChartWidgetConfig(
+                  id: 'fin_sheet_donut',
+                  title: 'Actual Spend Share',
+                  chartKind: NotelyChartKind.donut,
+                  dataSource: ChartDataSource.sheet,
+                  sheetId: '@ref:fin_sheet_main',
+                  sheetRange: 'Budget!A1:B5',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ).toJson(),
+      headingNode(level: 2, text: 'Budget Sheet').toJson(),
+      sheetBlockNode(initialData: sheetDoc, heightPx: 380).toJson(),
+    ];
+
+    return TemplateBundle(
+      id: 'finance_spreadsheet',
+      name: 'Budget Sheet & Charts',
+      icon: '📊',
+      category: 'Finance',
+      isBuiltIn: true,
+      description:
+          'Interactive formula spreadsheet (Budget vs Actual with =SUM) linked live to Bar & Donut charts.',
+      rootRef: 'fin_sheet_root',
+      pages: [
+        TemplatePageSpec(
+          refId: 'fin_sheet_root',
+          title: 'Budget Sheet & Charts',
+          icon: '📊',
+          fullWidth: true,
+          documentNodes: homeNodes,
         ),
       ],
     );

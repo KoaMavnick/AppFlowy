@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:appflowy/plugins/database/application/row/row_template_service.dart';
+import 'package:appflowy/plugins/spreadsheet/spreadsheet_model.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 
 const int notelyTemplateFormatVersion = 1;
@@ -514,6 +515,42 @@ class TemplateIdRemapper {
     for (final sb in bundle.syncedBlocks) {
       map.putIfAbsent(sb.refId, gen);
     }
+
+    void collectSheetIds(Map<String, dynamic> node) {
+      final type = node['type'] as String? ?? '';
+      final attrs = (node['data'] as Map<String, dynamic>?) ??
+          (node['attributes'] as Map<String, dynamic>?);
+      if (type == 'notely_sheet' && attrs != null && attrs['data'] is String) {
+        try {
+          final parsed = jsonDecode(attrs['data'] as String);
+          if (parsed is Map<String, dynamic>) {
+            final sheetId = parsed['id']?.toString() ?? '';
+            if (sheetId.isNotEmpty) {
+              final cleanKey =
+                  sheetId.startsWith('@ref:') ? sheetId.substring(5) : sheetId;
+              map.putIfAbsent(cleanKey, () => 'sheet_${gen()}');
+            }
+          }
+        } catch (_) {}
+      }
+      final children = node['children'];
+      if (children is List) {
+        for (final c in children.whereType<Map<String, dynamic>>()) {
+          collectSheetIds(c);
+        }
+      }
+    }
+
+    for (final p in bundle.pages) {
+      for (final n in p.documentNodes) {
+        collectSheetIds(n);
+      }
+    }
+    for (final sb in bundle.syncedBlocks) {
+      for (final n in sb.childrenNodes) {
+        collectSheetIds(n);
+      }
+    }
     return TemplateIdRemapper._(map);
   }
 
@@ -557,11 +594,31 @@ class TemplateIdRemapper {
           attrs['steps_json'] = jsonEncode(steps);
         } catch (_) {}
       }
+      if (type == 'notely_sheet' && attrs['data'] is String) {
+        try {
+          final sheetJson = jsonDecode(attrs['data'] as String);
+          if (sheetJson is Map<String, dynamic>) {
+            final rawId = sheetJson['id']?.toString() ?? '';
+            final resolvedId =
+                rawId.isNotEmpty ? resolve(rawId) : 'sheet_${_generateUuidV4()}';
+            sheetJson['id'] = resolvedId;
+            attrs['data'] = jsonEncode(sheetJson);
+            NotelySheetRegistry.instance.publishInMemory(
+              NotelySheetDocument.fromJson(sheetJson),
+            );
+          }
+        } catch (_) {}
+      }
       if (type == 'notely_chart' && attrs['data'] is String) {
         try {
           final cfg = jsonDecode(attrs['data'] as String);
           if (cfg is Map<String, dynamic>) {
-            for (final k in ['databaseViewId', 'groupFieldId', 'valueFieldId']) {
+            for (final k in [
+              'databaseViewId',
+              'groupFieldId',
+              'valueFieldId',
+              'sheetId',
+            ]) {
               if (cfg[k] is String && (cfg[k] as String).isNotEmpty) {
                 cfg[k] = resolve(cfg[k] as String);
               }

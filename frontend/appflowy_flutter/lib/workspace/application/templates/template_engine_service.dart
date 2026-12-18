@@ -725,6 +725,29 @@ class TemplateEngineService {
       return ref != null ? '@ref:$ref' : value;
     }
 
+    void collectSheetRefs(Map<String, dynamic> raw) {
+      final type = raw['type'] as String? ?? '';
+      final attrs = (raw['data'] as Map<String, dynamic>?) ??
+          (raw['attributes'] as Map<String, dynamic>?);
+      if (type == 'notely_sheet' && attrs != null && attrs['data'] is String) {
+        try {
+          final sheet = jsonDecode(attrs['data'] as String);
+          if (sheet is Map<String, dynamic>) {
+            final sid = sheet['id']?.toString() ?? '';
+            if (sid.isNotEmpty) {
+              idToRef.putIfAbsent(sid, () => 'sheet_${idToRef.length}');
+            }
+          }
+        } catch (_) {}
+      }
+      final children = raw['children'];
+      if (children is List) {
+        for (final c in children.whereType<Map<String, dynamic>>()) {
+          collectSheetRefs(c);
+        }
+      }
+    }
+
     Map<String, dynamic> normalizeNode(Map<String, dynamic> raw) {
       final copy = Map<String, dynamic>.from(
         jsonDecode(
@@ -750,6 +773,26 @@ class TemplateEngineService {
             attrs['target_id'] is String &&
             idToRef.containsKey(attrs['target_id'])) {
           attrs['target_id'] = '@ref:${idToRef[attrs['target_id']]}';
+        }
+        if (type == 'notely_sheet' && attrs['data'] is String) {
+          try {
+            final sheet = jsonDecode(attrs['data'] as String);
+            if (sheet is Map<String, dynamic> && sheet['id'] is String) {
+              sheet['id'] = remapString(sheet['id'] as String);
+              attrs['data'] = jsonEncode(sheet);
+            }
+          } catch (_) {}
+        }
+        if (type == 'notely_chart' && attrs['data'] is String) {
+          try {
+            final cfg = jsonDecode(attrs['data'] as String);
+            if (cfg is Map<String, dynamic> &&
+                cfg['sheetId'] is String &&
+                (cfg['sheetId'] as String).isNotEmpty) {
+              cfg['sheetId'] = remapString(cfg['sheetId'] as String);
+              attrs['data'] = jsonEncode(cfg);
+            }
+          } catch (_) {}
         }
         if (type == 'action_button' && attrs['steps_json'] is String) {
           try {
@@ -782,6 +825,11 @@ class TemplateEngineService {
         final docData = await docService
             .getDocument(documentId: v.id)
             .fold<Document?>((pb) => pb.toDocument(), (_) => null);
+        if (docData != null) {
+          for (final n in docData.root.children) {
+            collectSheetRefs(n.toJson());
+          }
+        }
         final nodes = docData == null
             ? <Map<String, dynamic>>[]
             : docData.root.children

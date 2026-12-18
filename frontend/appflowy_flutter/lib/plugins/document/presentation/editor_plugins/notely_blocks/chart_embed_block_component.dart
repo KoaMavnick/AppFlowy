@@ -16,6 +16,7 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_result/appflowy_result.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:nanoid/nanoid.dart';
 import 'package:provider/provider.dart';
 
@@ -464,7 +465,7 @@ class _NotelyChartCardState extends State<NotelyChartCard> {
   void initState() {
     super.initState();
     NotelySheetRegistry.instance.sheetsNotifier.addListener(_onSheetsChanged);
-    _reload();
+    _reload(fromInit: true);
   }
 
   @override
@@ -477,7 +478,14 @@ class _NotelyChartCardState extends State<NotelyChartCard> {
     if (!mounted) return;
     if (widget.config.dataSource == ChartDataSource.sheet &&
         widget.config.sheetId.isNotEmpty) {
-      _reload();
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _reload();
+        });
+      } else {
+        _reload();
+      }
     }
   }
 
@@ -491,26 +499,35 @@ class _NotelyChartCardState extends State<NotelyChartCard> {
         oldWidget.config.sheetId != widget.config.sheetId ||
         oldWidget.config.sheetRange != widget.config.sheetRange ||
         oldWidget.config.aggregation != widget.config.aggregation) {
-      _reload();
+      _reload(fromInit: true);
     }
   }
 
-  Future<void> _reload() async {
+  Future<void> _reload({bool fromInit = false}) async {
     if (!mounted) return;
     if (widget.config.dataSource == ChartDataSource.sheet &&
         widget.config.sheetId.isNotEmpty) {
       final inMemory =
           NotelySheetRegistry.instance.sheetsNotifier.value[widget.config.sheetId];
       if (inMemory != null) {
-        setState(() {
-          _result = ChartAggregator.aggregateSheet(widget.config, inMemory);
+        final computed = ChartAggregator.aggregateSheet(widget.config, inMemory);
+        if (fromInit) {
+          _result = computed;
           _loading = false;
           _activeIndex = null;
-        });
+        } else {
+          setState(() {
+            _result = computed;
+            _loading = false;
+            _activeIndex = null;
+          });
+        }
         return;
       }
     }
-    setState(() => _loading = true);
+    if (!fromInit) {
+      setState(() => _loading = true);
+    }
     final res = await ChartAggregator.loadData(widget.config);
     if (!mounted) return;
     setState(() {
