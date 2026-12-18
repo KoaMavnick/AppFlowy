@@ -1,48 +1,73 @@
-# Notely Improvement & Stability Checklist
+# Notely Polish, Sync, Writer, Media, Blocks & Sheets Progress
 
-Legend: `[ ]` pending · `[~]` partial · `[!]` blocked · `[x]` done
+Branch: `feat/notely-polish-sync-writer-sheets`
 
-Branch: `feat/columns-cards-templates-lock-fixes`
+- [x] **0. Phase 0 Audit** (`done`): Audited icon/name serialization (`view.icon.value` / `ViewIconPB`), column width/height sizing (`SimpleColumnBlockComponent`, `SimpleColumnsBlockComponent`), encrypted vault vs Firestore CRDT sync (`SecurityVaultService` vs `NotelyCloudExtrasSync` + `firebase_sync.rs`), writing projects (`WritingProjectBlockWidget`, `NovelStudioEditor`, `ScreenplayStudioEditor`), tabs/navigation (`TabsManager`, `FlowyTab`), and database views/timeline (`timeline_page.dart`, `database_dashboard_page.dart`); wrote findings to `/docs/ARCHITECTURE_NOTES.md`.
 
-## Phase 0 — Audit
-- [x] **0.** Audit columns, to-dos/habits, card/page-link blocks, templates, and page locking/encryption (`docs/ARCHITECTURE_NOTES.md`).
+## Priority Fixes First (1, 6, 7)
 
-## A. To-dos and habits: fast edit and delete
-- [x] **1.** Quick edit: inline click/tap edit on to-do titles & habit names (`Enter` saves, `Esc` cancels) + inline popover for due date, repeat, and reminders — inline `TextField` + schedule/repeat/reminder editor in `productivity_blocks.dart`.
-- [x] **2.** Quick delete: hover delete (desktop) & swipe/long-press (Android) across page view, Tasks view & widgets; ~6s Undo snackbar restoring item + history/streak; habit deletion offers Delete & Archive when history exists — `Dismissible` + hover trash icon + 6s Undo restore + Habit Archive/Delete prompt.
-- [x] **3.** Multi-select (shift/ctrl-click on desktop, checkboxes on mobile long-press) with bulk complete, bulk delete, bulk move — `Shift`/`Ctrl+Click` + long-press selection mode + bulk Complete/Move/Archive/Delete bar.
-- [x] **4.** Desktop keyboard shortcuts for edit/delete/complete, listed in the app's shortcut reference — `F2`/`E`, `Delete`/`Backspace`, `Space`/`Ctrl+Enter`, `ArrowUp`/`Down` + listed in `SettingsShortcutsView`.
-- [~] **5.** Widget sync & quick edit/delete support in Android home-screen widget & desktop mini window (note any platform widget limits honestly) — Desktop mini window supports full inline edit/delete/multi-select/shortcuts via shared panels; Android `NotelyWidgetProvider` syncs tap-toggle actions via `drainWidgetActions` (OS `RemoteViews` prohibits inline text `EditText`).
+- [ ] **1. Icon + name rendering bug**: Prevent raw `{"groupName":...}` icon JSON strings from rendering as text or getting merged into titles across sidebar, tabs, breadcrumbs, cards, mentions, recents, mobile home/search, and studio views; add shared helper, safe backup+migration if stored merged, and tests.
+- [ ] **6. Column height bug (deterministic height model)**: Replace viewport-width-coupled column height behavior with deterministic `auto` vs explicit stored `heightPx` invariant across window widths, plus failing->passing test.
+- [ ] **7. Resize column HEIGHT handle**: Add bottom-edge height resize drag handle with resize cursor on hover, drag to set explicit height, double-click to reset to auto, scrollable overflow inside fixed-height columns, and touch long-press-drag support.
 
-## B. Size limits
-- [x] **6.** Column blocks: optional MAX HEIGHT (`none` / `small` / `medium` / `large` / custom px) with thin internal scrollbar + column width drag & "reset to equal" in column block menu — `resolveColumnMaxHeightPx`, `_ColumnOptionsButton`, `resetColumnsToEqualWidth`, `insertColumnAfter`, `deleteColumnExplicitly`.
-- [x] **7.** To-do lists (block, Tasks view & widgets): optional MAX HEIGHT with internal scroll + row density (`compact` / `comfortable`), persisted per list/view — `_ListViewSettingsButton` + `NotelyListViewConfig` persisted in `SharedPreferences`.
-- [x] **8.** Backward compatibility: all new size/density defaults are OFF/unchanged for existing content and persist across restarts — legacy columns & task/habit JSON default to `none` + `comfortable` cleanly in tests.
+## A. Bugs and Polish (2-4)
 
-## C. Columns: visibility on hover and the editing bug
-- [x] **9.** Show column structure on hover (desktop) / focus (touch): subtle outlines, divider handles, drag/add-column controls via theme tokens without shifting layout — `SimpleColumnChromeScope` + non-shifting `AnimatedContainer`/`AnimatedOpacity` border/toolbar/resizer chrome.
-- [x] **10.** Fix the column editing bug: isolated editing scope per column (Backspace/Delete at start, Tab/Shift+Tab indent, cross-column selection delete/cut, Select All scoped to column, Undo/Redo scoped, deleting last block leaves empty paragraph) + failing-first & regression tests — `simple_column_commands.dart`, `document_rules.dart`, `custom_delete_command.dart`, `custom_cut_command.dart`, and 8/8 tests in `column_isolation_test.dart`.
+- [ ] **2. Text overflow audit**: Fix clipped/escaping text across titles, buttons, cards, table cells, sidebar items, and dialogs with wrap/ellipsis + tooltips and proper bounds.
+- [ ] **3. De-AI pass**: Simplify buttons, cards, empty states, and dialogs (plain/lightly rounded buttons with consistent radius, no gradients/glows/step-number bubbles like `"1 step"` on `"new wiki doc"`, no non-tag pill chips).
+- [ ] **4. Accent colour settings**: Curated + custom hex accent colour picker in Settings, applied via theme tokens everywhere with WCAG AA contrast checking/warning/adjustment in light & dark themes.
 
-## D. Cards (Notion-style)
-- [x] **11.** Add `/card` block (searchable slash command) with icon/emoji/image, title, optional description, optional cover, clean border/hover, click to open — `notelyCardNode`, `cardSlashMenuItem`, `NotelyCardBlockComponentBuilder` in `notely_card_block.dart`.
-- [x] **12.** Card linking to page, database/view, whiteboard, writing-project doc, web URL, or file via searchable "link to" picker, link-type indicator, live rename tracking, and clear missing-target state — `showCardConfigDialog` & `NotelyCardTargetResolver`.
-- [x] **13.** Create card by dragging a page from sidebar into editor + convert page link/mention <-> card — `editor_drop_handler.dart` drops `notelyCardNode`, `notely_card_block.dart` converts to inline page mention, `mention_page_block.dart` converts mentions to card via context/long-press menu.
-- [x] **14.** Card layouts: single card & card group/grid (2–4 per row, responsive wrap) + verify cards inside fixed columns — `notelyCardGroupNode` + `NotelyCardGroupBlockComponentBuilder` + tested inside `simple_columns` (`notely_card_test.dart`, 8/8 passed).
-- [x] **15.** Android Card interactions (tap to open, long-press edit/delete) & light/dark WCAG AA contrast — mobile long-press sheet + theme-token colors in `notely_card_block.dart`.
+## B. Columns and Layout (5)
 
-## E. User-made templates
-- [x] **16.** "Save as template" on any page or selected block group (structure, content, embedded databases w/ optional "include data", icon, cover) + Template Manager (list, rename, edit, duplicate, delete, import/export) — `exportViewSubtreeAsBundle`, `exportSelectedBlocksAsBundle`, `showSaveBlocksAsTemplateDialog`, `OptionAction.saveAsTemplate`, and Settings/Gallery Template Manager.
-- [x] **17.** Edit a template in dedicated template-edit mode with visible banner + save without mutating existing instantiated pages — `TemplateEditSessionService`, `TemplateEditModeBanner` inside `DocumentPage`, and `updateCustomTemplateFromEditorDocument`.
-- [x] **18.** Instantiate templates from new-page starter, sidebar `+`, and database default row templates + dynamic placeholders (`{{date}}`, `{{time}}`, `{{title}}`) — `TemplatePlaceholderResolver` integrated across `instantiateBundle` and `DatabaseRowTemplateService`, plus custom templates listed in `SidebarNewPageButton`.
-- [x] **19.** Local template storage, backup inclusion, separation of Built-in vs User templates — mirrored in `notely_templates_backup.json` inside `ApplicationDataStorage` + backup/restore JSON UI in Settings Manage Data & Gallery, with dedicated `My Templates` section.
+- [ ] **5. Mobile responsiveness (columns + full mobile audit)**: Stack columns on narrow screens (configurable breakpoint + optional per-block `"keep side by side"` with horizontal scroll) and audit tables, boards, timelines, cards, buttons, project screens, dialogs, toolbars for >=44px touch targets & zero overflow.
 
-## F. Locked and encrypted pages: keep the name
-- [x] **20.** Preserve page title, icon & sidebar position when locking/encrypting (encrypt content only; lock badge without replacing title; unlock restores identical content & title; optional "Hide title when locked" toggle default OFF; exclude locked content from search while keeping unhidden titles searchable; safe backward-compatible handling of older locked notes) + automated tests — `SecurityVaultService` now replaces only document blocks in place (`_replaceDocumentContentInPlace` via `TransactionAdapter`) instead of calling `createOrphanView`, adds `"Hide title when locked"` (`false` default), adds sidebar lock badge + DocumentPage unlock/legacy-rename banners, enforces search title/content privacy (`shouldIncludeInSearch`, `sanitizedSearchPreview`), and passes 3/3 tests in `security_section_k_test.dart`.
+## C. Navigation (8-11)
 
-## FINAL
-- [x] **21.** Full existing suite + new regression & old-fixture tests, update `PROGRESS.md` with honest status & Known Limitations, write `/docs/CHANGELOG.md` entry — `cargo check -p flowy-core --offline` clean (2.58s), `flutter analyze --no-pub lib/` zero issues across entire `lib/`, and **83/83** unit & backward-compatibility fixture tests passing across `column_isolation_test.dart`, `notely_card_test.dart`, and `test/unit_test/workspace/`.
+- [ ] **8. Back/forward navigation history**: Top bar back/forward arrows per tab, `Alt+Left`/`Alt+Right` shortcuts, and desktop mouse back/forward buttons.
+- [ ] **9. Tabs and split view on desktop**: Reorderable/closable/middle+ctrl-click tabs persisted across restarts, `"Open in split"` side-by-side panes with draggable divider and per-pane history; simple mobile switcher.
+- [ ] **10. Searchable "New page" dropdown**: Search field at top of new page / template menu with live filtering and keyboard navigation.
+- [ ] **11. Ctrl+Q quit & Android "Shake to lock"**: `Ctrl+Q` flushes unsaved edits before quitting on desktop; optional Android `"Shake to lock"` setting with sensitivity slider that safely preserves data before locking/backgrounding.
 
-## Known Limitations
-- **Android Home-Screen Widget Inline Text Editing (Item 5):** Android `RemoteViews` disallows free-text `EditText` inputs directly on home-screen widgets. Tapping a widget task/habit marks it complete/incomplete via `NotelyWidgetProvider` and syncs back on app resume (`drainWidgetActions`), whereas full inline editing, Undo snackbars, Archive/Delete, and multi-select operate in-app and in the Desktop Mini Tasks Window (`openDesktopMiniTasksWindow`).
-- **Cloud / Full Binary Packaging:** Full Linux `.deb`/AppImage and Android release APK builds run on GitHub Actions workflows (only Rust `cargo check --offline`, `flutter analyze`, and headless Flutter unit tests were executed locally in this workspace).
-- **Locked-Page Search Behavior:** Unhidden locked page titles match Command Palette title queries with content previews scrubbed (`''`); Rust full-text indexing operates only on live unencrypted blocks (stub paragraph while locked), so encrypted secret bodies remain unindexed until unlocked. Legacy notes locked before this fix retain their existing `'Locked Note'` title rather than guessing, with an inline rename action offered upon unlock.
+## D. Mobile Home and Shortcuts (12-16)
+
+- [ ] **12. Mobile bottom nav: Notifications -> Settings**: Replace Notifications tab with Settings at the same slot and move notifications list into Settings / top bar.
+- [ ] **13. Mobile Spaces/Home page**: Model on Notion mobile home (Recents card carousel, collapsible Private/Projects dropdown/Favorites sections, Browse templates entry).
+- [ ] **14. Dedicated mobile To-do view**: All tasks view (today, upcoming, by list), quick add, tap complete, swipe delete + undo, inline edit.
+- [ ] **15. Android pinned home-screen shortcuts**: `"Add to home screen"` rendering page emoji/icon as Android pinned/dynamic launcher shortcuts with deep-link navigation (including cold start and after unlock).
+- [ ] **16. Verify/extend interactive Android home-screen widgets**: Minimal SyncTasks-style to-do & counter home widgets with tap-to-complete/increment.
+
+## E. Whiteboard (17)
+
+- [ ] **17. Slash commands inside Whiteboard shapes & cards**: Enable full main-editor `/` command menu and in-place block editing inside whiteboard shapes and cards without popups.
+
+## F. Locking and Sync (18)
+
+- [ ] **18. Cross-device synced page protection**: Make encrypted `.enc` blobs/metadata sync via encrypted CRDT/Firestore envelope (or document honest fallback), derive keys on-device with optional hint, keep title/icon/sidebar position intact, exclude locked pages from search/AI/exports, test lock->sync->unlock.
+
+## G. Writing Projects Rework (19-22)
+
+- [ ] **19. Writing Project UI restructure**: Replace pill-tab strip and heavy bordered boxes with Notion-style compact header and clean menu (`Overview`, `Manuscript`, `Documents`, `Outline`, `Timeline`, `Goals & stats`, `Export`) + single `...` menu (mobile dropdown/bottom sheet).
+- [ ] **20. Single continuous Manuscript document**: Keep all chapters/scenes in ONE continuous document with heading-derived outline navigation (and optional heading-section reorder); preserve existing split projects untouched with optional reversible `"Merge into one document"` + backup.
+- [ ] **21. Writing progress, goals, streaks & continuous Script**: Keep net-new word/page goals, daily streak, writing history over single manuscript & screenplay docs; adjust Timeline view against `/reference` target (`timeline-notion.png`) and WriterDuet reference.
+- [ ] **22. Unified Notion-like dialog & project styling**: Restyle document-type picker and project screens consistently with Notely theme tokens.
+
+## H. Media Capture (23-24)
+
+- [ ] **23. In-app Audio recording (`/record audio` + mic button)**: Start/pause/stop, live level meter, save inline audio player block to current page, included in local storage/sync/backups.
+- [ ] **24. In-app Video recording (`/record video`)**: Webcam/camera capture on Android & Linux with runtime permissions & clear errors, background/interruption partial save safety, and optional `"Transcribe"` button when AI provider is configured.
+
+## I. Blocks: Counter, Buttons, Cards, Templates (25-28)
+
+- [ ] **25. Counter block (`/counter`)**: Editable label, large clickable value for manual input, +/-, reset-to-0, optional step/min/max, optional timestamped history sparkline; works in columns, cards, widgets, shortcuts.
+- [ ] **26. Button block (`/button`)**: Customizable label, icon, style (plain/outlined/accent filled), size, alignment, ordered multi-action pipeline (open page/URL, new page/from template, add/edit DB row, increment/reset counter, toggle todo, notification, copy text), resizable, template-saveable, mobile-ready.
+- [ ] **27. Cards upgrade**: Free width+height resize handles (`resize` cursor), Notion-style icon+title/description/cover, link targets & live embedded display of linked page properties, DB view, counter, todo list, or button; template-saveable, column/group mobile wrapping, missing target state.
+- [ ] **28. Template starter flow fix**: Apply selected template **in place** inside the opened untitled page (no duplicate page), show starter options only on genuinely empty untitled pages, and hide immediately upon selection or typing.
+
+## J. Spreadsheets and Charts (29-31)
+
+- [ ] **29. Proper Spreadsheet Sheet view/type**: Cell refs, ranges, formula bar, formula engine (`SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `IF`, `VLOOKUP`/`XLOOKUP`, `SUMIF`, `ROUND`, date/text fns), relative/`$` absolute refs, fill-down, multi-tabs, formats (number/currency/date/percent), freeze rows/cols, sort/filter, resize col/row cursors, drag range select, CSV/TSV copy-paste, CSV & XLSX import/export.
+- [ ] **30. `shadcn/ui`-styled Charts**: Bar, line, area, donut/pie, scatter, KPI number cards bound live to sheet ranges or DB views; clean minimal axes/gridlines, muted theme+accent palette, tooltips, legend, rounded bar corners; resizable (width+height + optional aspect lock) in pages/dashboards/columns/cards; light/dark/mobile.
+- [ ] **31. Sheet & Chart templates**: Support saving/instantiating spreadsheets and bound charts as templates (e.g. finance tracker with chart).
+
+## K. Final Verification (32)
+
+- [ ] **32. Full test & build verification**: Run regression & legacy-fixture tests, `flutter analyze`, `cargo check`, attempt Linux & Android debug builds if env supports, finalize `PROGRESS.md` honestly with Known Limitations, and add `/docs/CHANGELOG.md` entry.
