@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_column_block_height_resizer.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_columns_block_component.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_columns_block_constant.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -65,6 +66,27 @@ class SimpleColumnBlockKeys {
 
   /// Optional custom max height in logical pixels when [maxHeightPreset] == `'custom'`.
   static const String maxHeightPx = 'max_height_px';
+
+  /// Deterministic height mode: `'auto'` (content-driven) | `'fixed'`.
+  static const String heightMode = 'height_mode';
+
+  /// Stored explicit column height in logical pixels when [heightMode] == `'fixed'`.
+  static const String heightPx = 'height_px';
+}
+
+const double kMinColumnHeightPx = 100.0;
+const double kMaxColumnHeightPx = 1400.0;
+
+class ColumnHeightSpec {
+  const ColumnHeightSpec._({required this.isFixed, this.heightPx});
+
+  const ColumnHeightSpec.auto() : this._(isFixed: false);
+
+  const ColumnHeightSpec.fixed(double height)
+      : this._(isFixed: true, heightPx: height);
+
+  final bool isFixed;
+  final double? heightPx;
 }
 
 double? resolveColumnMaxHeightPx(Map<String, dynamic> attributes) {
@@ -79,12 +101,36 @@ double? resolveColumnMaxHeightPx(Map<String, dynamic> attributes) {
     case 'custom':
       final raw = (attributes[SimpleColumnBlockKeys.maxHeightPx] as num?)
           ?.toDouble();
-      return (raw ?? 320.0).clamp(100.0, 1400.0);
+      return (raw ?? 320.0).clamp(kMinColumnHeightPx, kMaxColumnHeightPx);
     case 'none':
     case null:
     default:
       return null;
   }
+}
+
+/// Resolves the deterministic height rule for a column block:
+/// either `auto` (purely content-driven) or an explicit fixed pixel height
+/// that remains invariant regardless of window width.
+ColumnHeightSpec resolveColumnHeightSpec(Map<String, dynamic> attributes) {
+  final mode = attributes[SimpleColumnBlockKeys.heightMode]?.toString();
+  if (mode == 'auto') {
+    return const ColumnHeightSpec.auto();
+  }
+  final explicit =
+      (attributes[SimpleColumnBlockKeys.heightPx] as num?)?.toDouble();
+  if (mode == 'fixed' || explicit != null) {
+    final resolved =
+        (explicit ?? resolveColumnMaxHeightPx(attributes) ?? 320.0)
+            .clamp(kMinColumnHeightPx, kMaxColumnHeightPx)
+            .toDouble();
+    return ColumnHeightSpec.fixed(resolved);
+  }
+  final legacyMax = resolveColumnMaxHeightPx(attributes);
+  if (legacyMax != null) {
+    return ColumnHeightSpec.fixed(legacyMax);
+  }
+  return const ColumnHeightSpec.auto();
 }
 
 class SimpleColumnBlockComponentBuilder extends BlockComponentBuilder {
@@ -148,7 +194,7 @@ class SimpleColumnBlockComponentState extends State<SimpleColumnBlockComponent>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final showChrome = SimpleColumnChromeScope.of(context);
-    final maxHeight = resolveColumnMaxHeightPx(node.attributes);
+    final heightSpec = resolveColumnHeightSpec(node.attributes);
 
     Widget child = Column(
       mainAxisSize: MainAxisSize.min,
@@ -177,9 +223,9 @@ class SimpleColumnBlockComponentState extends State<SimpleColumnBlockComponent>
       ).toList(),
     );
 
-    if (maxHeight != null) {
-      child = ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
+    if (heightSpec.isFixed && heightSpec.heightPx != null) {
+      child = SizedBox(
+        height: heightSpec.heightPx,
         child: Scrollbar(
           controller: _scrollController,
           thumbVisibility: true,
@@ -227,6 +273,17 @@ class SimpleColumnBlockComponentState extends State<SimpleColumnBlockComponent>
                   editorState: editorState,
                 ),
               ),
+            ),
+          ),
+          Positioned(
+            left: 8,
+            right: 8,
+            bottom: 0,
+            child: SimpleColumnBlockHeightResizer(
+              columnNode: node,
+              editorState: editorState,
+              showChrome: showChrome,
+              measureCurrentHeight: () => _renderBox?.size.height ?? 220.0,
             ),
           ),
         ],
@@ -321,12 +378,11 @@ class _ColumnOptionsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final preset =
-        columnNode.attributes[SimpleColumnBlockKeys.maxHeightPreset]?.toString() ??
-            'none';
-    final customPx =
-        (columnNode.attributes[SimpleColumnBlockKeys.maxHeightPx] as num?)
-            ?.toDouble();
+    final heightSpec = resolveColumnHeightSpec(columnNode.attributes);
+    final preset = columnNode.attributes[SimpleColumnBlockKeys.maxHeightPreset]
+            ?.toString() ??
+        (heightSpec.isFixed ? 'custom' : 'none');
+    final customPx = heightSpec.heightPx;
 
     return Material(
       color: theme.colorScheme.surface.withValues(alpha: 0.9),
@@ -345,13 +401,13 @@ class _ColumnOptionsButton extends StatelessWidget {
               await _setMaxHeight('none', null);
               break;
             case 'h_small':
-              await _setMaxHeight('small', null);
+              await _setMaxHeight('small', 220.0);
               break;
             case 'h_medium':
-              await _setMaxHeight('medium', null);
+              await _setMaxHeight('medium', 360.0);
               break;
             case 'h_large':
-              await _setMaxHeight('large', null);
+              await _setMaxHeight('large', 520.0);
               break;
             case 'h_custom':
               await _promptCustomHeight(context, customPx);
@@ -372,33 +428,33 @@ class _ColumnOptionsButton extends StatelessWidget {
             enabled: false,
             height: 26,
             child: Text(
-              'MAX HEIGHT',
+              'COLUMN HEIGHT',
               style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
             ),
           ),
           CheckedPopupMenuItem<String>(
             value: 'h_none',
-            checked: preset == 'none',
-            child: const Text('None (auto)'),
+            checked: !heightSpec.isFixed,
+            child: const Text('Auto (content)'),
           ),
           CheckedPopupMenuItem<String>(
             value: 'h_small',
-            checked: preset == 'small',
+            checked: heightSpec.isFixed && preset == 'small',
             child: const Text('Small (220 px)'),
           ),
           CheckedPopupMenuItem<String>(
             value: 'h_medium',
-            checked: preset == 'medium',
+            checked: heightSpec.isFixed && preset == 'medium',
             child: const Text('Medium (360 px)'),
           ),
           CheckedPopupMenuItem<String>(
             value: 'h_large',
-            checked: preset == 'large',
+            checked: heightSpec.isFixed && preset == 'large',
             child: const Text('Large (520 px)'),
           ),
           CheckedPopupMenuItem<String>(
             value: 'h_custom',
-            checked: preset == 'custom',
+            checked: heightSpec.isFixed && preset == 'custom',
             child: Text(
               customPx != null
                   ? 'Custom (${customPx.round()} px)...'
@@ -430,14 +486,21 @@ class _ColumnOptionsButton extends StatelessWidget {
     final txn = editorState.transaction;
     final attrs = Map<String, dynamic>.from(columnNode.attributes);
     if (preset == 'none') {
-      attrs.remove(SimpleColumnBlockKeys.maxHeightPreset);
-      attrs.remove(SimpleColumnBlockKeys.maxHeightPx);
+      attrs[SimpleColumnBlockKeys.heightMode] = 'auto';
+      attrs[SimpleColumnBlockKeys.heightPx] = null;
+      attrs[SimpleColumnBlockKeys.maxHeightPreset] = null;
+      attrs[SimpleColumnBlockKeys.maxHeightPx] = null;
     } else {
+      final clamped = (px ?? 320.0)
+          .clamp(kMinColumnHeightPx, kMaxColumnHeightPx)
+          .roundToDouble();
+      attrs[SimpleColumnBlockKeys.heightMode] = 'fixed';
+      attrs[SimpleColumnBlockKeys.heightPx] = clamped;
       attrs[SimpleColumnBlockKeys.maxHeightPreset] = preset;
-      if (px != null) {
-        attrs[SimpleColumnBlockKeys.maxHeightPx] = px;
+      if (preset == 'custom') {
+        attrs[SimpleColumnBlockKeys.maxHeightPx] = clamped;
       } else {
-        attrs.remove(SimpleColumnBlockKeys.maxHeightPx);
+        attrs[SimpleColumnBlockKeys.maxHeightPx] = null;
       }
     }
     txn.updateNode(columnNode, attrs);

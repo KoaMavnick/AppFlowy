@@ -7,8 +7,8 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 ## Priority Fixes First (1, 6, 7)
 
 - [x] **1. Icon + name rendering bug** (`done`): Added `NotelyViewIcon`, `NotelyViewIconHelper`, and `NotelyIconTitleMigration` (with timestamped backup) so serialized `{"groupName":...}` icon JSON renders via `RawEmojiIconWidget` and never leaks into titles across mobile home, sidebar sections/bulk bar, breadcrumbs, studio bar/linker, cards, templates, and view names; verified with 14 passing tests.
-- [ ] **6. Column height bug (deterministic height model)**: Replace viewport-width-coupled column height behavior with deterministic `auto` vs explicit stored `heightPx` invariant across window widths, plus failing->passing test.
-- [ ] **7. Resize column HEIGHT handle**: Add bottom-edge height resize drag handle with resize cursor on hover, drag to set explicit height, double-click to reset to auto, scrollable overflow inside fixed-height columns, and touch long-press-drag support.
+- [x] **6. Column height bug (deterministic height model)** (`done`): Added `ColumnHeightSpec` (`height_mode: auto|fixed`, `height_px`) using fixed `SizedBox` viewport constraints so column height stays invariant across window widths and scrolls internally; verified with narrow vs wide widget tests (`column_isolation_test.dart`).
+- [x] **7. Resize column HEIGHT handle** (`done`): Added `SimpleColumnBlockHeightResizer` at column bottom edge with `SystemMouseCursors.resizeUpDown`, live drag resize (`100–1400 px`), double-tap/click reset to `auto`, and touch long-press-drag support; 12/12 tests pass.
 
 ## A. Bugs and Polish (2-4)
 

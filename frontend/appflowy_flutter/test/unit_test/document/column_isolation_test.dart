@@ -275,4 +275,181 @@ void main() {
       expect(state.document.nodeAtPath([0])!.children.length, 2);
     });
   });
+
+  group('Items 6 & 7 - Deterministic Column Height & Bottom Resize Handle', () {
+    test('resolveColumnHeightSpec distinguishes auto vs deterministic fixed px',
+        () {
+      expect(resolveColumnHeightSpec({}).isFixed, isFalse);
+      expect(resolveColumnHeightSpec({}).heightPx, isNull);
+
+      final fixed = resolveColumnHeightSpec({
+        SimpleColumnBlockKeys.heightMode: 'fixed',
+        SimpleColumnBlockKeys.heightPx: 280.0,
+      });
+      expect(fixed.isFixed, isTrue);
+      expect(fixed.heightPx, 280.0);
+
+      final clampedMin = resolveColumnHeightSpec({
+        SimpleColumnBlockKeys.heightMode: 'fixed',
+        SimpleColumnBlockKeys.heightPx: 24.0,
+      });
+      expect(clampedMin.heightPx, kMinColumnHeightPx);
+
+      final clampedMax = resolveColumnHeightSpec({
+        SimpleColumnBlockKeys.heightMode: 'fixed',
+        SimpleColumnBlockKeys.heightPx: 5000.0,
+      });
+      expect(clampedMax.heightPx, kMaxColumnHeightPx);
+
+      final legacyPreset = resolveColumnHeightSpec({
+        SimpleColumnBlockKeys.maxHeightPreset: 'medium',
+      });
+      expect(legacyPreset.isFixed, isTrue);
+      expect(legacyPreset.heightPx, 360.0);
+    });
+
+    testWidgets(
+      'fixed-height column maintains identical height across narrow and wide viewports',
+      (tester) async {
+        final colNode = Node(
+          type: SimpleColumnBlockKeys.type,
+          attributes: {
+            SimpleColumnBlockKeys.ratio: 1.0,
+            SimpleColumnBlockKeys.heightMode: 'fixed',
+            SimpleColumnBlockKeys.heightPx: 260.0,
+          },
+          children: [
+            paragraphNode(
+              text:
+                  'This is a long wrapped paragraph inside a Notely column that would normally reflow height drastically between narrow mobile widths and wide desktop widths.',
+            ),
+          ],
+        );
+        final doc = Document.blank()
+          ..insert([0], [simpleColumnsNode(children: [colNode])]);
+        final state = EditorState(document: doc);
+        final builders = {
+          ...standardBlockComponentBuilderMap,
+          SimpleColumnsBlockKeys.type: SimpleColumnsBlockComponentBuilder(),
+          SimpleColumnBlockKeys.type: SimpleColumnBlockComponentBuilder(),
+        };
+
+        Future<double> measureAtWidth(double width) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: width,
+                    child: AppFlowyEditor(
+                      key: ValueKey('editor-$width'),
+                      editorState: state,
+                      shrinkWrap: true,
+                      blockComponentBuilders: builders,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          return tester.getSize(find.byType(SimpleColumnBlockComponent)).height;
+        }
+
+        final narrowHeight = await measureAtWidth(320);
+        final wideHeight = await measureAtWidth(1200);
+        expect(narrowHeight, equals(wideHeight));
+        expect(narrowHeight, greaterThanOrEqualTo(260.0));
+      },
+    );
+
+    testWidgets(
+      'bottom-edge resizer exposes resizeUpDown cursor, drags height, and double-tap resets to auto',
+      (tester) async {
+        final colNode = Node(
+          type: SimpleColumnBlockKeys.type,
+          attributes: {
+            SimpleColumnBlockKeys.ratio: 1.0,
+            SimpleColumnBlockKeys.heightMode: 'fixed',
+            SimpleColumnBlockKeys.heightPx: 240.0,
+          },
+          children: [paragraphNode(text: 'Resizable column body')],
+        );
+        final doc = Document.blank()
+          ..insert([0], [simpleColumnsNode(children: [colNode])]);
+        final state = EditorState(document: doc);
+        final builders = {
+          ...standardBlockComponentBuilderMap,
+          SimpleColumnsBlockKeys.type: SimpleColumnsBlockComponentBuilder(),
+          SimpleColumnBlockKeys.type: SimpleColumnBlockComponentBuilder(),
+        };
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 480,
+                child: AppFlowyEditor(
+                  editorState: state,
+                  shrinkWrap: true,
+                  blockComponentBuilders: builders,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final handleFinder =
+            find.byKey(ValueKey('column-height-resizer-${colNode.id}'));
+        expect(handleFinder, findsOneWidget);
+
+        final mouseRegion = tester.widget<MouseRegion>(
+          find.ancestor(
+            of: handleFinder,
+            matching: find.byType(MouseRegion),
+          ).first,
+        );
+        expect(mouseRegion.cursor, SystemMouseCursors.resizeUpDown);
+
+        // Drag down +70px
+        await tester.drag(handleFinder, const Offset(0, 70));
+        await tester.pumpAndSettle();
+
+        final dragged = state.document.nodeAtPath([0, 0])!;
+        expect(dragged.attributes[SimpleColumnBlockKeys.heightMode], 'fixed');
+        final draggedHeight =
+            (dragged.attributes[SimpleColumnBlockKeys.heightPx] as num)
+                .toDouble();
+        expect(draggedHeight, greaterThan(240.0));
+
+        // Double-tap on the updated handle position resets back to auto
+        final resetCenter = tester.getCenter(handleFinder);
+        await tester.tapAt(resetCenter);
+        await tester.pump(const Duration(milliseconds: 40));
+        await tester.tapAt(resetCenter);
+        await tester.pumpAndSettle();
+
+        final reset = state.document.nodeAtPath([0, 0])!;
+        expect(reset.attributes[SimpleColumnBlockKeys.heightMode], 'auto');
+        expect(reset.attributes[SimpleColumnBlockKeys.heightPx], isNull);
+
+        // Touch long-press drag increases height cleanly
+        final touchCenter = tester.getCenter(handleFinder);
+        final lp = await tester.startGesture(touchCenter);
+        await tester.pump(const Duration(milliseconds: 600));
+        await lp.moveBy(const Offset(0, 90));
+        await lp.up();
+        await tester.pumpAndSettle();
+
+        final touched = state.document.nodeAtPath([0, 0])!;
+        expect(touched.attributes[SimpleColumnBlockKeys.heightMode], 'fixed');
+        expect(
+          (touched.attributes[SimpleColumnBlockKeys.heightPx] as num)
+              .toDouble(),
+          greaterThanOrEqualTo(kMinColumnHeightPx),
+        );
+      },
+    );
+  });
 }
