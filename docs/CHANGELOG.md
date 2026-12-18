@@ -1,5 +1,14 @@
 # Notely Changelog
 
+## Unreleased — Real-Time Multi-Device Sync Engine (`feat/realtime-sync-engine`)
+
+### Real-Time Sync Architecture & Multi-Device Convergence
+- **Incremental Cloud Change Log & Single-Doc Watermarks**: Replaced 1.2s full-collection scans with an append-only `users/{uid}/sync_changes` feed, `users/{uid}/sync_meta/head` / `rust_head` single-doc watermarks, cursor-based `runQuery` pulls, and persisted Rust cursor/hash/tombstone tracking (`firebase_sync.rs`).
+- **Offline-First Outbox, HLC & Deterministic Merges**: Added `SyncJournal` (atomic writes + `outbox.wal`, timestamped pre-sync backup, `buildDryRunReport`, gzip >4KB & 650KB multi-chunking, exponential backoff with jitter), `HybridLogicalClock`, per-field HLC-LWW, habit date union, device-keyed PN-Counter deltas, and `NotelyConflictCenter` conflict-copy preservation.
+- **Rust Core & Database Sync Completeness**: Updated `flowy-document` (`removing_documents`), `flowy-folder` (`changed_parents` on updates + remote delete propagation), and `collab-database`/`flowy-database2` (`WorkspaceDatabase`, `Database`, `DatabaseRow`, row Doc sync) plus per-install UUID `device_id.dart`.
+- **Platform Live & Background Sync**: Added Android single-doc `addSnapshotListener`, `WorkManager` periodic fallback, FCM silent wake handler, Doze/battery guidance (`NotelySyncBridge.kt`, `NotelySyncWorker.kt`, `NotelyFirebaseMessagingService.kt`), optional Blaze `notifyPeersOnSyncChange` Cloud Function (`firebase/functions/index.js`), and Linux DBus `StatusNotifierItem` tray + close-to-tray + `Ctrl+Q` flush-before-quit + `notely-sync.service`.
+- **Media, Zero-Knowledge Locked Vaults & Security**: Added `MediaSyncQueue` (SHA-256 dedupe, >5MB lazy placeholders, Wi-Fi-only toggle), AES-256-GCM ciphertext-only locked-page vault sync (`security_vault_service.dart`), hardened `firestore.rules` + `storage.rules`, `NotelySyncStatusBadge`, `NotelySyncSettingsView`, `NotelyConflictCenter`, `/docs/SYNC_SETUP.md`, `/docs/SYNC_LIMITS.md`, and `/docs/SYNC_TEST_CHECKLIST.md`.
+
 ## Unreleased — Polish, Cross-Device Sync, Writing Rework, Media Capture, Blocks & Sheets/Charts
 
 ### Fixes, Visual Polish & Navigation (Items 1–11)
