@@ -92,7 +92,7 @@ void main() {
     expect(habits.single.archived, isFalse);
     expect(habits.single.hasHistory, isTrue);
 
-    await ProductivityStore.instance.archiveHabits({'legacy_h1'}, archived: true);
+    await ProductivityStore.instance.archiveHabits({'legacy_h1'});
     expect(
       (await ProductivityStore.instance.loadHabits()).single.archived,
       isTrue,

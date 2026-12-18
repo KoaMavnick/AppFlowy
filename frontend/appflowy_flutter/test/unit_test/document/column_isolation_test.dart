@@ -75,7 +75,7 @@ void main() {
         () async {
       final state = _buildTwoColumnEditor();
       state.selection = Selection.collapsed(
-        Position(path: [0, 1, 0], offset: 0),
+        Position(path: [0, 1, 0]),
       );
 
       _runCommand(state, 'backspace');
@@ -108,7 +108,7 @@ void main() {
       final state = _buildTwoColumnEditor();
       // Cursor on first block of column 2 cannot indent into column 1
       state.selection = Selection.collapsed(
-        Position(path: [0, 1, 0], offset: 0),
+        Position(path: [0, 1, 0]),
       );
       _runCommand(state, 'tab');
       await Future<void>.delayed(Duration.zero);
@@ -120,7 +120,7 @@ void main() {
 
       // Cursor on second block of column 2 indents ONLY inside column 2
       state.selection = Selection.collapsed(
-        Position(path: [0, 1, 1], offset: 0),
+        Position(path: [0, 1, 1]),
       );
       _runCommand(state, 'tab');
       await Future<void>.delayed(Duration.zero);
@@ -131,7 +131,7 @@ void main() {
 
       // Shift+Tab outdents inside column 2 only
       state.selection = Selection.collapsed(
-        Position(path: [0, 1, 0, 0], offset: 0),
+        Position(path: [0, 1, 0, 0]),
       );
       _runCommand(state, 'shift+tab');
       await Future<void>.delayed(Duration.zero);
@@ -148,7 +148,7 @@ void main() {
       _runCommand(state, 'ctrl+a');
 
       final sel = state.selection!;
-      expect(sel.start, Position(path: [0, 1, 0], offset: 0));
+      expect(sel.start, Position(path: [0, 1, 0]));
       expect(sel.end, Position(path: [0, 1, 1], offset: 'Right two'.length));
     });
 
@@ -158,7 +158,7 @@ void main() {
         col1Children: [paragraphNode(text: 'Only line')],
       );
       state.selection = Selection(
-        start: Position(path: [0, 1, 0], offset: 0),
+        start: Position(path: [0, 1, 0]),
         end: Position(path: [0, 1, 0], offset: 'Only line'.length),
       );
 

@@ -70,4 +70,15 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 ## K. Final Verification (32)
 
-- [ ] **32. Full test & build verification**: Run regression & legacy-fixture tests, `flutter analyze`, `cargo check`, attempt Linux & Android debug builds if env supports, finalize `PROGRESS.md` honestly with Known Limitations, and add `/docs/CHANGELOG.md` entry.
+- [x] **32. Full test & build verification**: `done` — `flutter analyze --no-pub lib` + 8 test directories reported **0 issues** (`ran in 108.3s`); all **23** Notely unit/widget test paths passed (**102/102** before test-lint cleanup, plus **19/19** re-run on the 3 edited lint-cleaned test files, and **0** Rust edits on branch). See **Known Limitations** below for checks not executed locally (`cargo check` killed after ~7m inside `librocksdb-sys` C++ build; full Linux/Android native builds run on GitHub Actions).
+
+## Known Limitations & Honest Verification Scope
+
+- **Rust workspace (`frontend/rust-lib`)**: `git diff --stat main -- frontend/rust-lib` is empty (zero Rust changes on this branch). Local `cargo check --workspace` stalled inside `librocksdb-sys` C++ compilation (~7m) and was stopped; full Rust & FFI compilation runs in GitHub Actions CI.
+- **Native desktop & Android binary builds**: Android SDK (`~/Android/Sdk`) and prebuilt `jniLibs` / C++ FFI bundles are not configured in this headless container, so `flutter build apk --debug` and `flutter build linux --debug` were not built locally and rely on GitHub Actions workflows.
+- **Runtime / hardware paths tested via mocks/unit contracts only**:
+  - Android `MediaRecorder` / `ACTION_VIDEO_CAPTURE` / `ShortcutManagerCompat` / `AppWidget` (`SyncTasksWidgetProvider`) / biometric & accelerometer shake-to-lock channels.
+  - Linux `arecord` / `parecord` / `ffmpeg` / `v4l2` / `xdotool` subprocess capture & playback binaries.
+  - OpenAI-compatible BYOK `/audio/transcriptions` network uploads (verified mock HTTP serialization only; offline-first when unconfigured).
+  - Live FFI database child-page instantiation & live DB query aggregation inside `testWidgets` (tested with pure-Dart fallback/registry stores & `NotelySheetRegistry`).
+  - `.xlsx` export writes standard OOXML sheets, inline strings, shared strings, cached values, and formulas via `archive` + `xml`; cell visual styling, charts-inside-xlsx XML, and pivot tables are not emitted.

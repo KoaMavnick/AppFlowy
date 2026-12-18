@@ -18,7 +18,7 @@ void main() {
     final items = [
       TimelineScheduleSpan(
         id: 'task_a',
-        start: DateTime(2026, 12, 1),
+        start: DateTime(2026, 12),
         end: DateTime(2026, 12, 3),
         blockedByIds: const ['task_c'], // cycle guard test
       ),
@@ -54,7 +54,7 @@ void main() {
     final lanes = TimelineMath.assignNonOverlappingLanes([
       TimelineScheduleSpan(
         id: '1',
-        start: DateTime(2026, 12, 1),
+        start: DateTime(2026, 12),
         end: DateTime(2026, 12, 5),
       ),
       TimelineScheduleSpan(
