@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:appflowy/generated/flowy_svgs.g.dart';
@@ -48,6 +49,7 @@ class FlowyNavigation extends StatelessWidget {
         child: Row(
           children: [
             _renderCollapse(context),
+            _renderHistoryButtons(context),
             Selector<NavigationNotifier, List<NavigationItem>>(
               selector: (context, notifier) => notifier.navigationItems,
               builder: (ctx, items, child) => Expanded(
@@ -59,6 +61,47 @@ class FlowyNavigation extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _renderHistoryButtons(BuildContext context) {
+    final notifier = context.watch<PageNotifier>();
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FlowyIconButton(
+          width: 24,
+          tooltipText: 'Back (Alt+Left)',
+          radius: const BorderRadius.all(Radius.circular(6)),
+          icon: Icon(
+            Icons.arrow_back_rounded,
+            size: 16,
+            color: notifier.canGoBack
+                ? theme.colorScheme.onSurface
+                : theme.disabledColor,
+          ),
+          onPressed: notifier.canGoBack
+              ? () => unawaited(notifier.navigateBack())
+              : null,
+        ),
+        FlowyIconButton(
+          width: 24,
+          tooltipText: 'Forward (Alt+Right)',
+          radius: const BorderRadius.all(Radius.circular(6)),
+          icon: Icon(
+            Icons.arrow_forward_rounded,
+            size: 16,
+            color: notifier.canGoForward
+                ? theme.colorScheme.onSurface
+                : theme.disabledColor,
+          ),
+          onPressed: notifier.canGoForward
+              ? () => unawaited(notifier.navigateForward())
+              : null,
+        ),
+        const SizedBox(width: 4),
+      ],
     );
   }
 

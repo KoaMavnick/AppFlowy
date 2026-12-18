@@ -207,6 +207,28 @@ class _HomeHotKeysState extends State<HomeHotKeys> {
       keyDownHandler: (_) => createNewPageNotifier.value++,
     ),
 
+    // Navigation history Back (Alt+Left) & Forward (Alt+Right)
+    HotKeyItem(
+      hotKey: HotKey(
+        KeyCode.arrowLeft,
+        modifiers: [KeyModifier.alt],
+        scope: HotKeyScope.inapp,
+      ),
+      keyDownHandler: (_) {
+        getIt<TabsBloc>().state.currentPageManager.notifier.navigateBack();
+      },
+    ),
+    HotKeyItem(
+      hotKey: HotKey(
+        KeyCode.arrowRight,
+        modifiers: [KeyModifier.alt],
+        scope: HotKeyScope.inapp,
+      ),
+      keyDownHandler: (_) {
+        getIt<TabsBloc>().state.currentPageManager.notifier.navigateForward();
+      },
+    ),
+
     // Open settings dialog
     openSettingsHotKey(context),
   ];

@@ -12,6 +12,8 @@ import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/theme_extension.dart';
 import 'package:appflowy/workspace/application/home/home_setting_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/navigation.dart';
 import 'package:appflowy/workspace/presentation/home/tabs/tabs_manager.dart';
@@ -19,9 +21,11 @@ import 'package:appflowy/workspace/presentation/home/toast.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/user_profile.pb.dart';
+import 'package:appflowy_result/appflowy_result.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -57,13 +61,25 @@ class HomeStack extends StatefulWidget {
 class _HomeStackState extends State<HomeStack> with WindowListener {
   int selectedIndex = 0;
 
+  void _handleMouseHistoryButton(PointerDownEvent event, TabsState state) {
+    final notifier = state.currentPageManager.notifier;
+    if ((event.buttons & kBackMouseButton) != 0) {
+      unawaited(notifier.navigateBack());
+    } else if ((event.buttons & kForwardMouseButton) != 0) {
+      unawaited(notifier.navigateForward());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocProvider<TabsBloc>.value(
       value: getIt<TabsBloc>(),
       child: BlocBuilder<TabsBloc, TabsState>(
-        builder: (context, state) => Column(
-          children: [
+        builder: (context, state) => Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (e) => _handleMouseHistoryButton(e, state),
+          child: Column(
+            children: [
             if (UniversalPlatform.isWindows)
               WindowTitleBar(leftChildren: [_buildToggleMenuButton(context)]),
             Padding(
@@ -114,9 +130,10 @@ class _HomeStackState extends State<HomeStack> with WindowListener {
                       ),
                     )
                     .toList(),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -613,11 +630,58 @@ abstract mixin class NavigationItem {
   NavigationCallback get action => (id) => throw UnimplementedError();
 }
 
+/// Tracks per-pane / per-tab Back and Forward view navigation history.
+class PageNavigationHistory {
+  PageNavigationHistory({this.maxEntries = 50});
+
+  final int maxEntries;
+  final List<String> _entries = <String>[];
+  int _cursor = -1;
+
+  bool get canGoBack => _cursor > 0;
+  bool get canGoForward => _cursor >= 0 && _cursor < _entries.length - 1;
+  String? get currentId =>
+      (_cursor >= 0 && _cursor < _entries.length) ? _entries[_cursor] : null;
+
+  void push(String viewId) {
+    if (viewId.isEmpty) return;
+    if (currentId == viewId) return;
+    if (_cursor >= 0 && _cursor < _entries.length - 1) {
+      _entries.removeRange(_cursor + 1, _entries.length);
+    }
+    _entries.add(viewId);
+    if (_entries.length > maxEntries) {
+      _entries.removeAt(0);
+    }
+    _cursor = _entries.length - 1;
+  }
+
+  String? stepBack() {
+    if (!canGoBack) return null;
+    _cursor--;
+    return _entries[_cursor];
+  }
+
+  String? stepForward() {
+    if (!canGoForward) return null;
+    _cursor++;
+    return _entries[_cursor];
+  }
+}
+
 class PageNotifier extends ChangeNotifier {
   PageNotifier({Plugin? plugin})
-      : _plugin = plugin ?? makePlugin(pluginType: PluginType.blank);
+      : _plugin = plugin ?? makePlugin(pluginType: PluginType.blank) {
+    if (_plugin.id.isNotEmpty) {
+      history.push(_plugin.id);
+    }
+  }
 
   Plugin _plugin;
+  final PageNavigationHistory history = PageNavigationHistory();
+
+  bool get canGoBack => history.canGoBack;
+  bool get canGoForward => history.canGoForward;
 
   Widget get titleWidget => _plugin.widgetBuilder.leftBarItem;
 
@@ -631,9 +695,14 @@ class PageNotifier extends ChangeNotifier {
     Plugin newPlugin, {
     required bool setLatest,
     bool disposeExisting = true,
+    bool fromHistory = false,
   }) {
     if (newPlugin.id != plugin.id && disposeExisting) {
       _plugin.dispose();
+    }
+
+    if (!fromHistory && newPlugin.id.isNotEmpty) {
+      history.push(newPlugin.id);
     }
 
     // Set the plugin view as the latest view.
@@ -643,6 +712,28 @@ class PageNotifier extends ChangeNotifier {
 
     _plugin = newPlugin;
     notifyListeners();
+  }
+
+  Future<bool> navigateBack({bool setLatest = true}) async {
+    final targetId = history.stepBack();
+    if (targetId == null) return false;
+    final view = await ViewBackendService.getView(targetId)
+        .fold<ViewPB?>((v) => v, (_) => null);
+    if (view == null) return false;
+    final plugin = view.plugin()..init();
+    setPlugin(plugin, setLatest: setLatest, fromHistory: true);
+    return true;
+  }
+
+  Future<bool> navigateForward({bool setLatest = true}) async {
+    final targetId = history.stepForward();
+    if (targetId == null) return false;
+    final view = await ViewBackendService.getView(targetId)
+        .fold<ViewPB?>((v) => v, (_) => null);
+    if (view == null) return false;
+    final plugin = view.plugin()..init();
+    setPlugin(plugin, setLatest: setLatest, fromHistory: true);
+    return true;
   }
 
   Plugin get plugin => _plugin;
@@ -865,47 +956,78 @@ class HomeSecondaryTopBar extends StatelessWidget {
           horizontal: HomeInsets.topBarTitleHorizontalPadding,
           vertical: HomeInsets.topBarTitleVerticalPadding,
         ),
-        child: Row(
-          children: [
-            FlowyIconButton(
-              width: 24,
-              tooltipText: LocaleKeys.sideBar_closeSidebar.tr(),
-              radius: const BorderRadius.all(Radius.circular(8.0)),
-              icon: const FlowySvg(
-                FlowySvgs.show_menu_s,
-                size: Size.square(16),
+        child: Consumer<PageNotifier>(
+          builder: (context, secondaryNotifier, _) => Row(
+            children: [
+              FlowyIconButton(
+                width: 24,
+                tooltipText: LocaleKeys.sideBar_closeSidebar.tr(),
+                radius: const BorderRadius.all(Radius.circular(8.0)),
+                icon: const FlowySvg(
+                  FlowySvgs.show_menu_s,
+                  size: Size.square(16),
+                ),
+                onPressed: () {
+                  getIt<TabsBloc>().add(const TabsEvent.closeSecondaryPlugin());
+                },
               ),
-              onPressed: () {
-                getIt<TabsBloc>().add(const TabsEvent.closeSecondaryPlugin());
-              },
-            ),
-            const HSpace(8.0),
-            FlowyIconButton(
-              width: 24,
-              tooltipText: LocaleKeys.sideBar_expandSidebar.tr(),
-              radius: const BorderRadius.all(Radius.circular(8.0)),
-              icon: const FlowySvg(
-                FlowySvgs.full_view_s,
-                size: Size.square(16),
+              const HSpace(6.0),
+              FlowyIconButton(
+                width: 24,
+                tooltipText: LocaleKeys.sideBar_expandSidebar.tr(),
+                radius: const BorderRadius.all(Radius.circular(8.0)),
+                icon: const FlowySvg(
+                  FlowySvgs.full_view_s,
+                  size: Size.square(16),
+                ),
+                onPressed: () {
+                  getIt<TabsBloc>().add(const TabsEvent.expandSecondaryPlugin());
+                },
               ),
-              onPressed: () {
-                getIt<TabsBloc>().add(const TabsEvent.expandSecondaryPlugin());
-              },
-            ),
-            Expanded(
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: ChangeNotifierProvider.value(
-                  value: Provider.of<PageNotifier>(context, listen: false),
-                  child: Consumer(
-                    builder: (_, PageNotifier notifier, __) =>
-                        notifier.plugin.widgetBuilder.rightBarItem ??
-                        const SizedBox.shrink(),
-                  ),
+              const HSpace(6.0),
+              FlowyIconButton(
+                width: 24,
+                tooltipText: 'Back (Alt+Left)',
+                radius: const BorderRadius.all(Radius.circular(6.0)),
+                icon: Icon(
+                  Icons.arrow_back_rounded,
+                  size: 15,
+                  color: secondaryNotifier.canGoBack
+                      ? Theme.of(context).colorScheme.onSurface
+                      : Theme.of(context).disabledColor,
+                ),
+                onPressed: secondaryNotifier.canGoBack
+                    ? () => unawaited(
+                          secondaryNotifier.navigateBack(setLatest: false),
+                        )
+                    : null,
+              ),
+              FlowyIconButton(
+                width: 24,
+                tooltipText: 'Forward (Alt+Right)',
+                radius: const BorderRadius.all(Radius.circular(6.0)),
+                icon: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 15,
+                  color: secondaryNotifier.canGoForward
+                      ? Theme.of(context).colorScheme.onSurface
+                      : Theme.of(context).disabledColor,
+                ),
+                onPressed: secondaryNotifier.canGoForward
+                    ? () => unawaited(
+                          secondaryNotifier.navigateForward(setLatest: false),
+                        )
+                    : null,
+              ),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: secondaryNotifier.plugin.widgetBuilder.rightBarItem ??
+                      const SizedBox.shrink(),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
