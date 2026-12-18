@@ -171,7 +171,10 @@ class _DatabaseDashboardPageState extends State<DatabaseDashboardPage> {
                             switch (k) {
                               NotelyChartKind.bar => Icons.bar_chart_rounded,
                               NotelyChartKind.line => Icons.show_chart_rounded,
+                              NotelyChartKind.area => Icons.area_chart_rounded,
                               NotelyChartKind.donut => Icons.pie_chart_rounded,
+                              NotelyChartKind.scatter =>
+                                Icons.scatter_plot_rounded,
                               NotelyChartKind.kpi => Icons.numbers_rounded,
                             },
                             size: 16,
