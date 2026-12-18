@@ -3,6 +3,7 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/selection_menu/mobile_selection_menu_item.dart';
 import 'package:appflowy/plugins/calendar_meetings/calendar_meetings_block.dart';
 import 'package:appflowy/plugins/productivity/productivity_blocks.dart';
+import 'package:appflowy/plugins/spreadsheet/sheet_block_component.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/base/selectable_svg_widget.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/chart_embed_block_component.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/html_embed_block_component.dart';
@@ -148,6 +149,7 @@ MobileSelectionMenuItem advancedMobileSlashMenuItem = MobileSelectionMenuItem(
     tabbedBlockSlashMenuItem,
     mermaidBlockSlashMenuItem,
     htmlEmbedSlashMenuItem,
+    sheetSlashMenuItem,
     chartEmbedSlashMenuItem,
     calendarMeetingsSlashMenuItem,
     globalTasksSlashMenuItem,

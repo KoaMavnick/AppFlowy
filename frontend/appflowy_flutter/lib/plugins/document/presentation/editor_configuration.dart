@@ -493,6 +493,9 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
     NotelyCardGroupBlockKeys.type: NotelyCardGroupBlockComponentBuilder(
       configuration: configuration,
     ),
+    SheetBlockKeys.type: SheetBlockComponentBuilder(
+      configuration: configuration,
+    ),
     ...NotelyWritingFormats.buildBlockBuilders(configuration),
   };
 

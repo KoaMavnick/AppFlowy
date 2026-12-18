@@ -64,7 +64,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 
 ## J. Spreadsheets and Charts (29-31)
 
-- [ ] **29. Proper Spreadsheet Sheet view/type**: Cell refs, ranges, formula bar, formula engine (`SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `IF`, `VLOOKUP`/`XLOOKUP`, `SUMIF`, `ROUND`, date/text fns), relative/`$` absolute refs, fill-down, multi-tabs, formats (number/currency/date/percent), freeze rows/cols, sort/filter, resize col/row cursors, drag range select, CSV/TSV copy-paste, CSV & XLSX import/export.
+- [x] **29. Proper Spreadsheet Sheet view/type**: (`done` - `.xlsx` preserves formulas/values/tabs without cell styles/pivot tables) Added `NotelySheetDocument`/`NotelySheetTab`, `SpreadsheetFormulaEngine` (35+ functions: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `IF`, `VLOOKUP`, `HLOOKUP`, `XLOOKUP`, `INDEX`, `MATCH`, `SUMIF`, `COUNTIF`, `ROUND`, date/text fns; `$` anchors + fill-down; cross-tab refs; `#CYCLE!`/`#DIV/0!`), `SpreadsheetIo` (CSV/TSV copy/paste + pure-Dart `.xlsx` ZIP/XML), and `SheetBlockWidget` (frozen headers, drag resize col/row handles, range select, sort/filter, multi-tabs, `NotelyPageKind.sheet` + `/sheet`) (`spreadsheet_engine_and_ui_test.dart` 5/5 pass).
 - [ ] **30. `shadcn/ui`-styled Charts**: Bar, line, area, donut/pie, scatter, KPI number cards bound live to sheet ranges or DB views; clean minimal axes/gridlines, muted theme+accent palette, tooltips, legend, rounded bar corners; resizable (width+height + optional aspect lock) in pages/dashboards/columns/cards; light/dark/mobile.
 - [ ] **31. Sheet & Chart templates**: Support saving/instantiating spreadsheets and bound charts as templates (e.g. finance tracker with chart).
 

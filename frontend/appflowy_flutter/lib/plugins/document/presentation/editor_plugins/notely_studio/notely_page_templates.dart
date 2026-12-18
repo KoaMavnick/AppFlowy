@@ -4,6 +4,7 @@ import 'package:appflowy/plugins/document/application/document_data_pb_extension
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/mind_map_canvas_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/notely_writing_formats.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_studio/visual_wiki_board_block.dart';
+import 'package:appflowy/plugins/spreadsheet/sheet_block_component.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -17,6 +18,7 @@ enum NotelyPageKind {
   visualWiki('Visual Wiki Board', Icons.dashboard_customize_rounded),
   screenplay('Screenplay', Icons.movie_creation_outlined),
   novel('Novel / Fiction manuscript', Icons.menu_book_rounded),
+  sheet('Spreadsheet', Icons.grid_on_rounded),
   calendar('Calendar & Meetings', Icons.event_note_rounded);
 
   const NotelyPageKind(this.label, this.icon);
@@ -36,6 +38,8 @@ enum NotelyPageKind {
         return 'Untitled Screenplay';
       case NotelyPageKind.novel:
         return 'Untitled Novel';
+      case NotelyPageKind.sheet:
+        return 'Untitled Sheet';
       case NotelyPageKind.calendar:
         return 'Calendar & Meetings';
     }
@@ -71,6 +75,8 @@ class NotelyPageTemplates {
         doc.insert([0], NotelyWritingFormats.screenplayTemplate());
       case NotelyPageKind.novel:
         doc.insert([0], NotelyWritingFormats.novelTemplate());
+      case NotelyPageKind.sheet:
+        doc.insert([0], [sheetBlockNode(standalone: true)]);
       case NotelyPageKind.calendar:
         doc.insert([0], [calendarMeetingsBlockNode()]);
     }
