@@ -8,18 +8,18 @@ import 'package:appflowy/shared/popup_menu/appflowy_popup_menu.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/reminder/reminder_bloc.dart';
 import 'package:appflowy/util/theme_extension.dart';
-import 'package:appflowy/workspace/presentation/notifications/number_red_dot.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import 'home/mobile_home_page.dart';
 import 'search/mobile_search_page.dart';
+
+const String mobileSettingsTabRoute = '/settings_tab';
 
 enum BottomNavigationBarActionType {
   home,
@@ -37,14 +37,14 @@ enum BottomNavigationBarItemType {
   home,
   search,
   add,
-  notification;
+  settings;
 
   String get label => name;
   String? get routeName {
     return switch (this) {
       home => MobileHomeScreen.routeName,
       search => MobileSearchScreen.routeName,
-      notification => MobileNotificationsScreenV2.routeName,
+      settings => mobileSettingsTabRoute,
       add => null,
     };
   }
@@ -58,7 +58,7 @@ enum BottomNavigationBarItemType {
       home => const FlowySvg(FlowySvgs.m_home_unselected_m),
       search => const FlowySvg(FlowySvgs.m_home_search_icon_m),
       add => const FlowySvg(FlowySvgs.m_home_add_m),
-      notification => const _NotificationNavigationBarItemIcon(),
+      settings => const Icon(Icons.settings_outlined, size: 22),
     };
   }
 
@@ -68,7 +68,7 @@ enum BottomNavigationBarItemType {
       search =>
         const FlowySvg(FlowySvgs.m_home_search_icon_active_m, blendMode: null),
       add => null,
-      notification => const _NotificationNavigationBarItemIcon(isActive: true),
+      settings => const Icon(Icons.settings_rounded, size: 22),
     };
   }
 
@@ -169,51 +169,6 @@ class _MobileBottomNavigationBarState extends State<MobileBottomNavigationBar> {
   }
 }
 
-class _NotificationNavigationBarItemIcon extends StatelessWidget {
-  const _NotificationNavigationBarItemIcon({
-    this.isActive = false,
-  });
-
-  final bool isActive;
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocProvider.value(
-      value: getIt<ReminderBloc>(),
-      child: BlocBuilder<ReminderBloc, ReminderState>(
-        builder: (context, state) {
-          final hasUnreads = state.reminders.any(
-            (reminder) => !reminder.isRead,
-          );
-          return SizedBox(
-            width: 40,
-            height: 40,
-            child: Stack(
-              children: [
-                Center(
-                  child: isActive
-                      ? const FlowySvg(
-                          FlowySvgs.m_home_active_notification_m,
-                          blendMode: null,
-                        )
-                      : const FlowySvg(
-                          FlowySvgs.m_home_notification_m,
-                        ),
-                ),
-                if (hasUnreads)
-                  const Align(
-                    alignment: Alignment.topRight,
-                    child: NumberedRedDot.mobile(),
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
 class _HomePageNavigationBar extends StatelessWidget {
   const _HomePageNavigationBar({
     required this.navigationShell,
@@ -275,8 +230,6 @@ class _HomePageNavigationBar extends StatelessWidget {
       // show an add dialog
       mobileCreateNewPageNotifier.value = ViewLayoutPB.Document;
       return;
-    } else if (label == BottomNavigationBarItemType.notification.label) {
-      getIt<ReminderBloc>().add(const ReminderEvent.refresh());
     }
     bottomNavigationBarItemType.value = label;
     // When navigating to a new branch, it's recommended to use the goBranch

@@ -25,11 +25,11 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 - [x] **8. Back/forward navigation history** (`done`): Added per-tab & per-split-pane `PageNavigationHistory` on `PageNotifier`, Back/Forward buttons in both `FlowyNavigation` and `HomeSecondaryTopBar`, `Alt+Left`/`Alt+Right` shortcuts (`hotkeys.dart`), and desktop mouse side-button navigation (`page_history_test.dart` 2/2 pass).
 - [x] **9. Tabs and split view on desktop** (`done`): Added `Ctrl+click` / middle-click open in new tab, middle-click close tab, drag-to-reorder `TabsManager` + `TabSessionCodec` persistence/restore on startup, `"Open in split view"` from sidebar/tab menus with `280px` min draggable divider, and mobile recent page switcher (`tabs_reorder_persist_test.dart` 2/2 pass).
 - [x] **10. Searchable "New page" dropdown** (`done`): Replaced static popup menu with `SearchableNewPageMenu` popover containing autofocus search field, live category/template filtering, and `ArrowUp`/`ArrowDown`/`Enter`/`Escape` navigation (`searchable_new_page_menu_test.dart` passes).
-- [ ] **11. Ctrl+Q quit & Android "Shake to lock"**: `Ctrl+Q` flushes unsaved edits before quitting on desktop; optional Android `"Shake to lock"` setting with sensitivity slider that safely preserves data before locking/backgrounding.
+- [x] **11. Ctrl+Q quit & Android "Shake to lock"** (`done`): Added desktop `Ctrl+Q`/`Cmd+Q` flush+quit (`flushAndQuitNotely` in `hotkeys.dart`) and Android native accelerometer `ShakeToLockService` + Kotlin sensor/background channels (`MainActivity.kt`), sensitivity slider in `NotelySecuritySettingsSection` & mobile settings (`shake_to_lock_test.dart` 3/3 pass).
 
 ## D. Mobile Home and Shortcuts (12-16)
 
-- [ ] **12. Mobile bottom nav: Notifications -> Settings**: Replace Notifications tab with Settings at the same slot and move notifications list into Settings / top bar.
+- [x] **12. Mobile bottom nav: Notifications -> Settings** (`done`): Replaced 4th bottom navigation tab with Settings (`Icons.settings_outlined` -> `mobileSettingsTabRoute`) and added Notifications & Reminders Inbox entries inside `NotificationsSettingGroup` and `MobileHomePageHeader` (`bottom_nav_settings_test.dart` 2/2 pass).
 - [ ] **13. Mobile Spaces/Home page**: Model on Notion mobile home (Recents card carousel, collapsible Private/Projects dropdown/Favorites sections, Browse templates entry).
 - [ ] **14. Dedicated mobile To-do view**: All tasks view (today, upcoming, by list), quick add, tap complete, swipe delete + undo, inline edit.
 - [ ] **15. Android pinned home-screen shortcuts**: `"Add to home screen"` rendering page emoji/icon as Android pinned/dynamic launcher shortcuts with deep-link navigation (including cold start and after unlock).

@@ -62,6 +62,7 @@ GoRouter generateRouter(Widget child) {
       if (UniversalPlatform.isMobile) ...[
         // settings
         _mobileHomeSettingPageRoute(),
+        _mobileNotificationsPageRoute(),
         _mobileCloudSettingAppFlowyCloudPageRoute(),
         _mobileLaunchSettingsPageRoute(),
         _mobileFeatureFlagPageRoute(),
@@ -155,7 +156,7 @@ StatefulShellRoute _mobileHomeScreenWithNavigationBarRoute() {
           name = MobileFavoriteScreen.routeName;
           break;
         case 3:
-          name = MobileNotificationsScreenV2.routeName;
+          name = mobileSettingsTabRoute;
           break;
       }
       return MaterialExtendedPage(
@@ -202,16 +203,29 @@ StatefulShellRoute _mobileHomeScreenWithNavigationBarRoute() {
       StatefulShellBranch(
         routes: <RouteBase>[
           GoRoute(
-            name: MobileNotificationsScreenV2.routeName,
-            path: MobileNotificationsScreenV2.routeName,
+            name: mobileSettingsTabRoute,
+            path: mobileSettingsTabRoute,
             pageBuilder: (context, state) => MaterialExtendedPage(
-              child: const MobileNotificationsScreenV2(),
-              name: MobileNotificationsScreenV2.routeName,
+              child: const MobileHomeSettingPage(),
+              name: mobileSettingsTabRoute,
             ),
           ),
         ],
       ),
     ],
+  );
+}
+
+GoRoute _mobileNotificationsPageRoute() {
+  return GoRoute(
+    parentNavigatorKey: AppGlobals.rootNavKey,
+    path: MobileNotificationsScreenV2.routeName,
+    pageBuilder: (context, state) {
+      return MaterialExtendedPage(
+        child: const MobileNotificationsScreenV2(),
+        name: MobileNotificationsScreenV2.routeName,
+      );
+    },
   );
 }
 

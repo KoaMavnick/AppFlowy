@@ -3,7 +3,6 @@ import 'package:appflowy/mobile/presentation/mobile_bottom_navigation_bar.dart';
 import 'package:appflowy/shared/popup_menu/appflowy_popup_menu.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/startup/tasks/af_navigator_observer.dart';
-import 'package:appflowy/user/application/reminder/reminder_bloc.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:flutter/material.dart';
@@ -84,9 +83,6 @@ class _MobileSearchTextfieldState extends State<MobileSearchTextfield>
                         BottomNavigationBarItemType.values.byName(lastPage);
                     if (label == BottomNavigationBarItemType.search) {
                       label = BottomNavigationBarItemType.home;
-                    }
-                    if (label == BottomNavigationBarItemType.notification) {
-                      getIt<ReminderBloc>().add(const ReminderEvent.refresh());
                     }
                     bottomNavigationBarItemType.value = label.label;
                     final routeName = label.routeName;

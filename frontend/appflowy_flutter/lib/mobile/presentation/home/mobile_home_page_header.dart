@@ -4,6 +4,7 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/base/animated_gesture.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/home/workspaces/workspace_menu_bottom_sheet.dart';
+import 'package:appflowy/mobile/presentation/notifications/mobile_notifications_screen.dart';
 import 'package:appflowy/plugins/base/emoji/emoji_picker_screen.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
 import 'package:appflowy/shared/icon_emoji_picker/tab.dart';
@@ -49,7 +50,16 @@ class MobileHomePageHeader extends StatelessWidget {
                       : _MobileUser(userProfile: userProfile),
                 ),
                 const _MobileSyncStatusChip(),
-                const HSpace(6.0),
+                IconButton(
+                  tooltip: 'Notifications',
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                  icon: const Icon(Icons.notifications_none_rounded, size: 20),
+                  onPressed: () =>
+                      context.push(MobileNotificationsScreenV2.routeName),
+                ),
                 HomePageSettingsPopupMenu(
                   userProfile: userProfile,
                 ),

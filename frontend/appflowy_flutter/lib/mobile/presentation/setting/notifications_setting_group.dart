@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/mobile/presentation/notifications/mobile_notifications_screen.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:go_router/go_router.dart';
 
 import 'widgets/widgets.dart';
 
@@ -22,6 +24,11 @@ class _NotificationsSettingGroupState extends State<NotificationsSettingGroup> {
     return MobileSettingGroup(
       groupTitle: LocaleKeys.notificationHub_title.tr(),
       settingItemList: [
+        MobileSettingItem(
+          name: 'Notifications & Reminders Inbox',
+          trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+          onTap: () => context.push(MobileNotificationsScreenV2.routeName),
+        ),
         MobileSettingItem(
           name: LocaleKeys.settings_mobile_pushNotifications.tr(),
           trailing: Switch.adaptive(
