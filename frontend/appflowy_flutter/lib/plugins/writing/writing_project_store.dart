@@ -384,12 +384,12 @@ class WritingProjectCoordinator {
           ]
         : [
             const WritingScene(
-              id: 'scene_1',
-              chapterTitle: 'Chapter 1: Beginnings',
-              title: 'Scene 1: Arrival',
-              synopsis: 'Introduce the protagonist and the ordinary world.',
+              id: 'manuscript_1',
+              chapterTitle: 'Manuscript',
+              title: 'Manuscript',
+              synopsis: 'Continuous single manuscript document.',
               bodyText:
-                  'The morning train pulled into the fog-shrouded platform twenty minutes late. Maya tightened her grip on the leather satchel and stepped into the cold air.',
+                  '# Chapter 1: Beginnings\n\n## Scene 1: Arrival\n\nThe morning train pulled into the fog-shrouded platform twenty minutes late. Maya tightened her grip on the leather satchel and stepped into the cold air.\n\n* * *\n\n## Scene 2\n\n',
             ),
           ];
 
@@ -525,9 +525,9 @@ class WritingProjectCoordinator {
           viewIcon: EmojiIconData.emoji(icon),
         );
 
-        // Also populate real rich-text sub-scene document views inside
-        // Manuscript / Script so the sidebar expands all the way to individual scenes!
-        if (sectionKey == 'manuscript' || sectionKey == 'script') {
+        // Populate sub-scene views in sidebar only if project intentionally has multiple split docs.
+        if ((sectionKey == 'manuscript' || sectionKey == 'script') &&
+            project.scenes.length > 1) {
           for (final scene in project.scenes) {
             final sceneNodes = project.type == WritingProjectType.screenplay
                 ? NotelyWritingFormats.screenplayTemplate()

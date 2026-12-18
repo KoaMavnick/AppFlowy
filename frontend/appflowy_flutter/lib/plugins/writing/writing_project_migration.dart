@@ -398,6 +398,99 @@ class WritingProjectMigration {
     }
   }
 
+  static const String mergeBackupPrefix = 'notely_manuscript_merge_bak_';
+
+  static Future<bool> hasMergeBackup(String projectId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$mergeBackupPrefix$projectId');
+    return raw != null && raw.isNotEmpty;
+  }
+
+  /// Optional, reversible merge combining legacy split novel documents into ONE
+  /// continuous manuscript document after writing a timestamped backup of the
+  /// original documents list.
+  static Future<WritingProject> mergeNovelDocumentsIntoOne(
+    WritingProject project, {
+    Directory? backupDir,
+  }) async {
+    final novelDocs = project.activeDocuments
+        .where((d) => d.type == ProjectDocumentType.novel)
+        .toList()
+      ..sort((a, b) => a.order.compareTo(b.order));
+    if (novelDocs.length <= 1) return project;
+
+    final prefs = await SharedPreferences.getInstance();
+    final backupPayload = jsonEncode({
+      'projectId': project.id,
+      'backedUpAtIso': DateTime.now().toIso8601String(),
+      'documents': project.documents.map((d) => d.toJson()).toList(),
+    });
+    await prefs.setString('$mergeBackupPrefix${project.id}', backupPayload);
+
+    if (backupDir != null) {
+      try {
+        if (!await backupDir.exists()) {
+          await backupDir.create(recursive: true);
+        }
+        final ts = DateTime.now().millisecondsSinceEpoch;
+        await File(
+          p.join(backupDir.path, 'manuscript_merge_${project.id}_$ts.json'),
+        ).writeAsString(backupPayload);
+      } catch (e) {
+        Log.warn('[WritingMigration] Merge file backup skipped: $e');
+      }
+    }
+
+    final buffer = StringBuffer();
+    for (int i = 0; i < novelDocs.length; i++) {
+      final d = novelDocs[i];
+      if (i > 0) buffer.write('\n\n* * *\n\n');
+      final body = d.contentText.trim();
+      final headingPrefix = body.startsWith('#') ? '' : '# ${d.name}\n\n';
+      buffer.write('$headingPrefix$body');
+    }
+
+    final combined = ProjectDocument(
+      id: 'manuscript_${project.id}',
+      type: ProjectDocumentType.novel,
+      name: 'Manuscript',
+      status: novelDocs.first.status,
+      synopsis: novelDocs
+          .map((d) => d.synopsis)
+          .where((s) => s.trim().isNotEmpty)
+          .join('\n'),
+      contentText: buffer.toString(),
+      updatedAtIso: DateTime.now().toIso8601String(),
+    );
+
+    final nonNovel = project.documents
+        .where((d) => d.type != ProjectDocumentType.novel)
+        .toList();
+
+    return project.copyWith(documents: [combined, ...nonNovel]);
+  }
+
+  /// Restores the pre-merge split novel documents from local backup.
+  static Future<WritingProject?> restoreMergedManuscriptBackup(
+    WritingProject currentProject,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$mergeBackupPrefix${currentProject.id}');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final docsRaw = map['documents'] as List<dynamic>? ?? const [];
+      final restoredDocs = docsRaw
+          .whereType<Map<String, dynamic>>()
+          .map(ProjectDocument.fromJson)
+          .toList();
+      if (restoredDocs.isEmpty) return null;
+      return currentProject.copyWith(documents: restoredDocs);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static String _extractNodePlainText(Map<String, dynamic> node) {
     final data = node['data'];
     if (data is Map<String, dynamic>) {

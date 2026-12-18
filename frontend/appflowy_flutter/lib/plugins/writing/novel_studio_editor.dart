@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:appflowy/plugins/writing/world_docs_and_mentions.dart';
+import 'package:appflowy/plugins/writing/writing_project_migration.dart';
 import 'package:appflowy/plugins/writing/writing_project_models.dart';
 import 'package:appflowy/plugins/writing/writing_project_store.dart';
 import 'package:appflowy/plugins/writing/writing_v2_models.dart';
@@ -128,6 +129,110 @@ class EpubBookCompiler {
   }
 }
 
+class ManuscriptOutlineEntry {
+  const ManuscriptOutlineEntry({
+    required this.title,
+    required this.level,
+    required this.startOffset,
+    required this.endOffset,
+    this.isSceneBreak = false,
+  });
+
+  final String title;
+  final int level; // 1 = # Chapter, 2 = ## Scene, 3 = ### Heading
+  final int startOffset;
+  final int endOffset;
+  final bool isSceneBreak;
+}
+
+/// Parses `# Chapters`, `## Scenes`, `### Subheadings`, and `* * *` scene breaks
+/// from ONE continuous manuscript document, plus pure chapter slice reordering.
+class ManuscriptHeadingParser {
+  const ManuscriptHeadingParser._();
+
+  static List<ManuscriptOutlineEntry> parseOutline(String text) {
+    if (text.isEmpty) return const [];
+    final entries = <ManuscriptOutlineEntry>[];
+    final lines = text.split('\n');
+    int offset = 0;
+    for (int i = 0; i < lines.length; i++) {
+      final raw = lines[i];
+      final trimmed = raw.trim();
+      final lineEnd = offset + raw.length;
+      if (trimmed.startsWith('### ')) {
+        entries.add(
+          ManuscriptOutlineEntry(
+            title: trimmed.substring(4).trim(),
+            level: 3,
+            startOffset: offset,
+            endOffset: lineEnd,
+          ),
+        );
+      } else if (trimmed.startsWith('## ')) {
+        entries.add(
+          ManuscriptOutlineEntry(
+            title: trimmed.substring(3).trim(),
+            level: 2,
+            startOffset: offset,
+            endOffset: lineEnd,
+          ),
+        );
+      } else if (trimmed.startsWith('# ')) {
+        entries.add(
+          ManuscriptOutlineEntry(
+            title: trimmed.substring(2).trim(),
+            level: 1,
+            startOffset: offset,
+            endOffset: lineEnd,
+          ),
+        );
+      } else if (trimmed == '* * *' || trimmed == '***') {
+        entries.add(
+          ManuscriptOutlineEntry(
+            title: 'Scene break',
+            level: 2,
+            startOffset: offset,
+            endOffset: lineEnd,
+            isSceneBreak: true,
+          ),
+        );
+      }
+      offset = lineEnd + 1;
+    }
+    return entries;
+  }
+
+  /// Extracts top-level `# Heading` chapters so dragging an entry in the outline
+  /// reorders that section inside the single continuous manuscript without
+  /// splitting into multiple documents.
+  static String reorderTopLevelChapters(
+    String text,
+    int oldChapterIndex,
+    int newChapterIndex,
+  ) {
+    final headings =
+        parseOutline(text).where((e) => e.level == 1 && !e.isSceneBreak).toList();
+    if (headings.length < 2) return text;
+    if (oldChapterIndex < 0 || oldChapterIndex >= headings.length) return text;
+    var target = newChapterIndex;
+    if (target > oldChapterIndex) target--;
+    if (target < 0 || target >= headings.length || target == oldChapterIndex) {
+      return text;
+    }
+
+    final preamble = text.substring(0, headings.first.startOffset);
+    final slices = <String>[];
+    for (int i = 0; i < headings.length; i++) {
+      final start = headings[i].startOffset;
+      final end = i + 1 < headings.length ? headings[i + 1].startOffset : text.length;
+      slices.add(text.substring(start, end).trimRight());
+    }
+    final moved = slices.removeAt(oldChapterIndex);
+    slices.insert(target, moved);
+    return '$preamble${slices.join('\n\n')}'.trimRight();
+  }
+}
+
 enum _NovelViewMode { editor, corkboard, outline }
 
 class NovelStudioEditor extends StatefulWidget {
@@ -153,6 +258,7 @@ class _NovelStudioEditorState extends State<NovelStudioEditor> {
   bool _showInspector = true;
   bool _distractionFree = false;
   bool _typewriterScroll = false;
+  bool _hasMergeBackup = false;
   String _fontFamily = 'serif'; // 'serif' | 'sans' | 'monospace'
   double _fontSize = 16;
   double _lineHeight = 1.65;
@@ -168,6 +274,14 @@ class _NovelStudioEditorState extends State<NovelStudioEditor> {
   void initState() {
     super.initState();
     _syncControllers();
+    _checkMergeBackup();
+  }
+
+  Future<void> _checkMergeBackup() async {
+    final has = await WritingProjectMigration.hasMergeBackup(widget.project.id);
+    if (mounted && has != _hasMergeBackup) {
+      setState(() => _hasMergeBackup = has);
+    }
   }
 
   @override
@@ -438,9 +552,198 @@ class _NovelStudioEditorState extends State<NovelStudioEditor> {
     }
   }
 
+  void _insertHeadingAtEnd(String headingSnippet) {
+    final doc = _activeDoc;
+    if (doc == null) return;
+    final prefix = _bodyCtrl.text.trimRight().isEmpty
+        ? ''
+        : '${_bodyCtrl.text.trimRight()}\n\n';
+    final nextText = '$prefix$headingSnippet';
+    _bodyCtrl.text = nextText;
+    _bodyCtrl.selection = TextSelection.collapsed(offset: nextText.length);
+    _saveActiveDoc(doc.copyWith(contentText: nextText));
+  }
+
+  void _jumpToOutlineEntry(ManuscriptOutlineEntry entry) {
+    final safeOffset = entry.startOffset.clamp(0, _bodyCtrl.text.length);
+    _bodyCtrl.selection = TextSelection.collapsed(offset: safeOffset);
+    if (_editorScrollCtrl.hasClients && _bodyCtrl.text.isNotEmpty) {
+      final frac = (safeOffset / _bodyCtrl.text.length).clamp(0.0, 1.0);
+      _editorScrollCtrl.animateTo(
+        _editorScrollCtrl.position.maxScrollExtent * frac,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  Future<void> _mergeSplitDocsIntoOne() async {
+    final merged =
+        await WritingProjectMigration.mergeNovelDocumentsIntoOne(widget.project);
+    widget.onSaveProject(merged);
+    final single = merged.activeDocuments
+        .where((d) => d.type == ProjectDocumentType.novel)
+        .firstOrNull;
+    if (single != null) {
+      widget.onSelectDocument(single.id);
+      _bodyCtrl.text = single.contentText;
+    }
+    if (mounted) {
+      setState(() => _hasMergeBackup = true);
+      showMessageToast('Merged into one continuous manuscript (backup saved).');
+    }
+  }
+
+  Future<void> _undoMergeBackup() async {
+    final restored = await WritingProjectMigration.restoreMergedManuscriptBackup(
+      widget.project,
+    );
+    if (restored == null) return;
+    widget.onSaveProject(restored);
+    final first = restored.activeDocuments
+        .where((d) => d.type == ProjectDocumentType.novel)
+        .firstOrNull;
+    if (first != null) {
+      widget.onSelectDocument(first.id);
+      _bodyCtrl.text = first.contentText;
+    }
+    if (mounted) {
+      showMessageToast('Restored split chapters from backup.');
+    }
+  }
+
   Widget _buildLeftBinder(BuildContext context) {
     final docs = _novelDocs;
     final theme = Theme.of(context);
+
+    // Single continuous manuscript mode: outline generated dynamically from
+    // `# Chapters`, `## Scenes`, and `* * *` breaks in the active document.
+    if (docs.length <= 1) {
+      final active = _activeDoc;
+      final outline = ManuscriptHeadingParser.parseOutline(_bodyCtrl.text);
+      final topLevelChapters =
+          outline.where((e) => e.level == 1 && !e.isSceneBreak).toList();
+
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 6, 8),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Manuscript Outline',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Add chapter heading (# Chapter)',
+                  icon: const Icon(Icons.add, size: 17),
+                  onPressed: () => _insertHeadingAtEnd(
+                    '# Chapter ${topLevelChapters.length + 1}\n\n',
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Insert scene break (* * *)',
+                  icon: const Icon(Icons.horizontal_rule, size: 16),
+                  onPressed: () => _insertHeadingAtEnd('* * *\n\n'),
+                ),
+              ],
+            ),
+          ),
+          if (_hasMergeBackup)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+              child: OutlinedButton(
+                onPressed: _undoMergeBackup,
+                child: const Text(
+                  'Undo manuscript merge',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+              ),
+            ),
+          const Divider(height: 1),
+          Expanded(
+            child: outline.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      'Write headings with # Chapter or ## Scene in the manuscript to navigate here.',
+                      style: TextStyle(fontSize: 12, color: theme.hintColor),
+                    ),
+                  )
+                : topLevelChapters.length >= 2 &&
+                        outline.length == topLevelChapters.length
+                    ? ReorderableListView.builder(
+                        itemCount: topLevelChapters.length,
+                        onReorder: (oldIndex, newIndex) {
+                          if (active == null) return;
+                          final nextText =
+                              ManuscriptHeadingParser.reorderTopLevelChapters(
+                            _bodyCtrl.text,
+                            oldIndex,
+                            newIndex,
+                          );
+                          if (nextText != _bodyCtrl.text) {
+                            _bodyCtrl.text = nextText;
+                            _saveActiveDoc(active.copyWith(contentText: nextText));
+                          }
+                        },
+                        itemBuilder: (ctx, i) {
+                          final entry = topLevelChapters[i];
+                          return ListTile(
+                            key: ValueKey('ch_${i}_${entry.startOffset}'),
+                            dense: true,
+                            title: Text(
+                              entry.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            onTap: () => _jumpToOutlineEntry(entry),
+                          );
+                        },
+                      )
+                    : ListView.builder(
+                        itemCount: outline.length,
+                        itemBuilder: (ctx, i) {
+                          final entry = outline[i];
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.only(
+                              left: entry.level == 1
+                                  ? 12
+                                  : entry.level == 2
+                                      ? 22
+                                      : 32,
+                              right: 8,
+                            ),
+                            title: Text(
+                              entry.isSceneBreak ? '· · · scene break' : entry.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: entry.level == 1 ? 12.5 : 12,
+                                fontWeight: entry.level == 1
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: entry.isSceneBreak ? theme.hintColor : null,
+                              ),
+                            ),
+                            onTap: () => _jumpToOutlineEntry(entry),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      );
+    }
+
+    // Legacy split-chapter projects remain untouched with an optional, reversible
+    // "Merge into one document" action.
     return Column(
       children: [
         Padding(
@@ -449,8 +752,8 @@ class _NovelStudioEditorState extends State<NovelStudioEditor> {
             children: [
               const Expanded(
                 child: Text(
-                  'Manuscript Tree',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                  'Chapters (Split)',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
                 ),
               ),
               IconButton(
@@ -459,6 +762,17 @@ class _NovelStudioEditorState extends State<NovelStudioEditor> {
                 onPressed: _addChapterScene,
               ),
             ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          child: OutlinedButton.icon(
+            onPressed: _mergeSplitDocsIntoOne,
+            icon: const Icon(Icons.merge_type, size: 15),
+            label: const Text(
+              'Merge into one document',
+              style: TextStyle(fontSize: 11.5),
+            ),
           ),
         ),
         const Divider(height: 1),
@@ -495,7 +809,7 @@ class _NovelStudioEditorState extends State<NovelStudioEditor> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12.5,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
                 subtitle: Text(
