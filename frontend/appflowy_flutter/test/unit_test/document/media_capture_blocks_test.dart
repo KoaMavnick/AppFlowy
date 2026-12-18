@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:appflowy/plugins/ai_byok/notely_ai_byok_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/notely_media_blocks.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_blocks/notely_media_recorder_service.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/video/video_block_component.dart';
 import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -235,5 +236,66 @@ void main() {
     );
     expect(okRes.ok, isTrue);
     expect(okRes.text, 'Hello Notely audio transcript');
+  });
+
+  testWidgets('VideoBlock records, handles missing camera errors, and cleans up',
+      (tester) async {
+    final node = videoBlockNode(title: 'Scene Cam');
+    final editorState = EditorState(
+      document: Document.blank()..insert([0], [node]),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Provider<EditorState>.value(
+            value: editorState,
+            child: NotelyVideoBlockWidget(node: node),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Missing camera / permission error shows clear error message
+    fakeBackend.errorToThrow = 'No webcam (/dev/video*) detected on this device.';
+    await tester.tap(find.byTooltip('Record video'));
+    await tester.pump();
+    expect(
+      find.text('No webcam (/dev/video*) detected on this device.'),
+      findsOneWidget,
+    );
+
+    // Clear error and record successfully
+    fakeBackend.errorToThrow = null;
+    await tester.tap(find.byTooltip('Record video'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(fakeBackend.videoStarted, isTrue);
+    expect(find.textContaining('Recording video'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Stop & save video'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(fakeBackend.videoStopped, isTrue);
+    expect(
+      node.attributes[VideoBlockKeys.url] as String? ?? '',
+      isNotEmpty,
+    );
+    NotelyCloudExtrasSync.instance.stop();
+    editorState.dispose();
+  });
+
+  test('Video interruption preserves partial video file in local manifest',
+      () async {
+    final path = await NotelyMediaRecorderService.instance.startOrCaptureVideo();
+    expect(File(path).existsSync(), isTrue);
+
+    final stoppedPath = await NotelyMediaRecorderService.instance
+        .stopVideoRecording(interrupted: true);
+    expect(stoppedPath, path);
+
+    final manifest = await NotelyMediaRecorderService.instance.loadManifest();
+    expect(manifest.first['path'], path);
+    expect(manifest.first['kind'], 'video');
+    expect(manifest.first['partial'], isTrue);
   });
 }

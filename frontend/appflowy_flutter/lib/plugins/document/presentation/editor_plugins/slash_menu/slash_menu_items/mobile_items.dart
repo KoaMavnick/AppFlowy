@@ -109,6 +109,7 @@ MobileSelectionMenuItem fileAndMediaMobileSlashMenuItem =
     audioBlockSlashMenuItem,
     recordAudioSlashMenuItem,
     videoSlashMenuItem,
+    recordVideoSlashMenuItem,
     webBookmarkSlashMenuItem,
   ],
 );

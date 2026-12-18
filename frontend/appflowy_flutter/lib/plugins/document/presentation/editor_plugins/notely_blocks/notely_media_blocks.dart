@@ -966,8 +966,35 @@ class _WebBookmarkBlockWidgetState extends State<WebBookmarkBlockWidget> {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Video (/video) & Inline Equation (/inline math) Slash Commands
+// 3. Video (/video & /record video) & Inline Equation (/inline math)
 // ---------------------------------------------------------------------------
+class NotelyVideoBlockKeys {
+  const NotelyVideoBlockKeys._();
+
+  static const String title = 'title';
+  static const String autoRecord = 'auto_record';
+  static const String transcript = 'transcript';
+  static const String partial = 'partial';
+}
+
+Node videoBlockNode({
+  String url = '',
+  String title = 'Video Clip',
+  bool autoRecord = false,
+  String transcript = '',
+  bool partial = false,
+}) =>
+    Node(
+      type: VideoBlockKeys.type,
+      attributes: {
+        VideoBlockKeys.url: url,
+        NotelyVideoBlockKeys.title: title,
+        if (autoRecord) NotelyVideoBlockKeys.autoRecord: true,
+        if (transcript.isNotEmpty) NotelyVideoBlockKeys.transcript: transcript,
+        if (partial) NotelyVideoBlockKeys.partial: true,
+      },
+    );
+
 final SelectionMenuItem videoSlashMenuItem = SelectionMenuItem.node(
   getName: () => 'Video',
   iconBuilder: (_, onSelected, style) => Icon(
@@ -978,12 +1005,518 @@ final SelectionMenuItem videoSlashMenuItem = SelectionMenuItem.node(
         : style.selectionMenuItemIconColor,
   ),
   keywords: const ['video', 'youtube', 'vimeo', 'mp4', 'embed'],
-  nodeBuilder: (_, __) => Node(
-    type: VideoBlockKeys.type,
-    attributes: const {VideoBlockKeys.url: ''},
+  nodeBuilder: (_, __) => videoBlockNode(),
+  replace: (_, node) => node.delta?.isEmpty ?? false,
+);
+
+final SelectionMenuItem recordVideoSlashMenuItem = SelectionMenuItem.node(
+  getName: () => 'Record Video',
+  iconBuilder: (_, onSelected, style) => Icon(
+    Icons.videocam_rounded,
+    size: 18,
+    color: onSelected
+        ? style.selectionMenuItemSelectedIconColor
+        : style.selectionMenuItemIconColor,
+  ),
+  keywords: const ['record', 'record video', 'webcam', 'camera', 'video'],
+  nodeBuilder: (_, __) => videoBlockNode(
+    title: 'Video Recording',
+    autoRecord: true,
   ),
   replace: (_, node) => node.delta?.isEmpty ?? false,
 );
+
+class NotelyVideoBlockComponentBuilder extends BlockComponentBuilder {
+  NotelyVideoBlockComponentBuilder({super.configuration});
+
+  @override
+  BlockComponentWidget build(BlockComponentContext blockComponentContext) {
+    final node = blockComponentContext.node;
+    return NotelyVideoBlockWidget(
+      key: ValueKey(node.id),
+      node: node,
+      configuration: configuration,
+      showActions: showActions(node),
+      actionBuilder: (context, state) =>
+          actionBuilder(blockComponentContext, state),
+    );
+  }
+}
+
+class NotelyVideoBlockWidget extends BlockComponentStatefulWidget {
+  const NotelyVideoBlockWidget({
+    super.key,
+    required super.node,
+    super.configuration = const BlockComponentConfiguration(),
+    super.showActions,
+    super.actionBuilder,
+  });
+
+  @override
+  State<NotelyVideoBlockWidget> createState() => _NotelyVideoBlockWidgetState();
+}
+
+class _NotelyVideoBlockWidgetState extends State<NotelyVideoBlockWidget>
+    with WidgetsBindingObserver {
+  late EditorState _editorState;
+  bool _recording = false;
+  bool _transcribing = false;
+  bool _aiTranscriptionAvailable = false;
+  int _elapsedSeconds = 0;
+  String? _error;
+  Timer? _durationTimer;
+
+  String get _url =>
+      widget.node.attributes[VideoBlockKeys.url] as String? ?? '';
+  String get _title =>
+      widget.node.attributes[NotelyVideoBlockKeys.title] as String? ??
+          'Video Clip';
+  String get _transcript =>
+      widget.node.attributes[NotelyVideoBlockKeys.transcript] as String? ?? '';
+  bool get _isPartial =>
+      widget.node.attributes[NotelyVideoBlockKeys.partial] == true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkAiAvailability();
+    final shouldAuto =
+        widget.node.attributes[NotelyVideoBlockKeys.autoRecord] == true &&
+            _url.isEmpty;
+    if (shouldAuto) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _clearAutoRecordFlag();
+        _startOrCaptureVideo();
+      });
+    }
+  }
+
+  Future<void> _checkAiAvailability() async {
+    final available =
+        await NotelyMediaRecorderService.instance.hasAiTranscriptionConfigured();
+    if (mounted) {
+      setState(() => _aiTranscriptionAvailable = available);
+    }
+  }
+
+  Future<void> _clearAutoRecordFlag() async {
+    if (widget.node.attributes[NotelyVideoBlockKeys.autoRecord] != true) return;
+    final txn = _editorState.transaction
+      ..updateNode(widget.node, {NotelyVideoBlockKeys.autoRecord: null});
+    await _editorState.apply(txn);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    try {
+      _editorState = context.read<EditorState>();
+    } catch (_) {
+      _editorState = EditorState.blank();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if ((state == AppLifecycleState.paused ||
+            state == AppLifecycleState.detached) &&
+        _recording) {
+      _stopVideo(interrupted: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _durationTimer?.cancel();
+    if (_recording) {
+      unawaited(
+        NotelyMediaRecorderService.instance.stopVideoRecording(
+          interrupted: true,
+        ),
+      );
+    }
+    super.dispose();
+  }
+
+  Future<void> _updateVideo(
+    String title,
+    String url, {
+    String? transcript,
+    bool? partial,
+  }) async {
+    final txn = _editorState.transaction
+      ..updateNode(widget.node, {
+        VideoBlockKeys.url: url,
+        NotelyVideoBlockKeys.title: title,
+        NotelyVideoBlockKeys.autoRecord: null,
+        if (transcript != null) NotelyVideoBlockKeys.transcript: transcript,
+        if (partial != null)
+          NotelyVideoBlockKeys.partial: partial ? true : null,
+      });
+    await _editorState.apply(txn);
+  }
+
+  Future<void> _startOrCaptureVideo() async {
+    if (_recording) return;
+    setState(() {
+      _error = null;
+      _elapsedSeconds = 0;
+    });
+    try {
+      final path =
+          await NotelyMediaRecorderService.instance.startOrCaptureVideo();
+      if (!mounted) return;
+      if (NotelyMediaRecorderService.instance.isRecordingVideo) {
+        // Streaming capture active (Linux webcam / mock backend) until Stop.
+        setState(() => _recording = true);
+        _durationTimer?.cancel();
+        _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (!mounted || !_recording) return;
+          setState(() => _elapsedSeconds++);
+        });
+      } else if (path.isNotEmpty) {
+        // Synchronous capture (e.g. Android native camera intent result).
+        final resolvedTitle =
+            _title == 'Video Clip' ? 'Video Recording' : _title;
+        await _updateVideo(resolvedTitle, path, partial: false);
+        await _checkAiAvailability();
+      }
+    } on MediaCaptureException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.message);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = 'Video capture failed: $e');
+      }
+    }
+  }
+
+  Future<void> _stopVideo({bool interrupted = false}) async {
+    _durationTimer?.cancel();
+    final savedPath = await NotelyMediaRecorderService.instance
+        .stopVideoRecording(interrupted: interrupted);
+    if (!mounted) return;
+    setState(() => _recording = false);
+    if (savedPath != null && savedPath.isNotEmpty) {
+      final resolvedTitle =
+          _title == 'Video Clip' ? 'Video Recording' : _title;
+      await _updateVideo(resolvedTitle, savedPath, partial: interrupted);
+      await _checkAiAvailability();
+    }
+  }
+
+  Future<void> _configureVideo() async {
+    final titleCtrl = TextEditingController(text: _title);
+    final urlCtrl = TextEditingController(text: _url);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Configure Video'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(labelText: 'Title'),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: urlCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Video URL or local file path',
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Upload video file',
+                  icon: const Icon(Icons.folder_open),
+                  onPressed: () async {
+                    final picked = await getIt<FilePickerService>()
+                        .pickFiles(type: FileType.video);
+                    if (picked != null && picked.files.isNotEmpty) {
+                      urlCtrl.text = picked.files.first.path ?? '';
+                      if (titleCtrl.text == 'Video Clip') {
+                        titleCtrl.text = picked.files.first.name;
+                      }
+                    }
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _updateVideo(titleCtrl.text.trim(), urlCtrl.text.trim());
+    }
+    titleCtrl.dispose();
+    urlCtrl.dispose();
+  }
+
+  Future<void> _runTranscription() async {
+    if (_url.isEmpty || _url.startsWith('http') || _transcribing) return;
+    setState(() {
+      _transcribing = true;
+      _error = null;
+    });
+    final res =
+        await NotelyMediaRecorderService.instance.transcribeMediaFile(_url);
+    if (!mounted) return;
+    setState(() => _transcribing = false);
+    if (res.ok) {
+      await _updateVideo(
+        _title,
+        _url,
+        transcript: res.text.isEmpty ? '(No speech detected)' : res.text,
+      );
+    } else {
+      setState(() => _error = res.error ?? 'Transcription failed.');
+    }
+  }
+
+  Future<void> _openVideo() async {
+    if (_url.isEmpty) {
+      await _configureVideo();
+      return;
+    }
+    if (_url.startsWith('http')) {
+      await afLaunchUrlString(_url);
+      return;
+    }
+    await afLaunchUrlString(Uri.file(_url).toString());
+  }
+
+  String _formatDuration(int totalSeconds) {
+    final m = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hasFile = _url.isNotEmpty;
+    final isLocalFile = hasFile && !_url.startsWith('http');
+
+    Widget child = Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: _recording ? theme.colorScheme.primary : theme.dividerColor,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              if (_recording)
+                IconButton(
+                  tooltip: 'Stop & save video',
+                  icon: Icon(
+                    Icons.stop_circle_rounded,
+                    size: 28,
+                    color: theme.colorScheme.error,
+                  ),
+                  onPressed: _stopVideo,
+                )
+              else ...[
+                IconButton(
+                  tooltip: hasFile ? 'Open video' : 'Choose video file or URL',
+                  icon: Icon(
+                    hasFile
+                        ? Icons.play_circle_filled
+                        : Icons.ondemand_video_rounded,
+                    size: 28,
+                    color: theme.colorScheme.primary,
+                  ),
+                  onPressed: _openVideo,
+                ),
+                IconButton(
+                  tooltip: 'Record video',
+                  icon: Icon(
+                    Icons.videocam_rounded,
+                    size: 20,
+                    color: theme.colorScheme.primary,
+                  ),
+                  onPressed: _startOrCaptureVideo,
+                ),
+              ],
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _recording
+                                ? 'Recording video (${_formatDuration(_elapsedSeconds)})'
+                                : _title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        if (!_recording && _isPartial)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Text(
+                              'Partial save',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: theme.colorScheme.error,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      _recording
+                          ? 'Capturing from camera/webcam (interrupt-safe MP4)...'
+                          : (hasFile
+                              ? _url
+                              : 'Record with camera/webcam, upload video, or paste URL'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: theme.hintColor),
+                    ),
+                  ],
+                ),
+              ),
+              if (!_recording && isLocalFile && _aiTranscriptionAvailable)
+                TextButton.icon(
+                  onPressed: _transcribing ? null : _runTranscription,
+                  icon: _transcribing
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.subtitles_outlined, size: 16),
+                  label: Text(_transcribing ? 'Transcribing...' : 'Transcribe'),
+                ),
+              if (!_recording)
+                IconButton(
+                  tooltip: 'Choose file / URL',
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  onPressed: _configureVideo,
+                ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.error.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: theme.colorScheme.error.withValues(alpha: 0.4),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.error_outline_rounded,
+                    size: 16,
+                    color: theme.colorScheme.error,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Dismiss',
+                    icon: const Icon(Icons.close, size: 15),
+                    onPressed: () => setState(() => _error = null),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (_transcript.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: theme.scaffoldBackgroundColor,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: theme.dividerColor),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Transcript',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: theme.hintColor,
+                        ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        tooltip: 'Copy transcript',
+                        icon: const Icon(Icons.copy_outlined, size: 15),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: _transcript));
+                        },
+                      ),
+                    ],
+                  ),
+                  Text(_transcript, style: const TextStyle(fontSize: 12.5)),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    if (widget.showActions && widget.actionBuilder != null) {
+      child = BlockComponentActionWrapper(
+        node: widget.node,
+        actionBuilder: widget.actionBuilder!,
+        child: child,
+      );
+    }
+    return child;
+  }
+}
 
 final SelectionMenuItem inlineMathSlashMenuItem = SelectionMenuItem(
   getName: () => 'Inline Equation (LaTeX)',
