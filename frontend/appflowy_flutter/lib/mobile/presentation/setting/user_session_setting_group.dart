@@ -3,6 +3,7 @@ import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/widgets/show_flowy_mobile_confirm_dialog.dart';
+import 'package:appflowy/plugins/security/security_widgets.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
 import 'package:appflowy/user/application/auth/firebase_auth_service.dart';
@@ -42,6 +43,8 @@ class UserSessionSettingGroup extends StatelessWidget {
           VSpace(theme.spacing.l),
         ] else if (showThirdPartyLogin)
           _buildThirdPartySignInButtons(context),
+        VSpace(theme.spacing.l),
+        const NotelySecuritySettingsSection(),
         VSpace(theme.spacing.l),
 
         // logout button

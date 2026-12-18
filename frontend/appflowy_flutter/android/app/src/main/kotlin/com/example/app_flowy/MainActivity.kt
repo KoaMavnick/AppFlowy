@@ -3,12 +3,17 @@ package io.appflowy.appflowy
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
@@ -16,12 +21,16 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.math.sqrt
 
 class MainActivity : FlutterActivity() {
   private val authChannel = "io.notely.app/auth"
   private val secureChannel = "io.notely.app/secure_store"
   private val widgetChannel = "io.notely.app/widget"
   private val notifChannel = "io.notely.app/notifications"
+  private val shakeSensorChannel = "io.notely.app/shake_sensor"
+  private val lifecycleChannel = "io.notely.app/app_lifecycle"
+  private var shakeListener: SensorEventListener? = null
   private val keyAlias = "notely_master_aes_key_v1"
   private val prefsName = "notely_secure_keystore_blobs"
 
@@ -130,10 +139,48 @@ class MainActivity : FlutterActivity() {
             }
             else -> result.notImplemented()
           }
-        } catch (e: Exception) {
+          } catch (e: Exception) {
           result.error("SECURE_STORE_ERR", e.message, null)
         }
       }
+
+    MethodChannel(messenger, lifecycleChannel)
+      .setMethodCallHandler { call, result ->
+        if (call.method == "moveToBackground") {
+          moveTaskToBack(true)
+          result.success(null)
+        } else {
+          result.notImplemented()
+        }
+      }
+
+    EventChannel(messenger, shakeSensorChannel)
+      .setStreamHandler(object : EventChannel.StreamHandler {
+        override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+          val sm = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+          val accel = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+          if (sm == null || accel == null || events == null) return
+          val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+              val x = event.values[0]
+              val y = event.values[1]
+              val z = event.values[2]
+              val gForce = sqrt((x * x + y * y + z * z).toDouble()) / SensorManager.GRAVITY_EARTH
+              events.success(gForce)
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+          }
+          shakeListener = listener
+          sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
+        }
+
+        override fun onCancel(arguments: Any?) {
+          val sm = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+          shakeListener?.let { sm?.unregisterListener(it) }
+          shakeListener = null
+        }
+      })
   }
 
   private fun getOrCreateKey(): SecretKey {

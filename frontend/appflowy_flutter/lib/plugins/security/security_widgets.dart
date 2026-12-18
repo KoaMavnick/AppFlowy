@@ -2,10 +2,12 @@ import 'package:appflowy/plugins/ai_byok/notely_ai_byok_service.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/security/security_vault_service.dart';
+import 'package:appflowy/plugins/security/shake_to_lock_service.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/settings_category.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:flutter/material.dart';
+import 'package:universal_platform/universal_platform.dart';
 
 /// Wraps a workspace root screen with inactivity tracking and the App Lock
 /// screen when enabled and locked.
@@ -152,6 +154,7 @@ class _NotelySecuritySettingsSectionState
   @override
   void initState() {
     super.initState();
+    ShakeToLockService.instance.initialize();
     SecurityVaultService.instance.initialize().then((_) {
       if (mounted) {
         setState(() {
@@ -251,6 +254,67 @@ class _NotelySecuritySettingsSectionState
                 label: const Text('Lock Now'),
               ),
             ],
+          ),
+        ],
+        if (UniversalPlatform.isAndroid) ...[
+          const Divider(height: 18),
+          ValueListenableBuilder<bool>(
+            valueListenable: ShakeToLockService.instance.enabledNotifier,
+            builder: (context, shakeEnabled, _) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Shake to lock (Android)'),
+                    subtitle: Text(
+                      _cfg.enabled
+                          ? 'Shake phone to save edits and lock Notely immediately.'
+                          : 'No App Lock set yet — shaking sends Notely safely to background.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).hintColor,
+                      ),
+                    ),
+                    value: shakeEnabled,
+                    onChanged: (v) async {
+                      await ShakeToLockService.instance.setEnabled(v);
+                      if (v && !_cfg.enabled && context.mounted) {
+                        setState(() => _cfg = _cfg.copyWith(enabled: true));
+                      }
+                    },
+                  ),
+                  if (shakeEnabled)
+                    ValueListenableBuilder<double>(
+                      valueListenable:
+                          ShakeToLockService.instance.sensitivityNotifier,
+                      builder: (context, sens, _) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Shake sensitivity (${sens.round()} / 5)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          ),
+                          Slider(
+                            value: sens,
+                            min: 1,
+                            max: 5,
+                            divisions: 4,
+                            label: '${sens.round()}',
+                            onChanged: (val) =>
+                                ShakeToLockService.instance.setSensitivity(val),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ],

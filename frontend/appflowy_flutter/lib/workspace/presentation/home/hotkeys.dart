@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/startup/tasks/app_window_size_manager.dart';
 import 'package:appflowy/workspace/application/home/home_setting_bloc.dart';
@@ -14,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:provider/provider.dart';
 import 'package:scaled_app/scaled_app.dart';
+import 'package:window_manager/window_manager.dart';
 
 typedef KeyDownHandler = void Function(HotKey hotKey);
 
@@ -229,6 +232,16 @@ class _HomeHotKeysState extends State<HomeHotKeys> {
       },
     ),
 
+    // Quit Notely after flushing unsaved state (Ctrl+Q / Cmd+Q)
+    HotKeyItem(
+      hotKey: HotKey(
+        KeyCode.keyQ,
+        modifiers: [Platform.isMacOS ? KeyModifier.meta : KeyModifier.control],
+        scope: HotKeyScope.inapp,
+      ),
+      keyDownHandler: (_) => unawaited(flushAndQuitNotely()),
+    ),
+
     // Open settings dialog
     openSettingsHotKey(context),
   ];
@@ -297,5 +310,25 @@ class _HomeHotKeysState extends State<HomeHotKeys> {
     } else {
       bloc.collapseMenu();
     }
+  }
+}
+
+/// Flushes open editor focus, tab session state, and sync queues before
+/// closing the desktop window cleanly (bound to Ctrl+Q / Cmd+Q).
+Future<void> flushAndQuitNotely() async {
+  try {
+    FocusManager.instance.primaryFocus?.unfocus();
+  } catch (_) {}
+  try {
+    await getIt<TabsBloc>().persistOpenTabs();
+  } catch (_) {}
+  try {
+    await NotelyCloudExtrasSync.instance.syncNow();
+  } catch (_) {}
+  await Future<void>.delayed(const Duration(milliseconds: 120));
+  try {
+    await windowManager.close();
+  } catch (_) {
+    exit(0);
   }
 }
