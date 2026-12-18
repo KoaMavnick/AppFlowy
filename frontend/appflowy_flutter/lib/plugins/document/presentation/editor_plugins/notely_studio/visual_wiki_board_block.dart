@@ -881,40 +881,24 @@ class _VisualWikiStudioSurfaceState extends State<_VisualWikiStudioSurface> {
     final isHero = card.kind == 'hero';
     final isSticky = card.kind == 'sticky';
 
+    final theme = Theme.of(context);
     final Widget content = Container(
-      padding: EdgeInsets.all(isHero ? 18 : 13),
+      padding: EdgeInsets.all(isHero ? 16 : 12),
       decoration: BoxDecoration(
-        gradient: isHero
-            ? LinearGradient(
-                colors: [
-                  accent,
-                  accent.withValues(alpha: 0.72),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              )
-            : null,
         color: isHero
-            ? null
+            ? accent
             : isSticky
-                ? accent.withValues(alpha: isDark ? 0.22 : 0.14)
-                : Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(14),
+                ? accent.withValues(alpha: isDark ? 0.16 : 0.1)
+                : theme.cardColor,
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: isSelected
-              ? accent
+              ? theme.colorScheme.primary
               : (isHero
                   ? Colors.transparent
-                  : accent.withValues(alpha: 0.35)),
-          width: isSelected ? 2.5 : 1.2,
+                  : theme.dividerColor.withValues(alpha: 0.5)),
+          width: isSelected ? 1.8 : 1.0,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isSelected ? 0.18 : 0.07),
-            blurRadius: isSelected ? 16 : 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -953,8 +937,8 @@ class _VisualWikiStudioSurfaceState extends State<_VisualWikiStudioSurface> {
                     decoration: BoxDecoration(
                       color: isHero
                           ? Colors.white24
-                          : accent.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(999),
+                          : theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(6),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,

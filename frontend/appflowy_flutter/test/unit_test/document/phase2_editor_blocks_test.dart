@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/notely_stu
 import 'package:appflowy/plugins/document/presentation/editor_plugins/synced_block/synced_block_component.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/synced_block/synced_block_store.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -121,5 +122,37 @@ void main() {
       expect(screenplay.root.children, isNotEmpty);
       expect(novel.root.children, isNotEmpty);
     });
+
+    testWidgets(
+      'New Wiki Doc action button renders cleanly without step badge pill',
+      (tester) async {
+        final node = actionButtonBlockNode(label: 'New Wiki Doc');
+        final doc = Document.blank()..insert([0], [node]);
+        final state = EditorState(document: doc);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 480,
+                child: AppFlowyEditor(
+                  editorState: state,
+                  shrinkWrap: true,
+                  blockComponentBuilders: {
+                    ...standardBlockComponentBuilderMap,
+                    ActionButtonBlockKeys.type:
+                        ActionButtonBlockComponentBuilder(),
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('New Wiki Doc'), findsOneWidget);
+        expect(find.textContaining('step'), findsNothing);
+      },
+    );
   });
 }

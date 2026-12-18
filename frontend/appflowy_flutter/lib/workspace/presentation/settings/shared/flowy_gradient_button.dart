@@ -43,31 +43,16 @@ class _FlowyGradientButtonState extends State<FlowyGradientButton> {
         onExit: (_) => setState(() => isHovering = false),
         cursor: SystemMouseCursors.click,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 160),
           decoration: BoxDecoration(
-            boxShadow: [
-              BoxShadow(
-                blurRadius: 4,
-                color: Colors.black.withValues(alpha: 0.25),
-                offset: const Offset(0, 2),
-              ),
-            ],
-            borderRadius: BorderRadius.circular(16),
-            color: widget.backgroundColor,
-            gradient: widget.backgroundColor != null
-                ? null
-                : LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      isHovering
-                          ? const Color.fromARGB(255, 57, 40, 92)
-                          : const Color(0xFF44326B),
-                      isHovering
-                          ? const Color.fromARGB(255, 96, 53, 164)
-                          : const Color(0xFF7547C0),
-                    ],
-                  ),
+            borderRadius: BorderRadius.circular(6),
+            color: widget.backgroundColor ??
+                (isHovering
+                    ? Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.88)
+                    : Theme.of(context).colorScheme.primary),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),

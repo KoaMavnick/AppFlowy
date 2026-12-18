@@ -13,7 +13,7 @@ Branch: `feat/notely-polish-sync-writer-sheets`
 ## A. Bugs and Polish (2-4)
 
 - [x] **2. Text overflow audit** (`done`): Added `Expanded`/`Flexible`, `maxLines`, `TextOverflow.ellipsis`, `isExpanded: true` on dropdowns, and hover tooltips across sidebar sections, cards, action buttons, and template gallery starter pills/preview rows.
-- [ ] **3. De-AI pass**: Simplify buttons, cards, empty states, and dialogs (plain/lightly rounded buttons with consistent radius, no gradients/glows/step-number bubbles like `"1 step"` on `"new wiki doc"`, no non-tag pill chips).
+- [x] **3. De-AI pass** (`done`): Removed rounded `"1 step"` badge inside `ActionButtonBlockWidget`, removed gradients/glow shadows/pill radius from `VisualWikiBoardBlock`, `FlowyGradientButton`, and starter pills in favor of neutral 6px/8px borders.
 - [ ] **4. Accent colour settings**: Curated + custom hex accent colour picker in Settings, applied via theme tokens everywhere with WCAG AA contrast checking/warning/adjustment in light & dark themes.
 
 ## B. Columns and Layout (5)
