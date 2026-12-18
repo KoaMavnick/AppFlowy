@@ -98,7 +98,9 @@ class NotelySyncEngine {
   static const String _customThemesKey = 'notely_custom_themes_v1';
   static const String _curatedAccentKey = 'notely_curated_accent_v1';
   static const String _syncedBlockPrefix = 'notely_synced_block_';
-  static const String _vaultMetaKey = 'notely_encrypted_views_meta_v1';
+  static const String _vaultEncryptedIdsKey = 'notely_encrypted_view_ids_v1';
+  static const String _vaultHiddenIdsKey = 'notely_hidden_title_view_ids_v1';
+  static const String _vaultMetaKey = 'notely_vault_sync_meta_v1';
 
   Duration get currentPollInterval =>
       _appFocused ? const Duration(seconds: 15) : const Duration(seconds: 60);
@@ -226,6 +228,7 @@ class NotelySyncEngine {
 
   /// Coalesces rapid local edits (1.5s debounce) into one durable outbox push.
   void notifyLocalChange() {
+    if (!_running) return;
     _debounceTimer?.cancel();
     _debounceTimer = Timer(
       const Duration(milliseconds: 1500),
@@ -377,10 +380,7 @@ class NotelySyncEngine {
         vaultDirOverride: vaultDirOverride,
       );
 
-      // 1. Scan all local stores and coalesce changed items into durable Outbox.
-      await _scanLocalStoresIntoOutbox(j, prefs);
-
-      // 2. Fetch remote head watermark (1 read when idle!).
+      // 1. Fetch remote head watermark (1 read when idle!).
       SyncHeadMetadata? remoteHead;
       if (!forceFlushOutbox) {
         remoteHead = await transport.fetchHead(
@@ -389,7 +389,8 @@ class NotelySyncEngine {
         );
       }
 
-      // 3. Pull & apply incremental change feed page-by-page (resumable!).
+      // 2. Pull & apply incremental change feed page-by-page (resumable) FIRST
+      // so remote deletes/updates land cleanly before local dirty scanning.
       final remoteLatestHlc = remoteHead?.latestHlc ?? '';
       final needPull = skipHeadCheck ||
           !j.bootstrapComplete ||
@@ -411,9 +412,33 @@ class NotelySyncEngine {
         );
       }
 
-      // 4. Push local Outbox batches with coalescing, compression & retry.
-      final readyBatch = j.readyOutboxBatch();
-      if (readyBatch.isNotEmpty) {
+      // 3. Scan all local stores and coalesce changed items into durable Outbox.
+      await _scanLocalStoresIntoOutbox(j, prefs);
+
+      // 4. Drain all ready local Outbox batches (25 items/batch) with
+      // coalescing, compression & retry. Advance each record's feed delivery
+      // HLC past remoteHead.latestHlc (while keeping original per-field edit
+      // HLCs in `fieldHlc`) so late-pushed offline edits are never skipped by
+      // peers whose read cursor already moved ahead.
+      var batchesPushed = 0;
+      while (batchesPushed < 40) {
+        final rawBatch = j.readyOutboxBatch(
+          ignoreBackoff: skipHeadCheck || forceFlushOutbox,
+        );
+        if (rawBatch.isEmpty) break;
+        batchesPushed++;
+        if (remoteHead != null && remoteHead.latestHlc.isNotEmpty) {
+          j.clock.receive(HlcTimestamp.parseOrZero(remoteHead.latestHlc));
+        }
+        final headHlcParsed =
+            HlcTimestamp.parseOrZero(remoteHead?.latestHlc ?? '');
+        final readyBatch = rawBatch.map((rec) {
+          final recParsed = HlcTimestamp.parseOrZero(rec.hlc);
+          if (headHlcParsed.physicalMs > 0 && recParsed <= headHlcParsed) {
+            return rec.copyWith(hlc: j.clock.tick().encode());
+          }
+          return rec;
+        }).toList();
         try {
           final currentLocalCounts = await _computeLocalCountsByType(prefs);
           final nextHeadHlc = _maxHlcString(
@@ -443,6 +468,7 @@ class NotelySyncEngine {
             currentDevice: devInfo,
           );
           await j.markOutboxAcked(readyBatch);
+          remoteHead = nextHead;
         } on SyncTransportException catch (e) {
           await j.scheduleOutboxRetry(readyBatch, e.message);
           rethrow;
@@ -493,6 +519,13 @@ class NotelySyncEngine {
       _publishJournalNotifiers(overrideKind: SyncStateKind.synced);
       return statusNotifier.value;
     } on SyncTransportException catch (e) {
+      if (e.isOffline) {
+        // Always capture offline local edits into the durable outbox even when
+        // fetchHead fails offline before reaching step 3.
+        try {
+          await _scanLocalStoresIntoOutbox(j, prefs);
+        } catch (_) {}
+      }
       await j.recordError(e.message, code: 'http_${e.statusCode}');
       _publishJournalNotifiers(
         overrideKind: e.isOffline ? SyncStateKind.offline : SyncStateKind.error,
@@ -612,6 +645,7 @@ class NotelySyncEngine {
 
       if (rec.op == SyncOp.delete) {
         await _applyRemoteDelete(j: j, prefs: prefs, rec: rec);
+        await j.clearSyncedHash(rec.compositeKey);
         touchedTypes.add(rec.itemType);
         await j.recordAppliedChange(rec);
         continue;
@@ -792,6 +826,25 @@ class NotelySyncEngine {
     }
   }
 
+  /// Marks [rec.compositeKey] as already matching cloud state only if the
+  /// post-merge local result equals [rec.payload]; otherwise clears the hash so
+  /// any preserved local increments/fields are uploaded on the scan step.
+  Future<void> _updateHashAfterMerge(
+    SyncJournal j,
+    SyncChangeRecord rec,
+    Map<String, dynamic> merged,
+  ) async {
+    final mergedHash =
+        j.computeSha256({'op': SyncOp.upsert.id, 'payload': merged});
+    final remoteHash =
+        j.computeSha256({'op': SyncOp.upsert.id, 'payload': rec.payload});
+    if (mergedHash == remoteHash) {
+      await j.markSyncedHash(rec.compositeKey, SyncOp.upsert, merged);
+    } else {
+      await j.clearSyncedHash(rec.compositeKey);
+    }
+  }
+
   Future<void> _mergeListItemPref({
     required SyncJournal j,
     required SharedPreferences prefs,
@@ -804,12 +857,14 @@ class NotelySyncEngine {
     final list = _decodeMapList(prefs.getString(prefKey));
     final idx = list.indexWhere((m) => (m['id'] ?? '').toString() == itemId);
     if (idx < 0) {
-      list.add(Map<String, dynamic>.from(rec.payload));
+      final inserted = Map<String, dynamic>.from(rec.payload);
+      list.add(inserted);
       final initClocks = Map<String, String>.from(rec.fieldHlc);
       for (final k in rec.payload.keys) {
         initClocks.putIfAbsent(k, () => rec.hlc);
       }
       await j.setFieldClocks(rec.compositeKey, initClocks);
+      await j.markSyncedHash(rec.compositeKey, SyncOp.upsert, inserted);
       await prefs.setString(prefKey, jsonEncode(list));
       return;
     }
@@ -823,6 +878,7 @@ class NotelySyncEngine {
       list[idx] = outcome.merged;
       await prefs.setString(prefKey, jsonEncode(list));
     }
+    await _updateHashAfterMerge(j, rec, outcome.merged);
   }
 
   Future<void> _removeItemFromListPref(
@@ -848,9 +904,11 @@ class NotelySyncEngine {
     final indexMap = _decodeSheetIndex(prefs.getString(_sheetsIndexKey));
     final existing = indexMap[rec.itemId];
     if (existing == null) {
-      indexMap[rec.itemId] = Map<String, dynamic>.from(rec.payload);
+      final inserted = Map<String, dynamic>.from(rec.payload);
+      indexMap[rec.itemId] = inserted;
       await prefs.setString(_sheetsIndexKey, jsonEncode(indexMap));
       await j.setFieldClocks(rec.compositeKey, rec.fieldHlc);
+      await j.markSyncedHash(rec.compositeKey, SyncOp.upsert, inserted);
       return;
     }
     final outcome = SyncMergeEngine.mergeWithConflictCopyFallback(
@@ -875,6 +933,7 @@ class NotelySyncEngine {
       indexMap[rec.itemId] = outcome.merged;
       await prefs.setString(_sheetsIndexKey, jsonEncode(indexMap));
     }
+    await _updateHashAfterMerge(j, rec, outcome.merged);
   }
 
   Future<void> _removeSheetPref(SharedPreferences prefs, String sheetId) async {
@@ -893,6 +952,7 @@ class NotelySyncEngine {
     final raw = prefs.getString(key);
     if (raw == null || raw.isEmpty) {
       await prefs.setString(key, jsonEncode(rec.payload));
+      await j.markSyncedHash(rec.compositeKey, SyncOp.upsert, rec.payload);
       return;
     }
     final localMap = (jsonDecode(raw) as Map).cast<String, dynamic>();
@@ -909,6 +969,7 @@ class NotelySyncEngine {
       await prefs.setString(key, jsonEncode(outcome.merged));
       await j.setFieldClocks(rec.compositeKey, outcome.updatedFieldClocks);
     }
+    await _updateHashAfterMerge(j, rec, outcome.merged);
   }
 
   Future<void> _applyRemoteVaultEntry({
@@ -922,12 +983,10 @@ class NotelySyncEngine {
     final envelope = (rec.payload['envelope'] ?? '').toString();
     if (envelope.isEmpty) return;
 
-    final dir = vaultDirOverride ??
-        Directory(p.join((await j.ensurePreSyncBackup()).split('backup_').first, '..', '..', 'vault'));
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
-    final encFile = File(p.join(dir.path, '${rec.itemId}.enc'));
+    final encFile = await SecurityVaultService.instance.vaultEnvelopeFile(
+      rec.itemId,
+      dirOverride: vaultDirOverride,
+    );
     if (await encFile.exists() && hasPendingLocal) {
       final localEnv = await encFile.readAsString();
       if (localEnv != envelope) {
@@ -956,7 +1015,23 @@ class NotelySyncEngine {
 
     await encFile.writeAsString(envelope, flush: true);
     await j.setFieldClocks(rec.compositeKey, {'envelope': rec.hlc});
-    // Also merge metadata into SecurityVaultService prefs cleanly.
+    await j.markSyncedHash(rec.compositeKey, SyncOp.upsert, rec.payload);
+
+    // Sync view lock list, hidden-title list & non-secret lock metadata cleanly.
+    final encryptedIds =
+        prefs.getStringList(_vaultEncryptedIdsKey)?.toSet() ?? <String>{};
+    encryptedIds.add(rec.itemId);
+    await prefs.setStringList(_vaultEncryptedIdsKey, encryptedIds.toList());
+
+    final hiddenIds =
+        prefs.getStringList(_vaultHiddenIdsKey)?.toSet() ?? <String>{};
+    if (rec.payload['hideTitle'] == true) {
+      hiddenIds.add(rec.itemId);
+    } else {
+      hiddenIds.remove(rec.itemId);
+    }
+    await prefs.setStringList(_vaultHiddenIdsKey, hiddenIds.toList());
+
     final rawMeta = prefs.getString(_vaultMetaKey);
     final meta = rawMeta != null && rawMeta.isNotEmpty
         ? (jsonDecode(rawMeta) as Map).cast<String, dynamic>()
@@ -973,9 +1048,13 @@ class NotelySyncEngine {
 
   Future<void> _removeVaultEntry(SharedPreferences prefs, String viewId) async {
     final encrypted =
-        prefs.getStringList('notely_encrypted_views_v1')?.toList() ?? <String>[];
+        prefs.getStringList(_vaultEncryptedIdsKey)?.toList() ?? <String>[];
     encrypted.remove(viewId);
-    await prefs.setStringList('notely_encrypted_views_v1', encrypted);
+    await prefs.setStringList(_vaultEncryptedIdsKey, encrypted);
+    final hidden =
+        prefs.getStringList(_vaultHiddenIdsKey)?.toList() ?? <String>[];
+    hidden.remove(viewId);
+    await prefs.setStringList(_vaultHiddenIdsKey, hidden);
   }
 
   Future<void> _applyRemoteAppearance({
@@ -1012,6 +1091,7 @@ class NotelySyncEngine {
         );
       }
     }
+    await _updateHashAfterMerge(j, rec, outcome.merged);
   }
 
   /// Scans all Notely Dart stores and queues changes into the durable Outbox.
@@ -1119,6 +1199,7 @@ class NotelySyncEngine {
 
   Future<void> _scanVaults(SyncJournal j, SharedPreferences prefs) async {
     try {
+      await SecurityVaultService.instance.reloadFromPrefs();
       final vaultPayload = await SecurityVaultService.instance
           .exportSyncedVaultState(dirOverride: vaultDirOverride);
       final views =

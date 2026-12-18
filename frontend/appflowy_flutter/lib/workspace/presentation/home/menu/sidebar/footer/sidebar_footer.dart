@@ -2,6 +2,7 @@ import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/productivity/productivity_blocks.dart';
 import 'package:appflowy/shared/feature_flags.dart';
+import 'package:appflowy/shared/sync/sync_settings_view.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/sidebar/sidebar_customization_service.dart';
@@ -36,6 +37,8 @@ class SidebarFooter extends StatelessWidget {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const NotelySyncStatusBadge(),
+                const SizedBox(height: 6),
                 SidebarFooterButton(
                   leftIconSize: const Size.square(16.0),
                   leftIcon: Icon(

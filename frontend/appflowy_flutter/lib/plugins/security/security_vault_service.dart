@@ -286,6 +286,16 @@ class SecurityVaultService {
     return dir;
   }
 
+  /// Resolves the sealed envelope `.enc` file for [viewId] using the same
+  /// `notely_vault/` root directory used by encryption/decryption and sync.
+  Future<File> vaultEnvelopeFile(
+    String viewId, {
+    Directory? dirOverride,
+  }) async {
+    final dir = await _vaultDir(dirOverride);
+    return File('${dir.path}/$viewId.enc');
+  }
+
   /// Encrypts [documentJson] using AES-256-GCM at rest in `<vault>/<viewId>.enc`
   /// and optionally replaces the live document node tree with a redacted stub
   /// so search indexes never index cleartext. Ciphertext envelopes sync via

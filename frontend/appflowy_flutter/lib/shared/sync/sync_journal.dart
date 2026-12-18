@@ -437,12 +437,13 @@ class SyncJournal {
 
   List<SyncChangeRecord> readyOutboxBatch({
     int limit = 25,
+    bool ignoreBackoff = false,
     int? nowMs,
   }) {
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final ready = <SyncChangeRecord>[];
     for (final rec in _outbox) {
-      if (rec.nextRetryMs <= now) {
+      if (ignoreBackoff || rec.nextRetryMs <= now) {
         ready.add(rec);
         if (ready.length >= limit) break;
       }
@@ -490,6 +491,22 @@ class SyncJournal {
       'outbox.json',
       _outbox.map((e) => e.toJson()).toList(),
     );
+  }
+
+  Future<void> markSyncedHash(
+    String compositeKey,
+    SyncOp op,
+    Map<String, dynamic> payload,
+  ) async {
+    _lastPushedItemSha[compositeKey] =
+        computeSha256({'op': op.id, 'payload': payload});
+    await _atomicWriteJson('pushed_hashes.json', _lastPushedItemSha);
+  }
+
+  Future<void> clearSyncedHash(String compositeKey) async {
+    if (_lastPushedItemSha.remove(compositeKey) != null) {
+      await _atomicWriteJson('pushed_hashes.json', _lastPushedItemSha);
+    }
   }
 
   bool isAlreadyApplied(String changeId) =>

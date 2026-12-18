@@ -6,6 +6,7 @@ import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/widgets/widgets.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/settings/cloud_setting_bloc.dart';
+import 'package:appflowy/shared/sync/sync_settings_view.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/af_dropdown_menu_entry.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/settings_body.dart';
 import 'package:appflowy/workspace/presentation/settings/shared/settings_dropdown.dart';
@@ -75,7 +76,7 @@ class SettingCloud extends StatelessWidget {
           restartAppFlowy: restartAppFlowy,
         );
       case AuthenticatorType.firebase:
-        return SettingLocalCloud(restartAppFlowy: restartAppFlowy);
+        return const SingleChildScrollView(child: NotelySyncSettingsView());
     }
   }
 }

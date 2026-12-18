@@ -1,5 +1,4 @@
 import 'package:appflowy/env/cloud_env.dart';
-import 'package:appflowy/env/env.dart';
 import 'package:appflowy/features/workspace/data/repositories/rust_workspace_repository_impl.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
@@ -96,7 +95,7 @@ class _MobileHomeSettingPageState extends State<MobileHomeSettingPage> {
                     const WorkspaceSettingGroup(),
                   const AppearanceSettingGroup(),
                   const LanguageSettingGroup(),
-                  if (Env.enableCustomCloud) const CloudSettingGroup(),
+                  const CloudSettingGroup(),
                   if (isAuthEnabled)
                     AiSettingsGroup(
                       key: ValueKey(currentWorkspaceId),

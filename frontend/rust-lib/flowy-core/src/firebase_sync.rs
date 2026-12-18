@@ -945,3 +945,45 @@ fn merge_remote_collab(
   write_txn.commit_transaction().ok()?;
   Some(h)
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn persistent_cursor_round_trip_preserves_tombstones_and_hashes() {
+    let mut cursor = PersistentSyncCursor {
+      uid: "user_abc".to_string(),
+      last_pulled_ms: 1_797_600_123_456,
+      bootstrap_done: true,
+      pushed_hashes: HashMap::from([("doc_1".to_string(), 987_654_321_u64)]),
+      remote_seen_ts: HashMap::from([("doc_1".to_string(), 1_797_600_120_000)]),
+      known_view_ids: HashSet::from(["view_1".to_string()]),
+      tombstones_ms: HashMap::from([("view_2".to_string(), 1_797_600_100_000)]),
+    };
+
+    let json = serde_json::to_string(&cursor).expect("serialize cursor");
+    let restored: PersistentSyncCursor =
+      serde_json::from_str(&json).expect("deserialize cursor");
+
+    assert_eq!(restored.uid, "user_abc");
+    assert_eq!(restored.last_pulled_ms, 1_797_600_123_456);
+    assert!(restored.bootstrap_done);
+    assert_eq!(restored.pushed_hashes.get("doc_1"), Some(&987_654_321));
+    assert!(restored.known_view_ids.contains("view_1"));
+    assert!(restored.tombstones_ms.contains_key("view_2"));
+
+    // Tombstones remain valid within 30 days and expire only past TOMBSTONE_TTL_MS.
+    let now = 1_797_600_100_000 + TOMBSTONE_TTL_MS + 1;
+    cursor
+      .tombstones_ms
+      .retain(|_, ts| now - *ts < TOMBSTONE_TTL_MS);
+    assert!(cursor.tombstones_ms.is_empty());
+  }
+
+  #[test]
+  fn hash_bytes_is_deterministic_and_distinct() {
+    assert_eq!(hash_bytes(b"hello world"), hash_bytes(b"hello world"));
+    assert_ne!(hash_bytes(b"hello world"), hash_bytes(b"hello world!"));
+  }
+}
