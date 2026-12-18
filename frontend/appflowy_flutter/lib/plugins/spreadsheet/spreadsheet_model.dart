@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
 import 'package:flutter/foundation.dart';
 import 'package:nanoid/nanoid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -489,6 +490,27 @@ class NotelySheetRegistry {
       final payload = sheetsNotifier.value
           .map((k, v) => MapEntry(k, v.toJson()));
       await prefs.setString(prefsKey, jsonEncode(payload));
+      NotelyCloudExtrasSync.instance.notifyLocalChange();
+    } catch (_) {}
+  }
+
+  Future<void> reloadFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(prefsKey);
+      if (raw == null || raw.isEmpty) {
+        sheetsNotifier.value = {};
+        return;
+      }
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final reloaded = <String, NotelySheetDocument>{};
+      for (final e in decoded.entries) {
+        if (e.value is Map<String, dynamic>) {
+          reloaded[e.key] =
+              NotelySheetDocument.fromJson(e.value as Map<String, dynamic>);
+        }
+      }
+      sheetsNotifier.value = reloaded;
     } catch (_) {}
   }
 

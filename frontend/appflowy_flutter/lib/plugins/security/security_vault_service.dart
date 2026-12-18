@@ -143,6 +143,11 @@ class SecurityVaultService {
     _restartInactivityTimer();
   }
 
+  Future<void> reloadFromPrefs() async {
+    _initialized = false;
+    await initialize();
+  }
+
   AppLockConfig get config => _config;
 
   bool isViewEncrypted(String viewId) =>

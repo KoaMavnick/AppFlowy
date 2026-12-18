@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/writing/writing_project_models.dart';
 import 'package:appflowy/plugins/writing/writing_v2_models.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
 import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
+import 'package:appflowy/shared/sync/sync_models.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
@@ -248,6 +249,10 @@ class WritingProjectStore {
     all.remove(projectId);
     projectsNotifier.value = all;
     await _persist(all);
+    await NotelyCloudExtrasSync.instance.recordLocalDeletion(
+      itemId: projectId,
+      itemType: SyncItemType.writingProject,
+    );
   }
 
   Future<void> _persist(Map<String, WritingProject> all) async {

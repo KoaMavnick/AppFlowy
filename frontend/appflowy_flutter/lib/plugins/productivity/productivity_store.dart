@@ -7,6 +7,7 @@ import 'package:appflowy/plugins/document/application/document_data_pb_extension
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/security/security_vault_service.dart';
 import 'package:appflowy/shared/notely_cloud_extras_sync.dart';
+import 'package:appflowy/shared/sync/sync_models.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -361,7 +362,9 @@ class ProductivityStore {
   static final ProductivityStore instance = ProductivityStore._();
 
   static const String _tasksKey = CalendarMeetingsStore.globalTasksKey;
+  static const String tasksPrefsKey = _tasksKey;
   static const String _habitsKey = 'notely_habits_v1';
+  static const String habitsPrefsKey = _habitsKey;
   static const String countersPrefsKey = 'notely_counters_v1';
   static const String _listConfigPrefix = 'notely_list_cfg_v1_';
   static const MethodChannel _widgetChannel =
@@ -463,6 +466,12 @@ class ProductivityStore {
     final snapshot = List<GlobalTaskItem>.from(await loadQuickTasks());
     final next = snapshot.where((t) => !ids.contains(t.id)).toList();
     await saveQuickTasks(next);
+    for (final id in ids) {
+      await NotelyCloudExtrasSync.instance.recordLocalDeletion(
+        itemId: id,
+        itemType: SyncItemType.task,
+      );
+    }
     return () async {
       final current = await loadQuickTasks();
       final existingIds = current.map((e) => e.id).toSet();
@@ -619,6 +628,12 @@ class ProductivityStore {
     final snapshot = List<HabitItem>.from(await loadHabits());
     final next = snapshot.where((h) => !ids.contains(h.id)).toList();
     await saveHabits(next);
+    for (final id in ids) {
+      await NotelyCloudExtrasSync.instance.recordLocalDeletion(
+        itemId: id,
+        itemType: SyncItemType.habit,
+      );
+    }
     return () async {
       final current = await loadHabits();
       final existingIds = current.map((e) => e.id).toSet();
@@ -725,6 +740,16 @@ class ProductivityStore {
       await saveCounters(next);
     }
     return updated;
+  }
+
+  Future<void> reloadCountersFromPrefs() async {
+    await loadCounters();
+  }
+
+  Future<void> reloadAllFromPrefs() async {
+    await loadQuickTasks();
+    await loadHabits();
+    await loadCounters();
   }
 
   /// Applies queued complete/delete/increment actions triggered from the native

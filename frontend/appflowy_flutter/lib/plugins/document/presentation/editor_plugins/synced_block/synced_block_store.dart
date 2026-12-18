@@ -93,6 +93,10 @@ class SyncedBlockStore {
     return record;
   }
 
+  Future<void> reloadFromPrefs() async {
+    _cache.clear();
+  }
+
   @visibleForTesting
   void clearMemoryCache() {
     _cache.clear();
