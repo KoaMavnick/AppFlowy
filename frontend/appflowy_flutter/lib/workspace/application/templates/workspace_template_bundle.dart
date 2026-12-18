@@ -542,6 +542,9 @@ class TemplateIdRemapper {
           attrs[key] = resolve(v);
         }
       }
+      if (type == 'notely_card' && attrs['target_id'] is String) {
+        attrs['target_id'] = resolve(attrs['target_id'] as String);
+      }
       if (type == 'action_button' && attrs['steps_json'] is String) {
         try {
           final steps = jsonDecode(attrs['steps_json'] as String) as List;

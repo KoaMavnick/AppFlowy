@@ -655,6 +655,11 @@ class TemplateEngineService {
           syncedIdsSeen.add(syncId);
           attrs['sync_id'] = '@ref:sync_$syncId';
         }
+        if (type == 'notely_card' &&
+            attrs['target_id'] is String &&
+            idToRef.containsKey(attrs['target_id'])) {
+          attrs['target_id'] = '@ref:${idToRef[attrs['target_id']]}';
+        }
         if (type == 'action_button' && attrs['steps_json'] is String) {
           try {
             final steps = jsonDecode(attrs['steps_json'] as String) as List;
