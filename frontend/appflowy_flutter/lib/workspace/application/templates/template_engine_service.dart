@@ -110,17 +110,71 @@ class TemplateEngineService {
     );
   }
 
+  /// Replaces the root document nodes of an already-open untitled page in
+  /// place without creating a duplicate view.
+  Future<void> applyRootNodesInPlace({
+    required EditorState editorState,
+    required List<Map<String, dynamic>> resolvedNodes,
+    String? coverType,
+    String? coverDetails,
+  }) async {
+    final parsedDoc = Document.fromJson({
+      'document': {
+        'type': 'page',
+        'children': resolvedNodes.isEmpty
+            ? [paragraphNode().toJson()]
+            : resolvedNodes,
+      },
+    });
+    final List<Node> replacement = parsedDoc.root.children.isEmpty
+        ? <Node>[paragraphNode()]
+        : parsedDoc.root.children
+            .map<Node>((n) => Node.fromJson(n.toJson()))
+            .toList();
+    final existing = List<Node>.from(editorState.document.root.children);
+    final txn = editorState.transaction;
+    if (existing.isNotEmpty) {
+      txn.insertNodes([0], replacement);
+      for (final old in existing) {
+        txn.deleteNode(old);
+      }
+    } else {
+      txn.insertNodes([0], replacement);
+    }
+    if (coverType != null && coverType.isNotEmpty) {
+      txn.updateNode(editorState.document.root, {
+        DocumentHeaderBlockKeys.coverType: coverType,
+        if (coverDetails != null)
+          DocumentHeaderBlockKeys.coverDetails: coverDetails,
+      });
+    }
+    await editorState.apply(txn);
+  }
+
   /// Instantiates a complete [TemplateBundle] (pages, nested hierarchy,
   /// databases, relations, rollups, formulas, linked views, rows, synced blocks)
-  /// offline under [parentViewId]. Returns the created root [ViewPB].
+  /// offline under [parentViewId]. When [existingRootViewId] and
+  /// [existingRootEditorState] are passed, the root page is applied **in place**
+  /// inside that opened page without creating a duplicate page.
   Future<ViewPB?> instantiateBundle({
     required TemplateBundle bundle,
     required String parentViewId,
     ViewSectionPB? section,
     String? titleOverride,
     DateTime? nowOverride,
+    String? existingRootViewId,
+    EditorState? existingRootEditorState,
   }) async {
-    final remapper = TemplateIdRemapper.allocate(bundle);
+    final inPlaceRoot =
+        existingRootViewId != null &&
+        existingRootViewId.isNotEmpty &&
+        existingRootEditorState != null;
+    final remapper = TemplateIdRemapper.allocate(
+      bundle,
+      refOverrides: inPlaceRoot
+          ? {bundle.rootRef: existingRootViewId}
+          : const {},
+    );
     final now = nowOverride ?? DateTime.now();
 
     // 1. Seed synced blocks in store upfront with fresh UUID sync_ids
@@ -167,6 +221,43 @@ class TemplateEngineService {
         title: pageTitle,
         now: now,
       );
+
+      if (inPlaceRoot && page.refId == bundle.rootRef) {
+        await applyRootNodesInPlace(
+          editorState: existingRootEditorState,
+          resolvedNodes: resolvedNodes,
+          coverType: page.coverType,
+          coverDetails: page.coverDetails,
+        );
+        ViewPB? existingView;
+        try {
+          existingView = await ViewBackendService.updateView(
+            viewId: existingRootViewId,
+            name: pageTitle,
+          ).fold<ViewPB?>((v) => v, (_) => null);
+          existingView ??= await ViewBackendService.getView(existingRootViewId)
+              .fold<ViewPB?>((v) => v, (_) => null);
+          if (existingView != null && page.icon.isNotEmpty) {
+            await ViewBackendService.updateViewIcon(
+              view: existingView,
+              viewIcon: EmojiIconData.emoji(page.icon),
+            );
+          }
+        } catch (_) {}
+        createdRootView = existingView ?? ViewPB(id: existingRootViewId, name: pageTitle);
+        if (page.fullWidth || page.smallText || page.fontStyle != 'default') {
+          await PageAppearanceService.instance.update(
+            existingRootViewId,
+            PageAppearanceSettings(
+              fullWidth: page.fullWidth,
+              smallText: page.smallText,
+              fontStyle: PageFontStyle.fromStorage(page.fontStyle),
+            ),
+          );
+        }
+        continue;
+      }
+
       final doc = Document.fromJson({
         'document': {
           'type': 'page',

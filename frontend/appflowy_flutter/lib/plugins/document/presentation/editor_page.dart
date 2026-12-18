@@ -151,6 +151,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
 
   AppLifecycleState? lifecycleState = WidgetsBinding.instance.lifecycleState;
   List<Selection?> previousSelections = [];
+  bool _starterDismissed = false;
 
   @override
   void initState() {
@@ -393,7 +394,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!isViewDeleted && isEditable && !widget.shrinkWrap)
+            if (!isViewDeleted && isEditable && !widget.shrinkWrap && !_starterDismissed)
               StreamBuilder(
                 stream: widget.editorState.transactionStream,
                 builder: (context, _) {
@@ -402,14 +403,34 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
                       (children.firstOrNull?.type == ParagraphBlockKeys.type) &&
                       (children.firstOrNull?.delta?.isEmpty ?? true);
                   if (!isBlank) return const SizedBox.shrink();
+                  String? currentTitle;
+                  if (widget.useViewInfoBloc) {
+                    try {
+                      currentTitle = context.watch<ViewInfoBloc>().view.name;
+                    } catch (_) {}
+                  }
+                  if (!NewPageStarterBar.isUntitledStarterTitle(currentTitle)) {
+                    return const SizedBox.shrink();
+                  }
+                  final viewId = context.read<DocumentBloc>().documentId;
                   return Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: styleCustomizer.padding.left,
                     ),
                     child: NewPageStarterBar(
-                      currentViewId: context.read<DocumentBloc>().documentId,
-                      onApplyBundle: (bundle) =>
-                          instantiateTemplateAndOpen(context, bundle),
+                      currentViewId: viewId,
+                      editorState: widget.editorState,
+                      onStarted: () {
+                        if (!_starterDismissed) {
+                          setState(() => _starterDismissed = true);
+                        }
+                      },
+                      onApplyBundle: (bundle) => instantiateTemplateInPlace(
+                        context,
+                        bundle,
+                        targetViewId: viewId,
+                        targetEditorState: widget.editorState,
+                      ),
                     ),
                   );
                 },

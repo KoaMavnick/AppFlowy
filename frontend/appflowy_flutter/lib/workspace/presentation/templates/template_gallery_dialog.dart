@@ -66,14 +66,58 @@ Future<ViewPB?> instantiateTemplateAndOpen(
   return createdRoot;
 }
 
+/// Applies [bundle] directly inside the already-open untitled page
+/// ([targetViewId] + [targetEditorState]) instead of creating a duplicate page.
+Future<ViewPB?> instantiateTemplateInPlace(
+  BuildContext context,
+  TemplateBundle bundle, {
+  required String targetViewId,
+  required EditorState targetEditorState,
+  String? overrideParentViewId,
+}) async {
+  final parentViewId =
+      overrideParentViewId ?? resolveTemplateParentViewId(context) ?? targetViewId;
+
+  ViewSectionPB? section;
+  try {
+    final isCollab =
+        context.read<UserWorkspaceBloc?>()?.state.isCollabWorkspaceOn ?? false;
+    section = isCollab ? ViewSectionPB.Private : ViewSectionPB.Public;
+  } catch (_) {
+    section = ViewSectionPB.Public;
+  }
+
+  final updatedRoot = await TemplateEngineService.instance.instantiateBundle(
+    bundle: bundle,
+    parentViewId: parentViewId,
+    section: section,
+    existingRootViewId: targetViewId,
+    existingRootEditorState: targetEditorState,
+  );
+  if (updatedRoot != null && context.mounted) {
+    try {
+      showToastNotification(message: 'Applied "${bundle.name}"');
+    } catch (_) {}
+  }
+  return updatedRoot;
+}
+
 Future<void> showTemplateGalleryDialog(
   BuildContext context, {
   String? parentViewId,
+  String? targetViewId,
+  EditorState? targetEditorState,
+  VoidCallback? onAppliedInPlace,
 }) {
   final resolvedParent = parentViewId ?? resolveTemplateParentViewId(context);
   return showDialog<void>(
     context: context,
-    builder: (_) => _TemplateGalleryDialog(parentViewId: resolvedParent),
+    builder: (_) => _TemplateGalleryDialog(
+      parentViewId: resolvedParent,
+      targetViewId: targetViewId,
+      targetEditorState: targetEditorState,
+      onAppliedInPlace: onAppliedInPlace,
+    ),
   );
 }
 
@@ -198,16 +242,29 @@ class NotelyTemplateSettingsSection extends StatelessWidget {
   }
 }
 
-/// Notion-style starter pills shown inside empty documents & quick starters.
+/// Notion-style starter pills shown inside empty untitled documents.
 class NewPageStarterBar extends StatelessWidget {
   const NewPageStarterBar({
     super.key,
     required this.currentViewId,
     required this.onApplyBundle,
+    this.editorState,
+    this.onStarted,
   });
 
   final String currentViewId;
   final ValueChanged<TemplateBundle> onApplyBundle;
+  final EditorState? editorState;
+  final VoidCallback? onStarted;
+
+  static bool isUntitledStarterTitle(String? rawTitle) {
+    final normalized = (rawTitle ?? '').trim().toLowerCase();
+    return normalized.isEmpty ||
+        normalized == 'untitled' ||
+        normalized == 'new page' ||
+        normalized == 'blank page' ||
+        normalized == 'blank note';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -242,28 +299,58 @@ class NewPageStarterBar extends StatelessWidget {
                 _StarterPill(
                   icon: bundle.icon,
                   label: bundle.name,
-                  onTap: () => onApplyBundle(bundle),
+                  onTap: () {
+                    onStarted?.call();
+                    onApplyBundle(bundle);
+                  },
                 ),
               _StarterPill(
                 icon: '🎬',
                 label: 'Screenplay',
-                onTap: () => NotelyPageTemplates.createPage(
-                  context,
-                  NotelyPageKind.screenplay,
-                ),
+                onTap: () {
+                  onStarted?.call();
+                  if (editorState != null) {
+                    NotelyPageTemplates.applyKindInPlace(
+                      editorState: editorState!,
+                      kind: NotelyPageKind.screenplay,
+                      targetViewId: currentViewId,
+                    );
+                  } else {
+                    NotelyPageTemplates.createPage(
+                      context,
+                      NotelyPageKind.screenplay,
+                    );
+                  }
+                },
               ),
               _StarterPill(
                 icon: '📖',
                 label: 'Novel / Manuscript',
-                onTap: () => NotelyPageTemplates.createPage(
-                  context,
-                  NotelyPageKind.novel,
-                ),
+                onTap: () {
+                  onStarted?.call();
+                  if (editorState != null) {
+                    NotelyPageTemplates.applyKindInPlace(
+                      editorState: editorState!,
+                      kind: NotelyPageKind.novel,
+                      targetViewId: currentViewId,
+                    );
+                  } else {
+                    NotelyPageTemplates.createPage(
+                      context,
+                      NotelyPageKind.novel,
+                    );
+                  }
+                },
               ),
               _StarterPill(
                 icon: '📂',
                 label: 'Templates',
-                onTap: () => showTemplateGalleryDialog(context),
+                onTap: () => showTemplateGalleryDialog(
+                  context,
+                  targetViewId: editorState != null ? currentViewId : null,
+                  targetEditorState: editorState,
+                  onAppliedInPlace: onStarted,
+                ),
               ),
             ],
           ),
@@ -328,9 +415,17 @@ class _StarterPill extends StatelessWidget {
 }
 
 class _TemplateGalleryDialog extends StatefulWidget {
-  const _TemplateGalleryDialog({this.parentViewId});
+  const _TemplateGalleryDialog({
+    this.parentViewId,
+    this.targetViewId,
+    this.targetEditorState,
+    this.onAppliedInPlace,
+  });
 
   final String? parentViewId;
+  final String? targetViewId;
+  final EditorState? targetEditorState;
+  final VoidCallback? onAppliedInPlace;
 
   @override
   State<_TemplateGalleryDialog> createState() => _TemplateGalleryDialogState();
@@ -381,11 +476,24 @@ class _TemplateGalleryDialogState extends State<_TemplateGalleryDialog> {
     if (selected == null || _creating) return;
     setState(() => _creating = true);
     try {
-      await instantiateTemplateAndOpen(
-        context,
-        selected,
-        overrideParentViewId: widget.parentViewId,
-      );
+      if (widget.targetViewId != null &&
+          widget.targetViewId!.isNotEmpty &&
+          widget.targetEditorState != null) {
+        widget.onAppliedInPlace?.call();
+        await instantiateTemplateInPlace(
+          context,
+          selected,
+          targetViewId: widget.targetViewId!,
+          targetEditorState: widget.targetEditorState!,
+          overrideParentViewId: widget.parentViewId,
+        );
+      } else {
+        await instantiateTemplateAndOpen(
+          context,
+          selected,
+          overrideParentViewId: widget.parentViewId,
+        );
+      }
       if (mounted) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _creating = false);

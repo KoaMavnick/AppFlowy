@@ -97,4 +97,35 @@ class NotelyPageTemplates {
       initialDataBytes: bytes,
     );
   }
+
+  /// Replaces the opened empty document's body in place with [kind] so no
+  /// duplicate page is spawned from the new-page starter bar.
+  static Future<void> applyKindInPlace({
+    required EditorState editorState,
+    required NotelyPageKind kind,
+    String? targetViewId,
+  }) async {
+    final nodes = documentFor(kind)
+        .root
+        .children
+        .map((n) => Node.fromJson(n.toJson()))
+        .toList();
+    final replacement = nodes.isEmpty ? [paragraphNode()] : nodes;
+    final existing = List<Node>.from(editorState.document.root.children);
+    final txn = editorState.transaction..insertNodes([0], replacement);
+    for (final old in existing) {
+      txn.deleteNode(old);
+    }
+    await editorState.apply(txn);
+    if (targetViewId != null &&
+        targetViewId.isNotEmpty &&
+        kind.defaultName.isNotEmpty) {
+      try {
+        await ViewBackendService.updateView(
+          viewId: targetViewId,
+          name: kind.defaultName,
+        );
+      } catch (_) {}
+    }
+  }
 }

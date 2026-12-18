@@ -498,11 +498,12 @@ class TemplateIdRemapper {
   factory TemplateIdRemapper.allocate(
     TemplateBundle bundle, {
     String Function()? idGenerator,
+    Map<String, String> refOverrides = const {},
   }) {
     final gen = idGenerator ?? _generateUuidV4;
     final map = <String, String>{};
     for (final p in bundle.pages) {
-      map.putIfAbsent(p.refId, gen);
+      map.putIfAbsent(p.refId, () => refOverrides[p.refId] ?? gen());
     }
     for (final db in bundle.databases) {
       map.putIfAbsent(db.refId, gen);
