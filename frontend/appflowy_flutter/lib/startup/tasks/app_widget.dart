@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:appflowy/mobile/application/mobile_router.dart';
+import 'package:appflowy/mobile/application/shortcuts/notely_android_shortcuts.dart';
 import 'package:appflowy/plugins/document/application/document_appearance_cubit.dart';
 import 'package:appflowy/shared/clipboard_state.dart';
 import 'package:appflowy/shared/easy_localiation_service.dart';
@@ -156,6 +157,7 @@ class _ApplicationWidgetState extends State<ApplicationWidget> {
     super.initState();
     // Avoid rebuild routerConfig when the appTheme is changed.
     routerConfig = generateRouter(widget.child);
+    NotelyAndroidShortcutService.instance.initialize();
   }
 
   @override

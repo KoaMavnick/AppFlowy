@@ -2,12 +2,23 @@ package io.appflowy.appflowy
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.drawable.Icon
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -30,9 +41,58 @@ class MainActivity : FlutterActivity() {
   private val notifChannel = "io.notely.app/notifications"
   private val shakeSensorChannel = "io.notely.app/shake_sensor"
   private val lifecycleChannel = "io.notely.app/app_lifecycle"
+  private val shortcutsChannel = "io.notely.app/shortcuts"
   private var shakeListener: SensorEventListener? = null
+  private var pendingInitialDeepLink: String? = null
+  private var shortcutsMethodChannel: MethodChannel? = null
   private val keyAlias = "notely_master_aes_key_v1"
   private val prefsName = "notely_secure_keystore_blobs"
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    val dataStr = intent?.data?.toString()
+    if (!dataStr.isNullOrEmpty() && dataStr.startsWith("notely://")) {
+      pendingInitialDeepLink = dataStr
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    val dataStr = intent.data?.toString()
+    if (!dataStr.isNullOrEmpty() && dataStr.startsWith("notely://")) {
+      shortcutsMethodChannel?.invokeMethod("onDeepLink", dataStr)
+    }
+  }
+
+  private fun buildGlyphShortcutIcon(glyph: String): Icon {
+    val size = 192
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.parseColor("#232326")
+      style = Paint.Style.FILL
+    }
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.parseColor("#3E3E44")
+      style = Paint.Style.STROKE
+      strokeWidth = 4f
+    }
+    val rect = RectF(6f, 6f, (size - 6).toFloat(), (size - 6).toFloat())
+    canvas.drawRoundRect(rect, 44f, 44f, bgPaint)
+    canvas.drawRoundRect(rect, 44f, 44f, borderPaint)
+
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.WHITE
+      textSize = if (glyph.length > 1) 84f else 92f
+      textAlign = Paint.Align.CENTER
+      isFakeBoldText = true
+    }
+    val fm = textPaint.fontMetrics
+    val baseline = size / 2f - (fm.ascent + fm.descent) / 2f
+    canvas.drawText(glyph, size / 2f, baseline, textPaint)
+    return Icon.createWithBitmap(bmp)
+  }
 
   private fun readAndroidStringResource(name: String): String? {
     val resId = resources.getIdentifier(name, "string", packageName)
@@ -153,6 +213,62 @@ class MainActivity : FlutterActivity() {
           result.notImplemented()
         }
       }
+
+    val scChannel = MethodChannel(messenger, shortcutsChannel)
+    shortcutsMethodChannel = scChannel
+    scChannel.setMethodCallHandler { call, result ->
+      val mgr = getSystemService(ShortcutManager::class.java)
+      when (call.method) {
+        "getInitialDeepLink" -> {
+          val link = pendingInitialDeepLink
+          pendingInitialDeepLink = null
+          result.success(link)
+        }
+        "pinShortcut" -> {
+          val id = call.argument<String>("id") ?: "notely_shortcut"
+          val label = call.argument<String>("label") ?: "Notely"
+          val glyph = call.argument<String>("glyph") ?: "N"
+          val deepLink = call.argument<String>("deepLink") ?: "notely://open/todos"
+          if (mgr == null || !mgr.isRequestPinShortcutSupported) {
+            result.success(false)
+            return@setMethodCallHandler
+          }
+          val launchIntent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLink), this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+          }
+          val info = ShortcutInfo.Builder(this, id)
+            .setShortLabel(label)
+            .setLongLabel(label)
+            .setIcon(buildGlyphShortcutIcon(glyph))
+            .setIntent(launchIntent)
+            .build()
+          result.success(mgr.requestPinShortcut(info, null))
+        }
+        "updateDynamicShortcuts" -> {
+          val items = call.argument<List<Map<String, Any>>>("shortcuts") ?: emptyList()
+          if (mgr != null) {
+            val infos = items.take(4).mapNotNull { m ->
+              val id = m["id"]?.toString() ?: return@mapNotNull null
+              val label = m["label"]?.toString() ?: "Notely"
+              val glyph = m["glyph"]?.toString() ?: "N"
+              val deepLink = m["deepLink"]?.toString() ?: "notely://open/todos"
+              val launchIntent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLink), this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+              }
+              ShortcutInfo.Builder(this, id)
+                .setShortLabel(label)
+                .setLongLabel(label)
+                .setIcon(buildGlyphShortcutIcon(glyph))
+                .setIntent(launchIntent)
+                .build()
+            }
+            mgr.dynamicShortcuts = infos
+          }
+          result.success(null)
+        }
+        else -> result.notImplemented()
+      }
+    }
 
     EventChannel(messenger, shakeSensorChannel)
       .setStreamHandler(object : EventChannel.StreamHandler {

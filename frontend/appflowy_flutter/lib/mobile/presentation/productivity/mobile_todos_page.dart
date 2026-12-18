@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:appflowy/mobile/application/shortcuts/notely_android_shortcuts.dart';
 import 'package:appflowy/plugins/productivity/productivity_store.dart';
 import 'package:flutter/material.dart';
+import 'package:universal_platform/universal_platform.dart';
 
 enum MobileTodoFilter {
   all,
@@ -281,6 +283,32 @@ class _MobileTodosPageState extends State<MobileTodosPage> {
         title: const Text('To-Dos'),
         elevation: 0,
         actions: [
+          if (UniversalPlatform.isAndroid)
+            IconButton(
+              tooltip: 'Add to home screen',
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              icon: const Icon(Icons.add_to_home_screen_outlined, size: 20),
+              onPressed: () async {
+                final pinned =
+                    await NotelyAndroidShortcutService.instance.pinShortcut(
+                  id: 'notely_todos_shortcut',
+                  label: 'To-Dos',
+                  iconGlyph: '✓',
+                  deepLinkUri:
+                      NotelyAndroidShortcutService.buildTodosDeepLink(),
+                );
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      pinned
+                          ? 'Home screen shortcut added for To-Dos'
+                          : 'Launcher shortcut pinning unavailable',
+                    ),
+                  ),
+                );
+              },
+            ),
           IconButton(
             tooltip: _showCompleted ? 'Hide completed' : 'Show completed',
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),

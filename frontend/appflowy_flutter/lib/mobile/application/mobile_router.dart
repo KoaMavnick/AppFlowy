@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:appflowy/mobile/application/shortcuts/notely_android_shortcuts.dart';
 import 'package:appflowy/mobile/presentation/chat/mobile_chat_screen.dart';
 import 'package:appflowy/mobile/presentation/database/board/mobile_board_screen.dart';
 import 'package:appflowy/mobile/presentation/database/mobile_calendar_screen.dart';
@@ -26,6 +27,14 @@ extension MobileRouter on BuildContext {
     // set the current view before pushing the new view
     getIt<MenuSharedState>().latestOpenView = view;
     unawaited(getIt<CachedRecentService>().updateRecentViews([view.id], true));
+    unawaited(
+      NotelyAndroidShortcutService.instance.recordUsageAndUpdateDynamicShortcuts(
+        id: 'view_${view.id}',
+        label: view.name.trim().isEmpty ? 'Untitled' : view.name.trim(),
+        iconGlyph: NotelyAndroidShortcutService.glyphForView(view),
+        deepLinkUri: NotelyAndroidShortcutService.buildViewDeepLink(view.id),
+      ),
+    );
     final queryParameters = view.queryParameters(arguments);
 
     if (view.layout == ViewLayoutPB.Document) {

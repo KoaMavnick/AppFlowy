@@ -12,6 +12,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:universal_platform/universal_platform.dart';
 
 enum MobileViewBottomSheetBodyAction {
   undo,
@@ -27,6 +28,7 @@ enum MobileViewBottomSheetBodyAction {
   copyPublishLink,
   visitSite,
   copyShareLink,
+  addToHomeScreen,
   updatePathName,
   lockPage;
 
@@ -181,6 +183,17 @@ class MobileViewBottomSheetBody extends StatelessWidget {
           ),
         ),
         _divider(),
+        if (UniversalPlatform.isAndroid) ...[
+          MobileQuickActionButton(
+            text: 'Add to home screen',
+            icon: FlowySvgs.add_s,
+            iconSize: const Size.square(18),
+            onTap: () => onAction(
+              MobileViewBottomSheetBodyAction.addToHomeScreen,
+            ),
+          ),
+          _divider(),
+        ],
         ..._buildPublishActions(context),
 
         MobileQuickActionButton(

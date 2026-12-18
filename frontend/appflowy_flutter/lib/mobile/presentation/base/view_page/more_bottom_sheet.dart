@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/mobile/application/shortcuts/notely_android_shortcuts.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/home/workspaces/create_workspace_menu.dart';
 import 'package:appflowy/plugins/document/presentation/editor_notification.dart';
@@ -113,6 +114,18 @@ class MobileViewPageMoreBottomSheet extends StatelessWidget {
       case MobileViewBottomSheetBodyAction.copyShareLink:
         _copyShareLink(context);
         context.pop();
+        break;
+      case MobileViewBottomSheetBodyAction.addToHomeScreen:
+        final pinned =
+            await NotelyAndroidShortcutService.instance.pinViewShortcut(view);
+        if (context.mounted) {
+          context.pop();
+        }
+        showToastNotification(
+          message: pinned
+              ? 'Home screen shortcut requested for "${view.name}"'
+              : 'Shortcut launcher pinning is unavailable on this device',
+        );
         break;
       case MobileViewBottomSheetBodyAction.updatePathName:
         _updatePathName(context);
