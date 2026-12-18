@@ -6,6 +6,7 @@ import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/contin
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/continue_with/forgot_password_page.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/continue_with/title_logo.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/continue_with/verifying_button.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/password/password_suffix_icon.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -37,12 +38,25 @@ class _ContinueWithPasswordPageState extends State<ContinueWithPasswordPage> {
   final passwordController = TextEditingController();
   final inputPasswordKey = GlobalKey<AFTextFieldState>();
 
-  bool isSubmitting = false;
+  bool _didPopOnSuccess = false;
 
   @override
   void dispose() {
     passwordController.dispose();
     super.dispose();
+  }
+
+  void _submitPassword(bool isSubmitting) {
+    if (isSubmitting) return;
+    final password = passwordController.text;
+    if (password.isEmpty) {
+      inputPasswordKey.currentState?.syncError(
+        errorText: 'Please enter your password.',
+      );
+      return;
+    }
+    inputPasswordKey.currentState?.clearError();
+    widget.onEnterPassword(password);
   }
 
   @override
@@ -51,13 +65,21 @@ class _ContinueWithPasswordPageState extends State<ContinueWithPasswordPage> {
       body: Center(
         child: SizedBox(
           width: 320,
-          child: BlocListener<SignInBloc, SignInState>(
+          child: BlocConsumer<SignInBloc, SignInState>(
             listener: (context, state) {
               final successOrFail = state.successOrFail;
+              if (successOrFail != null && successOrFail.isSuccess) {
+                if (!_didPopOnSuccess && Navigator.of(context).canPop()) {
+                  _didPopOnSuccess = true;
+                  Navigator.of(context).pop();
+                }
+                return;
+              }
               if (successOrFail != null && successOrFail.isFailure) {
                 successOrFail.onFailure((error) {
-                  final text = error.msg.trim().isNotEmpty
-                      ? error.msg
+                  final raw = error.msg.trim();
+                  final text = raw.isNotEmpty
+                      ? raw.replaceFirst('APPROVAL_REQUIRED:', '').trim()
                       : LocaleKeys.signIn_invalidLoginCredentials.tr();
                   inputPasswordKey.currentState?.syncError(errorText: text);
                 });
@@ -68,28 +90,25 @@ class _ContinueWithPasswordPageState extends State<ContinueWithPasswordPage> {
               } else {
                 inputPasswordKey.currentState?.clearError();
               }
-
-              if (isSubmitting != state.isSubmitting) {
-                setState(() {
-                  isSubmitting = state.isSubmitting;
-                });
-              }
             },
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Logo and title
-                _buildLogoAndTitle(),
+            builder: (context, state) {
+              final isSubmitting = state.isSubmitting;
+              return Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // Logo and title
+                  _buildLogoAndTitle(),
 
-                // Password input and buttons
-                ..._buildPasswordSection(),
+                  // Password input and buttons
+                  ..._buildPasswordSection(isSubmitting),
 
-                // Back to login
-                BackToLoginButton(
-                  onTap: widget.backToLogin,
-                ),
-              ],
-            ),
+                  // Back to login
+                  BackToLoginButton(
+                    onTap: isSubmitting ? () {} : widget.backToLogin,
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -122,7 +141,7 @@ class _ContinueWithPasswordPageState extends State<ContinueWithPasswordPage> {
     );
   }
 
-  List<Widget> _buildPasswordSection() {
+  List<Widget> _buildPasswordSection(bool isSubmitting) {
     final theme = AppFlowyTheme.of(context);
     final iconSize = 20.0;
 
@@ -133,6 +152,7 @@ class _ContinueWithPasswordPageState extends State<ContinueWithPasswordPage> {
         controller: passwordController,
         hintText: LocaleKeys.signIn_enterPassword.tr(),
         autoFocus: true,
+        readOnly: isSubmitting,
         obscureText: true,
         autofillHints: const [AutofillHints.password],
         suffixIconConstraints: BoxConstraints.tightFor(
@@ -145,7 +165,7 @@ class _ContinueWithPasswordPageState extends State<ContinueWithPasswordPage> {
             inputPasswordKey.currentState?.syncObscured(!isObscured);
           },
         ),
-        onSubmitted: widget.onEnterPassword,
+        onSubmitted: (_) => _submitPassword(isSubmitting),
       ),
       // todo: ask designer to provide the spacing
       VSpace(8),
@@ -157,7 +177,7 @@ class _ContinueWithPasswordPageState extends State<ContinueWithPasswordPage> {
           text: LocaleKeys.signIn_forgotPassword.tr(),
           size: AFButtonSize.s,
           padding: EdgeInsets.zero,
-          onTap: () => _pushForgotPasswordPage(),
+          onTap: isSubmitting ? null : () => _pushForgotPasswordPage(),
           textStyle: theme.textStyle.body.standard(
             color: theme.textColorScheme.action,
           ),
@@ -170,14 +190,16 @@ class _ContinueWithPasswordPageState extends State<ContinueWithPasswordPage> {
           },
         ),
       ),
-      VSpace(theme.spacing.xxl),
+      VSpace(theme.spacing.l),
+
+      const SignInStatusBanner(),
 
       // Continue button
       isSubmitting
           ? const VerifyingButton()
           : ContinueWithButton(
               text: LocaleKeys.web_continue.tr(),
-              onTap: () => widget.onEnterPassword(passwordController.text),
+              onTap: () => _submitPassword(isSubmitting),
             ),
       VSpace(20),
     ];

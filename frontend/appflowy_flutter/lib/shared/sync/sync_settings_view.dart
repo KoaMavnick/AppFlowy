@@ -4,7 +4,15 @@ import 'dart:io';
 import 'package:appflowy/shared/sync/platform_sync_coordinator.dart';
 import 'package:appflowy/shared/sync/sync_engine.dart';
 import 'package:appflowy/shared/sync/sync_models.dart';
+import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/user/application/auth/auth_service.dart';
+import 'package:appflowy/user/application/auth/firebase_auth_service.dart';
+import 'package:appflowy/user/application/sign_in_bloc.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/continue_with/continue_with_email_and_password.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/third_party_sign_in_button/third_party_sign_in_buttons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 /// Compact status pill/row showing real-time sync state (`Synced`, `Syncing`,
 /// `Offline`, `Paused`, `Attention Needed`) and opening Sync Settings /
@@ -224,6 +232,126 @@ class _NotelySyncSettingsViewState extends State<NotelySyncSettingsView> {
     }
   }
 
+  bool _isAuthSyncError(String err) {
+    final lower = err.toLowerCase();
+    return lower.contains('401') ||
+        lower.contains('403') ||
+        lower.contains('permission') ||
+        lower.contains('session') ||
+        lower.contains('sign-in') ||
+        lower.contains('approval');
+  }
+
+  Future<void> _openReverifySignInDialog() async {
+    final auth = getIt<AuthService>();
+    String? refreshNote = auth is FirebaseAuthService
+        ? null
+        : 'Sign in below to re-verify your session.';
+    bool refreshing = auth is FirebaseAuthService;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => BlocProvider<SignInBloc>(
+        create: (_) => getIt<SignInBloc>(),
+        child: BlocListener<SignInBloc, SignInState>(
+          listener: (ctx, state) {
+            state.successOrFail?.fold(
+              (_) {
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                unawaited(
+                  NotelySyncEngine.instance.syncNow(skipHeadCheck: true),
+                );
+              },
+              (_) {},
+            );
+          },
+          child: StatefulBuilder(
+            builder: (ctx, setDialogState) {
+              if (refreshing && auth is FirebaseAuthService) {
+                refreshing = false;
+                unawaited(() async {
+                  final refreshed = await auth.forceRefreshSession();
+                  if (!ctx.mounted) return;
+                  if (refreshed != null) {
+                    setDialogState(() {
+                      refreshNote =
+                          'Session token refreshed (${refreshed.email.isNotEmpty ? refreshed.email : refreshed.uid}). '
+                          'You can retry sync or sign in again below.';
+                    });
+                  } else {
+                    setDialogState(() {
+                      refreshNote =
+                          'Could not refresh existing token. Sign in below to re-verify your session.';
+                    });
+                  }
+                }());
+              }
+              return AlertDialog(
+                title: const Text('Re-verify Cloud Sync Sign-In'),
+                content: SizedBox(
+                  width: 380,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (refreshNote != null) ...[
+                          Text(
+                            refreshNote!,
+                            style: Theme.of(ctx).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 12),
+                        ] else ...[
+                          const Row(
+                            children: [
+                              SizedBox(
+                                width: 14,
+                                height: 14,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Checking and refreshing current session...',
+                                  style: TextStyle(fontSize: 12.5),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        const SignInStatusBanner(),
+                        const ContinueWithEmailAndPassword(),
+                        const SizedBox(height: 12),
+                        const ThirdPartySignInButtons(),
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Close'),
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      unawaited(
+                        NotelySyncEngine.instance.syncNow(skipHeadCheck: true),
+                      );
+                    },
+                    child: const Text('Retry Sync'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   String _formatTimestamp(int ms) {
     if (ms <= 0) return 'Never yet';
     final dt = DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
@@ -332,10 +460,22 @@ class _NotelySyncSettingsViewState extends State<NotelySyncSettingsView> {
                               ),
                             ),
                           ),
-                          TextButton(
-                            onPressed: () => NotelySyncEngine.instance
-                                .syncNow(skipHeadCheck: true),
-                            child: const Text('Retry'),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_isAuthSyncError(status.lastError!))
+                                TextButton(
+                                  onPressed: _openReverifySignInDialog,
+                                  child: const Text('Re-verify'),
+                                ),
+                              TextButton(
+                                onPressed: isSyncing
+                                    ? null
+                                    : () => NotelySyncEngine.instance
+                                        .syncNow(skipHeadCheck: true),
+                                child: const Text('Retry'),
+                              ),
+                            ],
                           ),
                         ],
                       ),

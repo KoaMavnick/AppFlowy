@@ -41,7 +41,7 @@ class _ContinueWithEmailAndPasswordState
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
 
-    return BlocListener<SignInBloc, SignInState>(
+    return BlocConsumer<SignInBloc, SignInState>(
       listener: (context, state) {
         final successOrFail = state.successOrFail;
         // only push the continue with magic link or passcode page if the magic link is sent successfully
@@ -56,25 +56,28 @@ class _ContinueWithEmailAndPasswordState
           emailKey.currentState?.clearError();
         }
       },
-      child: Column(
+      builder: (context, state) => Column(
         children: [
           AFTextField(
             key: emailKey,
             controller: controller,
+            readOnly: state.isSubmitting,
             hintText: LocaleKeys.signIn_pleaseInputYourEmail.tr(),
             onSubmitted: (value) {
+              if (state.isSubmitting) return;
+              final trimmed = value.trim();
               if (currentCloudType().isFirebase) {
-                if (!isEmail(value)) {
+                if (!isEmail(trimmed)) {
                   emailKey.currentState?.syncError(
                     errorText: LocaleKeys.signIn_invalidEmail.tr(),
                   );
                   return;
                 }
-                _pushContinueWithPasswordPage(context, value);
+                _pushContinueWithPasswordPage(context, trimmed);
               } else {
                 _signInWithEmail(
                   context,
-                  value,
+                  trimmed,
                 );
               }
             },
@@ -82,29 +85,33 @@ class _ContinueWithEmailAndPasswordState
           VSpace(theme.spacing.l),
           if (!currentCloudType().isFirebase) ...[
             ContinueWithEmail(
-              onTap: () => _signInWithEmail(
-                context,
-                controller.text,
-              ),
+              onTap: state.isSubmitting
+                  ? () {}
+                  : () => _signInWithEmail(
+                        context,
+                        controller.text.trim(),
+                      ),
             ),
             VSpace(theme.spacing.l),
           ],
           ContinueWithPassword(
-            onTap: () {
-              final email = controller.text;
+            onTap: state.isSubmitting
+                ? () {}
+                : () {
+                    final email = controller.text.trim();
 
-              if (!isEmail(email)) {
-                emailKey.currentState?.syncError(
-                  errorText: LocaleKeys.signIn_invalidEmail.tr(),
-                );
-                return;
-              }
+                    if (!isEmail(email)) {
+                      emailKey.currentState?.syncError(
+                        errorText: LocaleKeys.signIn_invalidEmail.tr(),
+                      );
+                      return;
+                    }
 
-              _pushContinueWithPasswordPage(
-                context,
-                email,
-              );
-            },
+                    _pushContinueWithPasswordPage(
+                      context,
+                      email,
+                    );
+                  },
           ),
           if (currentCloudType().isFirebase) ...[
             VSpace(theme.spacing.s),

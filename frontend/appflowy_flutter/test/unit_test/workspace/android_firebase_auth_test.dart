@@ -282,4 +282,15 @@ void main() {
     expect(id.isNotEmpty, isTrue);
     expect(RegExp(r'^__.*__$').hasMatch(id), isFalse);
   });
+
+  test('Desktop Google loopback HTML avoids broken auto-redirect and posts to /callback', () {
+    final html = FirebaseAuthService.buildDesktopGoogleSignInHtml(43210);
+    expect(html, contains("fetch('/callback'"));
+    expect(html, contains('getIdToken(true)'));
+    expect(html, contains("prompt: 'select_account'"));
+    expect(html, contains('Your browser blocked the automatic popup'));
+    // Ensure popup-blocked does not silently auto-call signInWithRedirect inside startSignIn.
+    final startFn = html.split('async function startSignIn(manualClick)').last.split('async function startRedirectSignIn').first;
+    expect(startFn, isNot(contains('signInWithRedirect')));
+  });
 }

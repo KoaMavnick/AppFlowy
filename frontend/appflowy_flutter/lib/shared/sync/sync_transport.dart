@@ -140,6 +140,27 @@ class FirestoreSyncTransport implements SyncCloudTransport {
   String _docName(String relativePath) =>
       'projects/$projectId/databases/(default)/documents/$relativePath';
 
+  static String _extractFirestoreErrorMessage(String body) {
+    final trimmed = body.trim();
+    if (trimmed.isEmpty) return '';
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map<String, dynamic>) {
+        final err = decoded['error'];
+        if (err is Map<String, dynamic>) {
+          final errStatus = (err['status'] ?? '').toString().trim();
+          final msg = (err['message'] ?? '').toString().trim();
+          if (errStatus.isNotEmpty && msg.isNotEmpty) {
+            return '$errStatus: $msg';
+          }
+          if (msg.isNotEmpty) return msg;
+          if (errStatus.isNotEmpty) return errStatus;
+        }
+      }
+    } catch (_) {}
+    return trimmed.length > 160 ? trimmed.substring(0, 160) : trimmed;
+  }
+
   Never _throwHttpError(int status, String body) {
     if (status == 429) {
       throw SyncTransportException(
@@ -148,9 +169,22 @@ class FirestoreSyncTransport implements SyncCloudTransport {
         isQuotaExceeded: true,
       );
     }
-    if (status == 401 || status == 403) {
+    if (status == 401) {
+      final detail = _extractFirestoreErrorMessage(body);
       throw SyncTransportException(
-        'Cloud sync permission or session expired ($status). Please re-verify sign-in if this persists.',
+        detail.isNotEmpty
+            ? 'Cloud sync session expired (401: $detail). Please re-verify sign-in.'
+            : 'Cloud sync session expired (401). Please re-verify sign-in.',
+        statusCode: status,
+        isUnauthorized: true,
+      );
+    }
+    if (status == 403) {
+      final detail = _extractFirestoreErrorMessage(body);
+      throw SyncTransportException(
+        detail.isNotEmpty
+            ? 'Cloud sync permission denied (403: $detail). Re-verify sign-in or ensure account approval and latest Firestore rules are deployed.'
+            : 'Cloud sync permission denied (403). Re-verify sign-in or ensure account approval and latest Firestore rules are deployed.',
         statusCode: status,
         isUnauthorized: true,
       );

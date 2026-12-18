@@ -101,20 +101,31 @@ class MobileThirdPartySignInButton extends StatelessWidget {
     this.fontSize = 14.0,
     required this.onTap,
     required this.type,
+    this.disabled = false,
+    this.isLoading = false,
   });
 
   final VoidCallback onTap;
   final double height;
   final double fontSize;
   final ThirdPartySignInButtonType type;
+  final bool disabled;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
     return AFOutlinedIconTextButton.normal(
-      text: type.labelText,
-      onTap: onTap,
+      text: isLoading ? 'Signing in...' : type.labelText,
+      disabled: disabled || isLoading,
+      onTap: (disabled || isLoading) ? () {} : onTap,
       size: AFButtonSize.l,
-      iconBuilder: (context, isHovering, disabled) {
+      iconBuilder: (context, isHovering, isDisabled) {
+        if (isLoading) {
+          return const SizedBox.square(
+            dimension: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          );
+        }
         return FlowySvg(
           type.icon,
           size: Size.square(16),
@@ -130,18 +141,29 @@ class DesktopThirdPartySignInButton extends StatelessWidget {
     super.key,
     required this.type,
     required this.onTap,
+    this.disabled = false,
+    this.isLoading = false,
   });
 
   final ThirdPartySignInButtonType type;
   final VoidCallback onTap;
+  final bool disabled;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
     return AFOutlinedIconTextButton.normal(
-      text: type.labelText,
-      onTap: onTap,
+      text: isLoading ? 'Signing in...' : type.labelText,
+      disabled: disabled || isLoading,
+      onTap: (disabled || isLoading) ? () {} : onTap,
       size: AFButtonSize.l,
-      iconBuilder: (context, isHovering, disabled) {
+      iconBuilder: (context, isHovering, isDisabled) {
+        if (isLoading) {
+          return const SizedBox.square(
+            dimension: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          );
+        }
         return FlowySvg(
           type.icon,
           size: Size.square(18),

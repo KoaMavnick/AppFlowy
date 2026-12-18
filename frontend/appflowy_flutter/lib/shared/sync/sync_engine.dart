@@ -21,6 +21,7 @@ import 'package:appflowy/user/application/auth/auth_service.dart';
 import 'package:appflowy/user/application/auth/device_id.dart';
 import 'package:appflowy/user/application/auth/firebase_auth_service.dart';
 import 'package:appflowy/user/application/auth/firebase_config.dart';
+import 'package:appflowy/user/application/auth/notely_access_approval_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -47,6 +48,7 @@ class NotelySyncEngine {
   NotelySyncEngine({
     this.transportOverride,
     this.authSessionReaderOverride,
+    this.authSessionRefresherOverride,
     this.prefsOverride,
     this.rootDirOverride,
     this.vaultDirOverride,
@@ -59,6 +61,7 @@ class NotelySyncEngine {
 
   final SyncCloudTransport? transportOverride;
   final AuthSessionReader? authSessionReaderOverride;
+  final AuthSessionReader? authSessionRefresherOverride;
   final SharedPreferences? prefsOverride;
   final Directory? rootDirOverride;
   final Directory? vaultDirOverride;
@@ -118,6 +121,57 @@ class NotelySyncEngine {
       final session = await auth.readSavedSession();
       if (session == null || !session.isValid) return null;
       return (uid: session.uid, idToken: session.idToken);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<({String uid, String idToken})?> _forceRefreshAuthSession() async {
+    if (authSessionRefresherOverride != null) {
+      return authSessionRefresherOverride!();
+    }
+    if (authSessionReaderOverride != null) {
+      return null;
+    }
+    try {
+      final auth = getIt<AuthService>();
+      if (auth is! FirebaseAuthService) return null;
+      final refreshed = await auth.forceRefreshSession();
+      if (refreshed == null || !refreshed.isValid) return null;
+      return (uid: refreshed.uid, idToken: refreshed.idToken);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _diagnoseUnauthorizedSyncError({
+    required ({String uid, String idToken}) session,
+    required SyncTransportException error,
+    required bool refreshFailed,
+  }) async {
+    if (refreshFailed && error.statusCode == 401) {
+      return 'Cloud sync session expired (401) and token refresh failed. Please re-verify sign-in.';
+    }
+    if (error.statusCode != 403 || authSessionReaderOverride != null) {
+      return null;
+    }
+    try {
+      final auth = getIt<AuthService>();
+      if (auth is! FirebaseAuthService) return null;
+      final check = await auth.approvalService.verifyOrRequestAccess(
+        uid: session.uid,
+        idToken: session.idToken,
+        submitRequestIfUnapproved: false,
+      );
+      return switch (check.status) {
+        AccessApprovalStatus.pendingApproval =>
+          'Cloud sync blocked (403): This account is awaiting owner approval in Settings -> Account.',
+        AccessApprovalStatus.rejected =>
+          'Cloud sync blocked (403): Access was declined by the workspace owner.',
+        AccessApprovalStatus.approved =>
+          'Cloud sync permission denied (403) even with an approved session. Ensure latest firestore.rules are deployed to ${FirebaseConfig.projectId}. (${error.message})',
+        AccessApprovalStatus.unknownOffline => null,
+      };
     } catch (_) {
       return null;
     }
@@ -345,7 +399,7 @@ class NotelySyncEngine {
     bool runReconcile = false,
   }) async {
     if (_syncInFlight) return statusNotifier.value;
-    final session = await _readAuthSession();
+    var session = await _readAuthSession();
     if (session == null) {
       statusNotifier.value = statusNotifier.value.copyWith(
         kind: SyncStateKind.signedOut,
@@ -374,149 +428,60 @@ class NotelySyncEngine {
         : _resolveTransport();
 
     try {
-      // 0. Automatic timestamped backup before first sync under v2 engine.
-      await j.ensurePreSyncBackup(
-        prefsOverride: prefs,
-        vaultDirOverride: vaultDirOverride,
-      );
-
-      // 1. Fetch remote head watermark (1 read when idle!).
-      SyncHeadMetadata? remoteHead;
-      if (!forceFlushOutbox) {
-        remoteHead = await transport.fetchHead(
-          uid: session.uid,
-          idToken: session.idToken,
-        );
-      }
-
-      // 2. Pull & apply incremental change feed page-by-page (resumable) FIRST
-      // so remote deletes/updates land cleanly before local dirty scanning.
-      final remoteLatestHlc = remoteHead?.latestHlc ?? '';
-      final needPull = skipHeadCheck ||
-          !j.bootstrapComplete ||
-          (remoteLatestHlc.isNotEmpty &&
-              (j.lastAppliedHlc.isEmpty ||
-                  HlcTimestamp.parseOrZero(remoteLatestHlc) >
-                      HlcTimestamp.parseOrZero(j.lastAppliedHlc)));
-
-      final touchedTypes = <SyncItemType>{};
-      if (needPull && !forceFlushOutbox) {
-        await _pullPagesAndApply(
+      try {
+        await _executeSyncCycle(
           j: j,
           prefs: prefs,
           transport: transport,
-          uid: session.uid,
-          idToken: session.idToken,
-          remoteHead: remoteHead,
-          touchedTypes: touchedTypes,
+          session: session,
+          skipHeadCheck: skipHeadCheck,
+          forceFlushOutbox: forceFlushOutbox,
+          runReconcile: runReconcile,
         );
-      }
-
-      // 3. Scan all local stores and coalesce changed items into durable Outbox.
-      await _scanLocalStoresIntoOutbox(j, prefs);
-
-      // 4. Drain all ready local Outbox batches (25 items/batch) with
-      // coalescing, compression & retry. Advance each record's feed delivery
-      // HLC past remoteHead.latestHlc (while keeping original per-field edit
-      // HLCs in `fieldHlc`) so late-pushed offline edits are never skipped by
-      // peers whose read cursor already moved ahead.
-      var batchesPushed = 0;
-      while (batchesPushed < 40) {
-        final rawBatch = j.readyOutboxBatch(
-          ignoreBackoff: skipHeadCheck || forceFlushOutbox,
-        );
-        if (rawBatch.isEmpty) break;
-        batchesPushed++;
-        if (remoteHead != null && remoteHead.latestHlc.isNotEmpty) {
-          j.clock.receive(HlcTimestamp.parseOrZero(remoteHead.latestHlc));
-        }
-        final headHlcParsed =
-            HlcTimestamp.parseOrZero(remoteHead?.latestHlc ?? '');
-        final readyBatch = rawBatch.map((rec) {
-          final recParsed = HlcTimestamp.parseOrZero(rec.hlc);
-          if (headHlcParsed.physicalMs > 0 && recParsed <= headHlcParsed) {
-            return rec.copyWith(hlc: j.clock.tick().encode());
+      } on SyncTransportException catch (firstErr) {
+        if (!firstErr.isUnauthorized) rethrow;
+        final refreshed = await _forceRefreshAuthSession();
+        if (refreshed != null) {
+          session = refreshed;
+          try {
+            await _executeSyncCycle(
+              j: j,
+              prefs: prefs,
+              transport: transport,
+              session: refreshed,
+              skipHeadCheck: skipHeadCheck,
+              forceFlushOutbox: forceFlushOutbox,
+              runReconcile: runReconcile,
+            );
+            return statusNotifier.value;
+          } on SyncTransportException catch (retryErr) {
+            if (!retryErr.isUnauthorized) rethrow;
+            final diagnosed = await _diagnoseUnauthorizedSyncError(
+              session: refreshed,
+              error: retryErr,
+              refreshFailed: false,
+            );
+            throw SyncTransportException(
+              diagnosed ?? retryErr.message,
+              statusCode: retryErr.statusCode,
+              isUnauthorized: true,
+            );
           }
-          return rec;
-        }).toList();
-        try {
-          final currentLocalCounts = await _computeLocalCountsByType(prefs);
-          final nextHeadHlc = _maxHlcString(
-            remoteHead?.latestHlc ?? '',
-            j.clock.current.encode(),
-          );
-          final nextHead = SyncHeadMetadata(
-            latestHlc: nextHeadHlc,
-            changeCount: (remoteHead?.changeCount ?? 0) + readyBatch.length,
-            countsByType: currentLocalCounts,
-            updatedAtMs: DateTime.now().millisecondsSinceEpoch,
-            lastDeviceId: j.deviceId,
-          );
-          final devInfo = SyncDeviceInfo(
-            deviceId: j.deviceId,
-            name: deviceNameOverride ??
-                '${Platform.operatingSystem} (${j.deviceId.substring(0, j.deviceId.length > 8 ? 8 : j.deviceId.length)})',
-            platform: Platform.operatingSystem,
-            lastSeenMs: DateTime.now().millisecondsSinceEpoch,
-            isCurrent: true,
-          );
-          await transport.pushChangeBatch(
-            uid: session.uid,
-            idToken: session.idToken,
-            batch: readyBatch,
-            nextHead: nextHead,
-            currentDevice: devInfo,
-          );
-          await j.markOutboxAcked(readyBatch);
-          remoteHead = nextHead;
-        } on SyncTransportException catch (e) {
-          await j.scheduleOutboxRetry(readyBatch, e.message);
-          rethrow;
         }
-      }
-
-      // 5. Refresh live stores/notifiers for any updated types without blocking UI.
-      if (touchedTypes.isNotEmpty) {
-        await _refreshLiveStores(touchedTypes);
-        if (onRemoteApplied != null) {
-          await onRemoteApplied!(touchedTypes);
-        }
-      }
-
-      // 6. Media queue & periodic reconciliation (app start + daily).
-      await _mediaQueue?.processQueue();
-
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
-      if (runReconcile ||
-          nowMs - j.lastReconcileMs >= const Duration(hours: 24).inMilliseconds) {
-        final report = await reconcile(
-          transport: transport,
-          uid: session.uid,
-          idToken: session.idToken,
-          remoteHead: remoteHead,
-          prefs: prefs,
+        final diagnosed = await _diagnoseUnauthorizedSyncError(
+          session: session,
+          error: firstErr,
+          refreshFailed: true,
         );
-        statusNotifier.value = statusNotifier.value.copyWith(lastReconcile: report);
-      }
-
-      // Periodically refresh device registry cleanly.
-      if (nowMs - j.lastSuccessMs > 60000 || j.devices.isEmpty) {
-        try {
-          final devs = await transport.listDevices(
-            uid: session.uid,
-            idToken: session.idToken,
-            currentDeviceId: j.deviceId,
+        if (diagnosed != null) {
+          throw SyncTransportException(
+            diagnosed,
+            statusCode: firstErr.statusCode,
+            isUnauthorized: true,
           );
-          if (devs.isNotEmpty) {
-            await j.updateDeviceRegistry(devs);
-          }
-        } catch (_) {}
+        }
+        rethrow;
       }
-
-      j.lastSuccessMs = nowMs;
-      await j.compactExpiredTombstones(nowMs: nowMs);
-      await j.saveState();
-      _publishJournalNotifiers(overrideKind: SyncStateKind.synced);
       return statusNotifier.value;
     } on SyncTransportException catch (e) {
       if (e.isOffline) {
@@ -543,6 +508,160 @@ class NotelySyncEngine {
     } finally {
       _syncInFlight = false;
     }
+  }
+
+  Future<void> _executeSyncCycle({
+    required SyncJournal j,
+    required SharedPreferences prefs,
+    required SyncCloudTransport transport,
+    required ({String uid, String idToken}) session,
+    required bool skipHeadCheck,
+    required bool forceFlushOutbox,
+    required bool runReconcile,
+  }) async {
+    // 0. Automatic timestamped backup before first sync under v2 engine.
+    await j.ensurePreSyncBackup(
+      prefsOverride: prefs,
+      vaultDirOverride: vaultDirOverride,
+    );
+
+    // 1. Fetch remote head watermark (1 read when idle!).
+    SyncHeadMetadata? remoteHead;
+    if (!forceFlushOutbox) {
+      remoteHead = await transport.fetchHead(
+        uid: session.uid,
+        idToken: session.idToken,
+      );
+    }
+
+    // 2. Pull & apply incremental change feed page-by-page (resumable) FIRST
+    // so remote deletes/updates land cleanly before local dirty scanning.
+    final remoteLatestHlc = remoteHead?.latestHlc ?? '';
+    final needPull = skipHeadCheck ||
+        !j.bootstrapComplete ||
+        (remoteLatestHlc.isNotEmpty &&
+            (j.lastAppliedHlc.isEmpty ||
+                HlcTimestamp.parseOrZero(remoteLatestHlc) >
+                    HlcTimestamp.parseOrZero(j.lastAppliedHlc)));
+
+    final touchedTypes = <SyncItemType>{};
+    if (needPull && !forceFlushOutbox) {
+      await _pullPagesAndApply(
+        j: j,
+        prefs: prefs,
+        transport: transport,
+        uid: session.uid,
+        idToken: session.idToken,
+        remoteHead: remoteHead,
+        touchedTypes: touchedTypes,
+      );
+    }
+
+    // 3. Scan all local stores and coalesce changed items into durable Outbox.
+    await _scanLocalStoresIntoOutbox(j, prefs);
+
+    // 4. Drain all ready local Outbox batches (25 items/batch) with
+    // coalescing, compression & retry. Advance each record's feed delivery
+    // HLC past remoteHead.latestHlc (while keeping original per-field edit
+    // HLCs in `fieldHlc`) so late-pushed offline edits are never skipped by
+    // peers whose read cursor already moved ahead.
+    var batchesPushed = 0;
+    while (batchesPushed < 40) {
+      final rawBatch = j.readyOutboxBatch(
+        ignoreBackoff: skipHeadCheck || forceFlushOutbox,
+      );
+      if (rawBatch.isEmpty) break;
+      batchesPushed++;
+      if (remoteHead != null && remoteHead.latestHlc.isNotEmpty) {
+        j.clock.receive(HlcTimestamp.parseOrZero(remoteHead.latestHlc));
+      }
+      final headHlcParsed =
+          HlcTimestamp.parseOrZero(remoteHead?.latestHlc ?? '');
+      final readyBatch = rawBatch.map((rec) {
+        final recParsed = HlcTimestamp.parseOrZero(rec.hlc);
+        if (headHlcParsed.physicalMs > 0 && recParsed <= headHlcParsed) {
+          return rec.copyWith(hlc: j.clock.tick().encode());
+        }
+        return rec;
+      }).toList();
+      try {
+        final currentLocalCounts = await _computeLocalCountsByType(prefs);
+        final nextHeadHlc = _maxHlcString(
+          remoteHead?.latestHlc ?? '',
+          j.clock.current.encode(),
+        );
+        final nextHead = SyncHeadMetadata(
+          latestHlc: nextHeadHlc,
+          changeCount: (remoteHead?.changeCount ?? 0) + readyBatch.length,
+          countsByType: currentLocalCounts,
+          updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+          lastDeviceId: j.deviceId,
+        );
+        final devInfo = SyncDeviceInfo(
+          deviceId: j.deviceId,
+          name: deviceNameOverride ??
+              '${Platform.operatingSystem} (${j.deviceId.substring(0, j.deviceId.length > 8 ? 8 : j.deviceId.length)})',
+          platform: Platform.operatingSystem,
+          lastSeenMs: DateTime.now().millisecondsSinceEpoch,
+          isCurrent: true,
+        );
+        await transport.pushChangeBatch(
+          uid: session.uid,
+          idToken: session.idToken,
+          batch: readyBatch,
+          nextHead: nextHead,
+          currentDevice: devInfo,
+        );
+        await j.markOutboxAcked(readyBatch);
+        remoteHead = nextHead;
+      } on SyncTransportException catch (e) {
+        await j.scheduleOutboxRetry(readyBatch, e.message);
+        rethrow;
+      }
+    }
+
+    // 5. Refresh live stores/notifiers for any updated types without blocking UI.
+    if (touchedTypes.isNotEmpty) {
+      await _refreshLiveStores(touchedTypes);
+      if (onRemoteApplied != null) {
+        await onRemoteApplied!(touchedTypes);
+      }
+    }
+
+    // 6. Media queue & periodic reconciliation (app start + daily).
+    await _mediaQueue?.processQueue();
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (runReconcile ||
+        nowMs - j.lastReconcileMs >= const Duration(hours: 24).inMilliseconds) {
+      final report = await reconcile(
+        transport: transport,
+        uid: session.uid,
+        idToken: session.idToken,
+        remoteHead: remoteHead,
+        prefs: prefs,
+      );
+      statusNotifier.value = statusNotifier.value.copyWith(lastReconcile: report);
+    }
+
+    // Periodically refresh device registry cleanly.
+    if (nowMs - j.lastSuccessMs > 60000 || j.devices.isEmpty) {
+      try {
+        final devs = await transport.listDevices(
+          uid: session.uid,
+          idToken: session.idToken,
+          currentDeviceId: j.deviceId,
+        );
+        if (devs.isNotEmpty) {
+          await j.updateDeviceRegistry(devs);
+        }
+      } catch (_) {}
+    }
+
+    j.lastSuccessMs = nowMs;
+    await j.compactExpiredTombstones(nowMs: nowMs);
+    await j.saveState();
+    _publishJournalNotifiers(overrideKind: SyncStateKind.synced);
   }
 
   Future<void> _pullPagesAndApply({

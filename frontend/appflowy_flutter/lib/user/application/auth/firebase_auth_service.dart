@@ -17,6 +17,7 @@ import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:appflowy_result/appflowy_result.dart';
 import 'package:fixnum/fixnum.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -83,7 +84,21 @@ class FirebaseAuthService implements AuthService {
   final AndroidNativeGoogleAuth _androidGoogleAuth;
   final NotelyAccessApprovalService _approvalService;
 
+  HttpServer? _pendingOAuthServer;
+  Completer<Map<String, dynamic>>? _pendingOAuthCompleter;
+
   NotelyAccessApprovalService get approvalService => _approvalService;
+
+  Future<void> cancelPendingOAuth() async {
+    final completer = _pendingOAuthCompleter;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(const {'cancelled': true});
+    }
+    _pendingOAuthCompleter = null;
+    final server = _pendingOAuthServer;
+    _pendingOAuthServer = null;
+    await server?.close(force: true);
+  }
 
   String readProjectId() => FirebaseConfig.projectId;
 
@@ -130,6 +145,12 @@ class FirebaseAuthService implements AuthService {
             email: data.email,
             displayName: data.displayName,
           );
+        } on NotelyAuthException catch (e) {
+          Log.warn('[FirebaseAuth] Session refresh failed (${e.kind}): ${e.message}');
+          if (e.kind == AuthFailureKind.requiresRecentLogin ||
+              e.kind == AuthFailureKind.invalidCredentials) {
+            return null;
+          }
         } catch (e) {
           Log.warn('[FirebaseAuth] Session refresh skipped: $e');
         }
@@ -137,6 +158,44 @@ class FirebaseAuthService implements AuthService {
       return data;
     } catch (e) {
       Log.error('[FirebaseAuth] Failed reading firebase_session.json: $e');
+      return null;
+    }
+  }
+
+  /// Forces an ID token refresh using the stored refresh token, regardless of
+  /// local `expiresAtMs` clock skew. Returns `null` if no valid session or
+  /// refresh token exists or if the refresh request fails.
+  Future<FirebaseSessionData?> forceRefreshSession() async {
+    try {
+      final file = await _sessionFile();
+      if (!await file.exists()) return null;
+      final raw = await file.readAsString();
+      if (raw.trim().isEmpty) return null;
+      final data =
+          FirebaseSessionData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      if (!data.isValid || data.refreshToken.isEmpty) return null;
+
+      final refreshed = await _restClient.refreshIdToken(data.refreshToken);
+      final uid = refreshed.uid.isNotEmpty ? refreshed.uid : data.uid;
+      await _saveSession(
+        uid: uid,
+        idToken: refreshed.idToken,
+        refreshToken: refreshed.refreshToken,
+        expiresInSeconds: refreshed.expiresInSeconds,
+        email: data.email,
+        displayName: data.displayName,
+      );
+      return FirebaseSessionData(
+        uid: uid,
+        idToken: refreshed.idToken,
+        refreshToken: refreshed.refreshToken,
+        expiresAtMs: DateTime.now().millisecondsSinceEpoch +
+            (refreshed.expiresInSeconds * 1000),
+        email: data.email,
+        displayName: data.displayName,
+      );
+    } catch (e) {
+      Log.warn('[FirebaseAuth] Forced session refresh failed: $e');
       return null;
     }
   }
@@ -335,17 +394,20 @@ class FirebaseAuthService implements AuthService {
   /// Desktop-only (Linux/macOS/Windows) Google OAuth via loopback HTTP + browser.
   Future<FlowyResult<UserProfilePB, FlowyError>>
       _signUpWithOAuthDesktopLoopback() async {
+    await cancelPendingOAuth();
     HttpServer? server;
     try {
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final port = server.port;
       final completer = Completer<Map<String, dynamic>>();
+      _pendingOAuthServer = server;
+      _pendingOAuthCompleter = completer;
 
       server.listen((HttpRequest request) async {
         try {
           if (request.method == 'GET' && request.uri.path == '/') {
             request.response.headers.contentType = ContentType.html;
-            request.response.write(_googleSignInHtml(port));
+            request.response.write(buildDesktopGoogleSignInHtml(port));
             await request.response.close();
           } else if (request.method == 'POST' &&
               request.uri.path == '/callback') {
@@ -382,6 +444,11 @@ class FirebaseAuthService implements AuthService {
       final payload = await completer.future.timeout(
         const Duration(minutes: 5),
       );
+      if (payload['cancelled'] == true) {
+        return FlowyResult.failure(
+          _authError('Cancelled: Google Sign-In was cancelled.'),
+        );
+      }
       if (payload['error'] != null) {
         return FlowyResult.failure(_authError(payload['error'].toString()));
       }
@@ -429,21 +496,28 @@ class FirebaseAuthService implements AuthService {
       Log.error('[FirebaseAuth] Desktop loopback Google Sign-In failed: $e');
       return FlowyResult.failure(_authError('Google Sign-In failed: $e'));
     } finally {
+      _pendingOAuthCompleter = null;
+      _pendingOAuthServer = null;
       await server?.close(force: true);
     }
   }
 
   /// Obtains Google tokens via the platform desktop browser page (for re-auth/linking).
   Future<Map<String, dynamic>?> _obtainDesktopGoogleTokens() async {
+    await cancelPendingOAuth();
     HttpServer? server;
     try {
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final port = server.port;
       final completer = Completer<Map<String, dynamic>>();
+      _pendingOAuthServer = server;
+      _pendingOAuthCompleter = completer;
       server.listen((HttpRequest request) async {
         if (request.method == 'GET' && request.uri.path == '/') {
           request.response.headers.contentType = ContentType.html;
-          request.response.write(_googleSignInHtml(port, includeOAuthToken: true));
+          request.response.write(
+            buildDesktopGoogleSignInHtml(port, includeOAuthToken: true),
+          );
           await request.response.close();
         } else if (request.method == 'POST' && request.uri.path == '/callback') {
           final body = await utf8.decoder.bind(request).join();
@@ -457,12 +531,19 @@ class FirebaseAuthService implements AuthService {
           await request.response.close();
         }
       });
-      await afLaunchUri(
+      final launched = await afLaunchUri(
         Uri.parse('http://localhost:$port/'),
         mode: LaunchMode.externalApplication,
       );
-      return await completer.future.timeout(const Duration(minutes: 2));
+      if (!launched) {
+        return null;
+      }
+      final res = await completer.future.timeout(const Duration(minutes: 2));
+      if (res['cancelled'] == true) return null;
+      return res;
     } finally {
+      _pendingOAuthCompleter = null;
+      _pendingOAuthServer = null;
       await server?.close(force: true);
     }
   }
@@ -960,7 +1041,11 @@ class FirebaseAuthService implements AuthService {
     return UserBackendService.getCurrentUserProfile();
   }
 
-  String _googleSignInHtml(int port, {bool includeOAuthToken = false}) {
+  @visibleForTesting
+  static String buildDesktopGoogleSignInHtml(
+    int port, {
+    bool includeOAuthToken = false,
+  }) {
     return '''<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -969,10 +1054,13 @@ class FirebaseAuthService implements AuthService {
   <title>Notely — Sign in with Google</title>
   <style>
     body { font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 16px; box-sizing: border-box; background: #111827; color: #f9fafb; }
-    .card { background: #1f2937; padding: 32px; border-radius: 12px; text-align: center; max-width: 400px; width: 100%; box-shadow: 0 10px 25px rgba(0,0,0,.4); }
-    button { background: #1A6DC4; color: white; border: none; padding: 12px 20px; border-radius: 8px; font-size: 15px; cursor: pointer; margin-top: 16px; }
+    .card { background: #1f2937; padding: 32px; border-radius: 12px; text-align: center; max-width: 420px; width: 100%; box-shadow: 0 10px 25px rgba(0,0,0,.4); }
+    button { background: #1A6DC4; color: white; border: none; padding: 12px 20px; border-radius: 8px; font-size: 15px; cursor: pointer; margin-top: 16px; font-weight: 600; }
     button:hover { background: #1558a0; }
-    #status { color: #9ca3af; margin-top: 12px; font-size: 14px; }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .secondary { background: transparent; color: #93c5fd; font-size: 13px; padding: 6px 10px; margin-top: 8px; font-weight: 500; }
+    .secondary:hover { background: rgba(255,255,255,0.06); }
+    #status { color: #d1d5db; margin-top: 12px; font-size: 14px; line-height: 1.45; }
   </style>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -982,6 +1070,8 @@ class FirebaseAuthService implements AuthService {
     <h2>Sign in to Notely</h2>
     <p id="status">Opening Google Sign-In...</p>
     <button id="btn" onclick="startSignIn(true)">Continue with Google</button>
+    <br />
+    <button id="redirectBtn" class="secondary" onclick="startRedirectSignIn()">Having trouble? Use redirect sign-in</button>
   </div>
   <script>
     firebase.initializeApp({
@@ -991,10 +1081,20 @@ class FirebaseAuthService implements AuthService {
       appId: "${FirebaseConfig.appId}"
     });
 
+    function createProvider() {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      return provider;
+    }
+
     async function sendUserToApp(user, oauthCred) {
       const status = document.getElementById('status');
-      status.textContent = 'Completing sign-in...';
-      const idToken = await user.getIdToken();
+      const btn = document.getElementById('btn');
+      const redirectBtn = document.getElementById('redirectBtn');
+      btn.disabled = true;
+      redirectBtn.style.display = 'none';
+      status.textContent = 'Completing sign-in and sending session to Notely...';
+      const idToken = await user.getIdToken(true);
       const body = {
         uid: user.uid,
         idToken: idToken,
@@ -1007,7 +1107,7 @@ class FirebaseAuthService implements AuthService {
         body.googleIdToken = oauthCred.idToken || '';
         body.googleAccessToken = oauthCred.accessToken || '';
       }
-      const resp = await fetch('http://localhost:$port/callback', {
+      const resp = await fetch('/callback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
@@ -1016,7 +1116,7 @@ class FirebaseAuthService implements AuthService {
         throw new Error('Callback failed with status ' + resp.status);
       }
       status.textContent = 'Signed in! You can close this tab and return to Notely.';
-      document.getElementById('btn').style.display = 'none';
+      btn.style.display = 'none';
     }
 
     async function handleLoad() {
@@ -1025,11 +1125,6 @@ class FirebaseAuthService implements AuthService {
         const redirectResult = await firebase.auth().getRedirectResult();
         if (redirectResult && redirectResult.user) {
           await sendUserToApp(redirectResult.user, redirectResult.credential);
-          return;
-        }
-        const currentUser = firebase.auth().currentUser;
-        if (currentUser && !${includeOAuthToken ? 'true' : 'false'}) {
-          await sendUserToApp(currentUser, null);
           return;
         }
       } catch (err) {
@@ -1041,17 +1136,29 @@ class FirebaseAuthService implements AuthService {
 
     async function startSignIn(manualClick) {
       const status = document.getElementById('status');
+      const btn = document.getElementById('btn');
+      btn.disabled = true;
       try {
-        status.textContent = 'Waiting for Google authentication...';
-        const provider = new firebase.auth.GoogleAuthProvider();
-        const result = await firebase.auth().signInWithPopup(provider);
+        status.textContent = 'Waiting for Google authentication in popup...';
+        const result = await firebase.auth().signInWithPopup(createProvider());
         await sendUserToApp(result.user, result.credential);
       } catch (err) {
-        if (!manualClick && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
-          await firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider());
+        btn.disabled = false;
+        if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/cancelled-popup-request')) {
+          status.textContent = 'Your browser blocked the automatic popup. Click "Continue with Google" below to sign in.';
           return;
         }
-        status.textContent = 'Click the button below if popup was blocked: ' + (err.message || err);
+        status.textContent = 'Sign-in failed: ' + (err.message || err) + '. Click "Continue with Google" to retry.';
+      }
+    }
+
+    async function startRedirectSignIn() {
+      const status = document.getElementById('status');
+      try {
+        status.textContent = 'Redirecting to Google Sign-In...';
+        await firebase.auth().signInWithRedirect(createProvider());
+      } catch (err) {
+        status.textContent = 'Redirect sign-in error: ' + (err.message || err);
       }
     }
 

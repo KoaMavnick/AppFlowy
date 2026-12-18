@@ -16,44 +16,53 @@ class SettingThirdPartyLogin extends StatelessWidget {
   const SettingThirdPartyLogin({
     super.key,
     required this.didLogin,
+    this.useExistingBloc = false,
   });
 
   final VoidCallback didLogin;
+  final bool useExistingBloc;
 
   @override
   Widget build(BuildContext context) {
+    final consumer = BlocConsumer<SignInBloc, SignInState>(
+      listener: (context, state) {
+        if (useExistingBloc) return;
+        final successOrFail = state.successOrFail;
+        if (successOrFail != null) {
+          _handleSuccessOrFail(successOrFail, context);
+        }
+      },
+      builder: (_, state) {
+        final indicator = state.isSubmitting
+            ? const LinearProgressIndicator(minHeight: 1)
+            : const SizedBox.shrink();
+
+        final promptMessage = state.isSubmitting
+            ? FlowyText.medium(
+                LocaleKeys.signIn_syncPromptMessage.tr(),
+                maxLines: null,
+              )
+            : const SizedBox.shrink();
+
+        return Column(
+          children: [
+            promptMessage,
+            const VSpace(6),
+            indicator,
+            const VSpace(6),
+            if (isAuthEnabled) const ThirdPartySignInButtons(),
+          ],
+        );
+      },
+    );
+
+    if (useExistingBloc) {
+      return consumer;
+    }
+
     return BlocProvider(
       create: (context) => getIt<SignInBloc>(),
-      child: BlocConsumer<SignInBloc, SignInState>(
-        listener: (context, state) {
-          final successOrFail = state.successOrFail;
-          if (successOrFail != null) {
-            _handleSuccessOrFail(successOrFail, context);
-          }
-        },
-        builder: (_, state) {
-          final indicator = state.isSubmitting
-              ? const LinearProgressIndicator(minHeight: 1)
-              : const SizedBox.shrink();
-
-          final promptMessage = state.isSubmitting
-              ? FlowyText.medium(
-                  LocaleKeys.signIn_syncPromptMessage.tr(),
-                  maxLines: null,
-                )
-              : const SizedBox.shrink();
-
-          return Column(
-            children: [
-              promptMessage,
-              const VSpace(6),
-              indicator,
-              const VSpace(6),
-              if (isAuthEnabled) const ThirdPartySignInButtons(),
-            ],
-          );
-        },
-      ),
+      child: consumer,
     );
   }
 

@@ -13,6 +13,8 @@ import 'package:appflowy/shared/sync/sync_transport.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Isolated per-device test harness simulating independent preferences, local
@@ -804,5 +806,89 @@ void main() {
       expect(find.textContaining('Conflict Center'), findsOneWidget);
       expect(find.text('Devices (0)'), findsOneWidget);
     });
+
+    test(
+        'FirestoreSyncTransport parses 401/403 Firestore details and NotelySyncEngine refreshes token on 403 retry',
+        () async {
+      final errTransport = FirestoreSyncTransport(
+        projectId: 'notely-9b175',
+        clientFactory: () => MockClient((req) async {
+          return http.Response(
+            jsonEncode({
+              'error': {
+                'code': 403,
+                'message': 'Missing or insufficient permissions.',
+                'status': 'PERMISSION_DENIED',
+              },
+            }),
+            403,
+          );
+        }),
+      );
+
+      await expectLater(
+        errTransport.fetchHead(uid: 'user_1', idToken: 'stale_tok'),
+        throwsA(
+          isA<SyncTransportException>()
+              .having((e) => e.statusCode, 'statusCode', 403)
+              .having((e) => e.isUnauthorized, 'isUnauthorized', isTrue)
+              .having(
+                (e) => e.message,
+                'message',
+                allOf(
+                  contains('403'),
+                  contains('PERMISSION_DENIED'),
+                  contains('Missing or insufficient permissions'),
+                ),
+              ),
+        ),
+      );
+
+      // Engine refreshes token on 403 and succeeds when fresh token is accepted.
+      final devRoot = Directory.systemTemp.createTempSync('notely_sync_403_');
+      final vaultDir = Directory('${devRoot.path}/vault')..createSync();
+      addTearDown(() => devRoot.deleteSync(recursive: true));
+
+      SharedPreferences.setMockInitialValues({});
+      var currentToken = 'stale_tok';
+      var refreshCalls = 0;
+
+      final retryingTransport = _TokenCheckingTransport();
+      final engine = NotelySyncEngine(
+        transportOverride: retryingTransport,
+        authSessionReaderOverride: () async =>
+            (uid: 'user_1', idToken: currentToken),
+        authSessionRefresherOverride: () async {
+          refreshCalls++;
+          currentToken = 'fresh_tok';
+          return (uid: 'user_1', idToken: currentToken);
+        },
+        rootDirOverride: devRoot,
+        vaultDirOverride: vaultDir,
+        deviceIdOverride: 'dev_retry',
+      );
+
+      final res = await engine.syncNow();
+      expect(refreshCalls, 1);
+      expect(res.kind, SyncStateKind.synced);
+      expect(res.lastError, isNull);
+    });
   });
+}
+
+class _TokenCheckingTransport extends InMemorySyncTransport {
+  @override
+  Future<SyncHeadMetadata?> fetchHead({
+    required String uid,
+    required String idToken,
+  }) async {
+    if (idToken == 'stale_tok') {
+      throw SyncTransportException(
+        'Cloud sync permission denied (403: PERMISSION_DENIED).',
+        statusCode: 403,
+        isUnauthorized: true,
+      );
+    }
+    return super.fetchHead(uid: uid, idToken: idToken);
+  }
 }

@@ -29,15 +29,17 @@ class SignInScreen extends StatelessWidget {
     );
   }
 
-  void _showSignInError(BuildContext context, SignInState state) {
+  Future<void> _showSignInError(BuildContext context, SignInState state) async {
     final successOrFail = state.successOrFail;
     if (successOrFail != null) {
-      successOrFail.fold(
-        (userProfile) {
-          NotelyAuthStartupPolicy.markExplicitSignInRequested(false);
-          getIt<AuthRouter>().goHomeScreen(context, userProfile);
+      await successOrFail.fold(
+        (userProfile) async {
+          await NotelyAuthStartupPolicy.markExplicitSignInRequested(false);
+          if (context.mounted) {
+            await getIt<AuthRouter>().goHomeScreen(context, userProfile);
+          }
         },
-        (error) {
+        (error) async {
           Log.error('Sign in error: $error');
         },
       );

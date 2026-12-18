@@ -5,6 +5,7 @@ import 'package:appflowy/user/application/auth/firebase_auth_service.dart';
 import 'package:appflowy/user/application/auth/notely_access_approval_service.dart';
 import 'package:appflowy/user/application/sign_in_bloc.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/continue_with/continue_with_email_and_password.dart';
+import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/third_party_sign_in_button/third_party_sign_in_buttons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -224,8 +225,14 @@ class _NotelyAccountSecuritySectionState
             ),
             if (info.hasGoogle)
               OutlinedButton.icon(
-                icon: const Icon(Icons.login, size: 16),
-                label: const Text('Verify with Google'),
+                icon: busy
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.login, size: 16),
+                label: Text(busy ? 'Verifying...' : 'Verify with Google'),
                 onPressed: busy
                     ? null
                     : () async {
@@ -264,7 +271,13 @@ class _NotelyAccountSecuritySectionState
                           }),
                         );
                       },
-                child: const Text('Verify Password'),
+                child: busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Verify Password'),
               ),
           ],
         ),
@@ -566,6 +579,12 @@ class _NotelyAccountSecuritySectionState
               create: (_) => getIt<SignInBloc>(),
               child: BlocListener<SignInBloc, SignInState>(
                 listener: (ctx, state) {
+                  if (state.isSubmitting && _statusMessage != null) {
+                    setState(() {
+                      _statusMessage = null;
+                      _isError = false;
+                    });
+                  }
                   state.successOrFail?.fold(
                     (_) {
                       _refresh();
@@ -578,6 +597,7 @@ class _NotelyAccountSecuritySectionState
                   children: [
                     ContinueWithEmailAndPassword(),
                     SizedBox(height: 12),
+                    SignInStatusBanner(),
                     ThirdPartySignInButtons(),
                   ],
                 ),

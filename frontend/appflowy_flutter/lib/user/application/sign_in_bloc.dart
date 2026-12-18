@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:appflowy/env/cloud_env.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/shared/sync/sync_engine.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/startup/tasks/appflowy_cloud_task.dart';
 import 'package:appflowy/startup/tasks/deeplink/deeplink_handler.dart';
@@ -63,6 +67,11 @@ class SignInBloc extends Bloc<SignInEvent, SignInState> {
           ),
           deepLinkStateChange: (result) => _onDeepLinkStateChange(emit, result),
           cancel: () {
+            _submitGeneration++;
+            activeAuthMessage.value = null;
+            if (authService is FirebaseAuthService) {
+              unawaited((authService as FirebaseAuthService).cancelPendingOAuth());
+            }
             emit(
               state.copyWith(
                 isSubmitting: false,
@@ -113,9 +122,12 @@ class SignInBloc extends Bloc<SignInEvent, SignInState> {
   final AuthService authService;
   PasswordHttpService? passwordService;
   VoidCallback? deepLinkStateListener;
+  final ValueNotifier<String?> activeAuthMessage = ValueNotifier<String?>(null);
+  int _submitGeneration = 0;
 
   @override
   Future<void> close() {
+    activeAuthMessage.dispose();
     deepLinkStateListener?.call();
     if (isAppFlowyCloudEnabled && deepLinkStateListener != null) {
       getIt<AppFlowyCloudDeepLink>().unsubscribeDeepLinkLoadingState(
@@ -164,6 +176,8 @@ class SignInBloc extends Bloc<SignInEvent, SignInState> {
     required String email,
     required String password,
   }) async {
+    final gen = ++_submitGeneration;
+    activeAuthMessage.value = 'Signing in and verifying account...';
     emit(
       state.copyWith(
         isSubmitting: true,
@@ -176,10 +190,14 @@ class SignInBloc extends Bloc<SignInEvent, SignInState> {
       email: email,
       password: password,
     );
+    if (gen != _submitGeneration || isClosed) return;
     if (authService is FirebaseAuthService) {
       final nextState = await result.fold(
         (_) async {
           final userResult = await authService.getUser();
+          if (userResult.isSuccess) {
+            unawaited(NotelySyncEngine.instance.syncNow(skipHeadCheck: true));
+          }
           return state.copyWith(
             isSubmitting: false,
             successOrFail: userResult,
@@ -187,9 +205,12 @@ class SignInBloc extends Bloc<SignInEvent, SignInState> {
         },
         (error) async => _stateFromCode(error),
       );
+      if (gen != _submitGeneration || isClosed) return;
+      activeAuthMessage.value = null;
       emit(nextState);
       return;
     }
+    activeAuthMessage.value = null;
     emit(
       result.fold(
         (gotrueTokenResponse) {
@@ -209,6 +230,12 @@ class SignInBloc extends Bloc<SignInEvent, SignInState> {
     Emitter<SignInState> emit, {
     required String platform,
   }) async {
+    final gen = ++_submitGeneration;
+    final isDesktopGoogle = authService is FirebaseAuthService &&
+        (Platform.isLinux || Platform.isMacOS || Platform.isWindows);
+    activeAuthMessage.value = isDesktopGoogle
+        ? 'Waiting for Google Sign-In in your browser...'
+        : 'Signing in with Google...';
     emit(
       state.copyWith(
         isSubmitting: true,
@@ -219,12 +246,19 @@ class SignInBloc extends Bloc<SignInEvent, SignInState> {
     );
 
     final result = await authService.signUpWithOAuth(platform: platform);
+    if (gen != _submitGeneration || isClosed) return;
+    activeAuthMessage.value = null;
     emit(
       result.fold(
-        (userProfile) => state.copyWith(
-          isSubmitting: false,
-          successOrFail: FlowyResult.success(userProfile),
-        ),
+        (userProfile) {
+          if (authService is FirebaseAuthService) {
+            unawaited(NotelySyncEngine.instance.syncNow(skipHeadCheck: true));
+          }
+          return state.copyWith(
+            isSubmitting: false,
+            successOrFail: FlowyResult.success(userProfile),
+          );
+        },
         (error) => _stateFromCode(error),
       ),
     );

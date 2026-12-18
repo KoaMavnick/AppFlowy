@@ -41,40 +41,52 @@ class SignInStatusBanner extends StatelessWidget {
         );
 
         if (state.isSubmitting) {
-          return Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: theme.dividerColor.withValues(alpha: 0.5)),
-            ),
-            child: Row(
-              children: [
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+          final bloc = context.read<SignInBloc>();
+          return ValueListenableBuilder<String?>(
+            valueListenable: bloc.activeAuthMessage,
+            builder: (context, activeMsg, _) {
+              final label = (activeMsg != null && activeMsg.isNotEmpty)
+                  ? activeMsg
+                  : 'Signing in (15s timeout)...';
+              return Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                      color: theme.dividerColor.withValues(alpha: 0.5)),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Signing in (15s timeout)...',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: theme.colorScheme.onSurfaceVariant,
+                child: Row(
+                  children: [
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     ),
-                  ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        bloc.add(const SignInEvent.cancel());
+                      },
+                      child: const Text('Cancel'),
+                    ),
+                  ],
                 ),
-                TextButton(
-                  onPressed: () {
-                    context.read<SignInBloc>().add(const SignInEvent.cancel());
-                  },
-                  child: const Text('Cancel'),
-                ),
-              ],
-            ),
+              );
+            },
           );
         }
 
@@ -346,7 +358,7 @@ class FirebaseAuthExtrasRow extends StatelessWidget {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
+              onPressed: busy ? null : () => Navigator.of(ctx).pop(),
               child: const Text('Close'),
             ),
             FilledButton(
@@ -367,7 +379,13 @@ class FirebaseAuthExtrasRow extends StatelessWidget {
                         });
                       }
                     },
-              child: const Text('Send Reset Email'),
+              child: busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Send Reset Email'),
             ),
           ],
         ),
@@ -457,7 +475,13 @@ class FirebaseAuthExtrasRow extends StatelessWidget {
                           });
                         }
                       },
-                child: const Text('Send Link'),
+                child: busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Send Link'),
               )
             else
               FilledButton(
@@ -491,7 +515,13 @@ class FirebaseAuthExtrasRow extends StatelessWidget {
                           },
                         );
                       },
-                child: const Text('Complete Sign-In'),
+                child: busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Complete Sign-In'),
               ),
           ],
         ),

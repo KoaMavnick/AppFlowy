@@ -5,6 +5,7 @@ import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
 import 'package:appflowy/user/application/password/password_bloc.dart';
 import 'package:appflowy/user/application/prelude.dart';
+import 'package:appflowy/user/application/sign_in_bloc.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/continue_with/continue_with_email_and_password.dart';
 import 'package:appflowy/user/presentation/screens/sign_in_screen/widgets/notely_auth_ui_widgets.dart';
 import 'package:appflowy/util/navigator_context_extension.dart';
@@ -203,30 +204,55 @@ class _SignInDialogContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ScaffoldMessenger(
-      child: Scaffold(
-        body: Padding(
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                const _DialogHeader(),
-                const _DialogTitle(),
-                const VSpace(16),
-                const ContinueWithEmailAndPassword(),
-                if (isAuthEnabled) ...[
-                  const VSpace(20),
-                  const _OrDivider(),
-                  const VSpace(10),
-                  const SignInStatusBanner(),
-                  SettingThirdPartyLogin(
-                    didLogin: () {
-                      NotelyAuthStartupPolicy.markExplicitSignInRequested(false);
-                      context.popToHome();
-                    },
-                  ),
+    return BlocListener<SignInBloc, SignInState>(
+      listener: (context, state) async {
+        final result = state.successOrFail;
+        if (result == null) return;
+        await result.fold(
+          (_) async {
+            await NotelyAuthStartupPolicy.markExplicitSignInRequested(false);
+            if (context.mounted) {
+              context.popToHome();
+            }
+            await runAppFlowy();
+          },
+          (error) async {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(error.msg)),
+              );
+            }
+          },
+        );
+      },
+      child: ScaffoldMessenger(
+        child: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(24),
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const _DialogHeader(),
+                  const _DialogTitle(),
+                  const VSpace(16),
+                  const ContinueWithEmailAndPassword(),
+                  if (isAuthEnabled) ...[
+                    const VSpace(20),
+                    const _OrDivider(),
+                    const VSpace(10),
+                    const SignInStatusBanner(),
+                    SettingThirdPartyLogin(
+                      useExistingBloc: true,
+                      didLogin: () {
+                        NotelyAuthStartupPolicy.markExplicitSignInRequested(
+                          false,
+                        );
+                        context.popToHome();
+                      },
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

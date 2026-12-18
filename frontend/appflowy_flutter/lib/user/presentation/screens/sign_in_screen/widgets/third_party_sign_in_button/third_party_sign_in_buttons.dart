@@ -26,31 +26,42 @@ class ThirdPartySignInButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (UniversalPlatform.isDesktopOrWeb) {
-      return _DesktopThirdPartySignIn(
-        onSignIn: (type) => _signIn(context, type.provider),
-      );
-    } else {
-      return _MobileThirdPartySignIn(
-        isExpanded: expanded,
-        onSignIn: (type) => _signIn(context, type.provider),
-      );
-    }
+    return BlocBuilder<SignInBloc, SignInState>(
+      builder: (context, state) {
+        final isSubmitting = state.isSubmitting;
+        if (UniversalPlatform.isDesktopOrWeb) {
+          return _DesktopThirdPartySignIn(
+            isSubmitting: isSubmitting,
+            onSignIn: (type) => _signIn(context, type.provider),
+          );
+        } else {
+          return _MobileThirdPartySignIn(
+            isExpanded: expanded,
+            isSubmitting: isSubmitting,
+            onSignIn: (type) => _signIn(context, type.provider),
+          );
+        }
+      },
+    );
   }
 
   void _signIn(BuildContext context, String provider) {
-    context.read<SignInBloc>().add(
-          SignInEvent.signInWithOAuth(platform: provider),
-        );
+    final bloc = context.read<SignInBloc>();
+    if (bloc.state.isSubmitting) return;
+    bloc.add(
+      SignInEvent.signInWithOAuth(platform: provider),
+    );
   }
 }
 
 class _DesktopThirdPartySignIn extends StatefulWidget {
   const _DesktopThirdPartySignIn({
     required this.onSignIn,
+    this.isSubmitting = false,
   });
 
   final _SignInCallback onSignIn;
+  final bool isSubmitting;
 
   @override
   State<_DesktopThirdPartySignIn> createState() =>
@@ -67,6 +78,8 @@ class _DesktopThirdPartySignInState extends State<_DesktopThirdPartySignIn> {
       return DesktopThirdPartySignInButton(
         key: signInWithGoogleButtonKey,
         type: ThirdPartySignInButtonType.google,
+        disabled: widget.isSubmitting,
+        isLoading: widget.isSubmitting,
         onTap: () => widget.onSignIn(ThirdPartySignInButtonType.google),
       );
     }
@@ -75,11 +88,14 @@ class _DesktopThirdPartySignInState extends State<_DesktopThirdPartySignIn> {
         DesktopThirdPartySignInButton(
           key: signInWithGoogleButtonKey,
           type: ThirdPartySignInButtonType.google,
+          disabled: widget.isSubmitting,
+          isLoading: widget.isSubmitting,
           onTap: () => widget.onSignIn(ThirdPartySignInButtonType.google),
         ),
         VSpace(theme.spacing.l),
         DesktopThirdPartySignInButton(
           type: ThirdPartySignInButtonType.apple,
+          disabled: widget.isSubmitting,
           onTap: () => widget.onSignIn(ThirdPartySignInButtonType.apple),
         ),
         ...isExpanded ? _buildExpandedButtons() : _buildCollapsedButtons(),
@@ -130,10 +146,12 @@ class _MobileThirdPartySignIn extends StatefulWidget {
   const _MobileThirdPartySignIn({
     required this.isExpanded,
     required this.onSignIn,
+    this.isSubmitting = false,
   });
 
   final bool isExpanded;
   final _SignInCallback onSignIn;
+  final bool isSubmitting;
 
   @override
   State<_MobileThirdPartySignIn> createState() =>
@@ -158,6 +176,8 @@ class _MobileThirdPartySignInState extends State<_MobileThirdPartySignIn> {
       return MobileThirdPartySignInButton(
         key: signInWithGoogleButtonKey,
         type: ThirdPartySignInButtonType.google,
+        disabled: widget.isSubmitting,
+        isLoading: widget.isSubmitting,
         onTap: () => widget.onSignIn(ThirdPartySignInButtonType.google),
       );
     }
