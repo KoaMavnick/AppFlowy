@@ -177,7 +177,8 @@ class _ContinueWithPasswordPageState extends State<ContinueWithPasswordPage> {
           text: LocaleKeys.signIn_forgotPassword.tr(),
           size: AFButtonSize.s,
           padding: EdgeInsets.zero,
-          onTap: isSubmitting ? null : () => _pushForgotPasswordPage(),
+          disabled: isSubmitting,
+          onTap: isSubmitting ? () {} : () => _pushForgotPasswordPage(),
           textStyle: theme.textStyle.body.standard(
             color: theme.textColorScheme.action,
           ),
